@@ -1,0 +1,83 @@
+import React, { useEffect, lazy, Suspense, useContext, useState } from "react";
+import { Routes, Route, useLocation, Navigate } from "react-router-dom";
+import { AuthContext, AuthProvider } from "./context/AuthContext";
+
+const Home = lazy(() => import("./pages/Home"));
+const Login = lazy(() => import("./pages/Login"));
+const Signup = lazy(() => import("./pages/Signup"));
+const CustomerForm = lazy(() => import("./pages/CustomerForm"));
+const ITRForm = lazy(() => import("./pages/ITRForm"));
+const Subadmin = lazy(() => import("./pages/Subadmin"));
+
+function App() {
+  const location = useLocation();
+  const { user, loading, login, logout } = useContext(AuthContext);
+  const [showVerificationPopup, setShowVerificationPopup] = useState(false);
+
+  useEffect(() => {
+    if (user && user.isagent === 'unverified') {
+      setShowVerificationPopup(true);
+    } else {
+      setShowVerificationPopup(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    // Cleanup function
+    return () => {
+      // Add any cleanup logic here if needed
+    };
+  }, [location.pathname]);
+
+  if (loading) {
+    return <div className="w-full h-screen bg-[#1e1e1e] flex justify-center items-center text-white text-2xl">Loading...</div>;
+  }
+
+  return (
+    <Suspense fallback={<div className="w-full h-screen bg-[#1e1e1e] flex justify-center items-center text-white text-2xl">Loading...</div>}>
+      {showVerificationPopup && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
+          <div className="bg-white p-6 rounded-lg shadow-lg max-w-sm text-center">
+            <h2 className="text-xl font-bold mb-4">Verification Pending</h2>
+            <p>Your agent account is currently unverified. Please wait for verification.</p>
+            <button
+              className="mt-4 bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600"
+              onClick={() => setShowVerificationPopup(false)}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+      <Routes>
+        {!user ? (
+          <>
+            <Route path="/login" element={<Login onLogin={login} />} />
+            <Route path="/signup" element={<Signup />} />
+            <Route path="*" element={<Navigate to="/login" replace />} />
+          </>
+        ) : user.issubadmin ? (
+          <>
+            <Route path="/subadmin" element={<Subadmin />} />
+            <Route path="*" element={<Navigate to="/subadmin" replace />} />
+          </>
+        ) : (
+          <>
+            <Route path="/" element={<Home />} />
+            <Route path="/customer-form" element={<CustomerForm />} />
+            <Route path="/itr" element={<ITRForm />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </>
+        )}
+      </Routes>
+    </Suspense>
+  );
+}
+
+export default function AppWrapper() {
+  return (
+    <AuthProvider>
+      <App />
+    </AuthProvider>
+  );
+}

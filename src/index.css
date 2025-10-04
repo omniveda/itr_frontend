@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Custom scroll animation for withdrawal methods */
+@keyframes scroll-left {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes scroll-right {
+  0%{
+    transform: translateX(-100%);
+  }
+  100%{
+    transform: translateX(0);
+  }
+}
+
+.animate-scroll-left {
+  animation: scroll-left 30s linear infinite;
+  /* Double the width to create seamless loop */
+  width: 200%;
+}
+
+.animate-scroll-right {
+  animation: scroll-right 30s linear infinite;
+  /* Double the width to create seamless loop */
+  width: 200%;
+}
+
+/* Pause animation on hover */
+.animate-scroll-left:hover {
+  animation-play-state: paused;
+}
+
+.animate-scroll-right:hover {
+  animation-play-state: paused;
+}
+
