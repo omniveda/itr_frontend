@@ -22,6 +22,13 @@ const Navbar = () => {
   }
 
   // If logged in, render full navbars with active state and click handlers
+  // NOTE: backend sometimes stores issubadmin as boolean or string; be defensive.
+  const isSubadmin = user && (user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
+  // agent verification: isagent can be 'verified' or 'unverified'
+  const isAgentVerified = user && (user.isagent === 'verified' || user.isagent === true || user.isagent === 'true');
+  // CA role check: isca true/1/'true'
+  const isCA = user && user.isCA;
+
   return (
     <div>
       {/* Top Navbar */}
@@ -32,7 +39,7 @@ const Navbar = () => {
         </div>
         <div className="flex items-center gap-6">
           <span className="text-gray-700 font-medium">Welcome, {user.name}</span>
-          <span className="text-gray-700 font-medium">Wallet Balance: <span className="text-green-600 font-bold">₹ {user.wbalance}</span></span>
+          {!isSubadmin && <span className="text-gray-700 font-medium">Wallet Balance: <span className="text-green-600 font-bold">₹ {user.wbalance}</span></span>}
           <button
             onClick={logout}
             className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md font-medium transition duration-300 ease-in-out"
@@ -43,53 +50,121 @@ const Navbar = () => {
       </nav>
 
       {/* Vertical Sidebar */}
-      <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col p-6 space-y-6 z-40">
-        <button
-          onClick={() => navigate('/')}
-          className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
-            activeNav === 'dashboard' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
-          }`}
-        >
-          <i className="fas fa-tachometer-alt"></i>
-          Dashboard
-        </button>
-        <button
-          onClick={() => navigate('/itr-application')}
-          className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
-            activeNav === 'itr' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
-          }`}
-        >
-          <i className="fas fa-file-alt"></i>
-          ITR Application
-        </button>
-        <button
-          onClick={() => navigate('/customer')}
-          className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
-            activeNav === 'customer' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
-          }`}
-        >
-          <i className="fas fa-users"></i>
-          Customer
-        </button>
-        <button
-          onClick={() => navigate('/itr')}
-          className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
-            activeNav === 'itr-form' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
-          }`}
-        >
-          <i className="fas fa-file-signature"></i>
-          ITR Form Filling
-        </button>
-        <button
-          onClick={() => navigate('/customer-form')}
-          className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
-            activeNav === 'customer-form' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
-          }`}
-        >
-          <i className="fas fa-user-edit"></i>
-          Customer Form Filling
-        </button>
-      </aside>
+      {isCA ? (
+        // CA left-nav: only show ITRs Assigned
+        <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col p-6 space-y-4 z-40">
+          <h3 className="text-gray-700 font-semibold text-lg">CA Panel</h3>
+          <button
+            onClick={() => navigate('/ca')}
+            className={`text-left px-4 py-3 rounded-md transition ${
+              activeNav === 'ca' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+            }`}
+          >
+            <i className="fas fa-file-alt mr-3"></i>
+            ITRs Assigned
+          </button>
+        </aside>
+      ) : isSubadmin ? (
+        // Subadmin left-nav: show subadmin specific links
+        <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col p-6 space-y-4 z-40">
+          <h3 className="text-gray-700 font-semibold text-lg">Subadmin Panel</h3>
+          <button
+            onClick={() => navigate('/subadmin')}
+            className={`text-left px-4 py-3 rounded-md transition ${
+              activeNav === 'dashboard' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+            }`}
+          >
+            <i className="fas fa-cogs mr-3"></i>
+            Manage ITRs
+          </button>
+          <button
+            onClick={() => navigate('/subadmin/customers')}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+          >
+            <i className="fas fa-users mr-3"></i>
+            Customers
+          </button>
+          <button
+            onClick={() => navigate('/subadmin/agents')}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+          >
+            <i className="fas fa-user-tie mr-3"></i>
+            Agents
+          </button>
+          <button
+            onClick={() => navigate('/subadmin/settings')}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+          >
+            <i className="fas fa-sliders-h mr-3"></i>
+            Settings
+          </button>
+           <button
+            onClick={() => navigate('/subadmin/settings')}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+          >
+            <i className="fas fa-sliders-h mr-3"></i>
+            Reports
+          </button>
+        </aside>
+      ) : (
+        // Agent left-nav: show full nav only if agent is verified
+        <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col p-6 space-y-6 z-40">
+          {!isAgentVerified ? (
+            <div className="text-center text-gray-600 p-4">
+              <p className="font-semibold">Account Pending</p>
+              <p className="text-sm">Your agent account is not verified yet.</p>
+            </div>
+          ) : (
+            <>
+              <button
+                onClick={() => navigate('/')}
+                className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
+                  activeNav === 'dashboard' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+                }`}
+              >
+                <i className="fas fa-tachometer-alt"></i>
+                Dashboard
+              </button>
+              <button
+                onClick={() => navigate('/itr-application')}
+                className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
+                  activeNav === 'itr' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+                }`}
+              >
+                <i className="fas fa-file-alt"></i>
+                ITR Application
+              </button>
+              <button
+                onClick={() => navigate('/customer')}
+                className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
+                  activeNav === 'customer' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+                }`}
+              >
+                <i className="fas fa-users"></i>
+                Customer
+              </button>
+              <button
+                onClick={() => navigate('/itr')}
+                className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
+                  activeNav === 'itr-form' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+                }`}
+              >
+                <i className="fas fa-file-signature"></i>
+                ITR Form Filling
+              </button>
+              <button
+                onClick={() => navigate('/customer-form')}
+                className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
+                  activeNav === 'customer-form' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+                }`}
+              >
+                <i className="fas fa-user-edit"></i>
+                Customer Form Filling
+              </button>
+            </>
+          )}
+        </aside>
+      )}
 
       {/* Spacer to prevent content being hidden under fixed navbar */}
       <div className="h-16"></div>

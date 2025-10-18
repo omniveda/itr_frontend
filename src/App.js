@@ -9,6 +9,7 @@ const Signup = lazy(() => import("./pages/Signup"));
 const CustomerForm = lazy(() => import("./pages/CustomerForm"));
 const ITRForm = lazy(() => import("./pages/ITRForm"));
 const Subadmin = lazy(() => import("./pages/Subadmin"));
+const Ca = lazy(() => import("./pages/Ca"));
 
 function App() {
   const location = useLocation();
@@ -53,7 +54,7 @@ function App() {
       )}
       <Routes>
         {!user ? (
-          <>
+            <>
             <Route path="/login" element={<Login onLogin={login} />} />
             <Route path="/signup" element={<Signup />} />
             <Route path="*" element={<Navigate to="/login" replace />} />
@@ -63,13 +64,19 @@ function App() {
             <Route path="/subadmin" element={<Subadmin />} />
             <Route path="*" element={<Navigate to="/subadmin" replace />} />
           </>
-        ) : (
+        ) : user.isCA ? (
           <>
+            <Route path="/ca" element={<Ca />} />
+            <Route path="*" element={<Navigate to="/ca" replace />} />
+          </>
+        ) : (
+            <>
+            <Route path="/ca" element={<Ca />} />
             <Route path="/" element={<Home />} />
             <Route path="/itr-application" element={<Home />} />
             <Route path="/customer" element={<Home />} />
-            <Route path="/customer-form" element={<CustomerForm />} />
-            <Route path="/itr" element={<ITRForm />} />
+              <Route path="/customer-form" element={<CustomerForm />} />
+              <Route path="/itr" element={<ITRForm />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </>
         )}

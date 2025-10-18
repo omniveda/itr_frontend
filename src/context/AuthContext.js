@@ -24,7 +24,9 @@ export const AuthProvider = ({ children }) => {
       // Still verify with API in background
       getCurrentUser()
         .then((response) => {
-          const userData = response.agent || response.subadmin;
+          console.log('getCurrentUser response:', response);
+          const userData = response.agent || response.subadmin || response.ca;
+          console.log('Setting user data:', userData);
           setUser(userData);
           // Update localStorage with fresh data
           localStorage.setItem('user', JSON.stringify(userData));

@@ -1,0 +1,48 @@
+import API from "./axios";
+// Fetch all CAs
+export const getAllCAs = async () => {
+  try {
+    const response = await API.get('/ca');
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to fetch CAs';
+  }
+};
+
+// Assign CA to a customer
+export const assignCA = async ({ customer_id, subadmin_id, agent_id, ca_id }) => {
+  try {
+    const response = await API.post('/ca/assign', { customer_id, subadmin_id, agent_id, ca_id });
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to assign CA';
+  }
+};
+
+// Get assigned CA for a customer
+export const getAssignedCA = async (customer_id) => {
+  try {
+    const response = await API.get(`/ca/assigned/${customer_id}`);
+    return response.data;
+  } catch (error) {
+    if (error.response?.status === 404) return null;
+    throw (error.response?.data?.message) || 'Failed to fetch assigned CA';
+  }
+};
+
+export const getSentCustomers = async () => {
+  try {
+    const token = localStorage.getItem('token');
+    const response = await API.get("/subadmin/sent-customers", {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || "Failed to fetch sent customers";
+  }
+};
+
+export const getAssignedITRs = async () => {
+  const response = await API.get('/api/assigned-itrs');
+  return response.data;
+};
