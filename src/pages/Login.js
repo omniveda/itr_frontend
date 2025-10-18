@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { login } from '../api/auth';
+import loginImage from '../Assets/login/login.png';
 
 const Login = ({ onLogin }) => {
   const [usernameOrMobile, setUsernameOrMobile] = useState('');
@@ -36,58 +37,64 @@ const Login = ({ onLogin }) => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center p-5">
-      <div className="bg-white p-8 rounded-xl shadow-lg w-full max-w-md">
-        <h2 className="text-2xl font-bold text-center mb-6">{isSubadmin ? 'Subadmin Login' : 'Agent Login'}</h2>
-        <form onSubmit={handleSubmit}>
-          <input
-            type="text"
-            placeholder={isSubadmin ? "Username" : "Mobile No."}
-            value={usernameOrMobile}
-            onChange={(e) => setUsernameOrMobile(e.target.value)}
-            required
-            className="w-full p-3 mb-4 border border-gray-300 rounded-lg"
-          />
-          <input
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            className="w-full p-3 mb-4 border border-gray-300 rounded-lg"
-          />
-          <div className="mb-4 flex items-center">
+    <div className="min-h-screen bg-purple-100 flex items-center justify-center p-5">
+      <div className="bg-white rounded-2xl shadow-lg flex max-w-4xl w-full">
+        {/* Left side with image and welcome text */}
+        <div className="w-1/2 p-10 bg-white rounded-l-2xl flex flex-col items-center justify-center">
+          <img src={loginImage} alt="Login Illustration" className="w-64 h-64 object-contain" />
+          <h2 className="text-2xl font-bold mt-6">Welcome Back !</h2>
+          <p className="text-gray-600 mt-2 text-center px-4">
+            Log in and enjoy our services.
+          </p>
+        </div>
+        {/* Right side with form */}
+        <div className="w-1/2 p-10 bg-white rounded-r-2xl flex flex-col justify-center">
+          <h2 className="text-3xl font-bold mb-6 text-center text-black">Login</h2>
+          <form onSubmit={handleSubmit}>
+            <label className="block text-purple-700 mb-1">Username</label>
             <input
-              type="checkbox"
-              id="subadmin-checkbox"
-              checked={isSubadmin}
-              onChange={() => setIsSubadmin(!isSubadmin)}
-              className="mr-2"
+              type="text"
+              placeholder={isSubadmin ? "Username" : "Mobile No."}
+              value={usernameOrMobile}
+              onChange={(e) => setUsernameOrMobile(e.target.value)}
+              required
+              className="w-full p-3 mb-4 border border-purple-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
             />
-            <label htmlFor="subadmin-checkbox" className="text-gray-700 select-none cursor-pointer">Login as Subadmin</label>
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-blue-500 text-white p-3 rounded-lg hover:bg-blue-600"
-          >
-            {loading ? 'Logging in...' : 'Login'}
-          </button>
-        </form>
-        {message && <p className="mt-4 text-center text-red-500">{message}</p>}
-        {!isSubadmin && (
-          <>
-            <div className="flex items-center mt-4">
-              <hr className="flex-1 border-t border-gray-300" />
-              <span className="px-2 text-gray-500">or</span>
-              <hr className="flex-1 border-t border-gray-300" />
+            <label className="block text-purple-700 mb-1">Password</label>
+            <input
+              type="password"
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              className="w-full p-3 mb-4 border border-purple-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+            />
+            <div className="mb-4 flex items-center">
+              <input
+                type="checkbox"
+                id="subadmin-checkbox"
+                checked={isSubadmin}
+                onChange={() => setIsSubadmin(!isSubadmin)}
+                className="mr-2"
+              />
+              <label htmlFor="subadmin-checkbox" className="text-gray-700 select-none cursor-pointer">Login as Subadmin</label>
             </div>
-            <div className='mt-4 text-center'>
-              Don't have an account?
-              <a href="/signup" className="text-blue-500 hover:underline"> Sign Up</a>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full bg-purple-700 text-white p-3 rounded-lg hover:bg-purple-800 transition duration-300"
+            >
+              {loading ? 'Logging in...' : 'LOGIN'}
+            </button>
+          </form>
+          {message && <p className="mt-4 text-center text-red-500">{message}</p>}
+          {!isSubadmin && (
+            <div className='mt-6 text-center text-gray-700'>
+              Don't have an account?{' '}
+              <a href="/signup" className="text-purple-700 hover:underline font-semibold">Sign Up</a>
             </div>
-          </>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );

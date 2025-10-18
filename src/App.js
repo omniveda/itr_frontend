@@ -1,6 +1,7 @@
 import React, { useEffect, lazy, Suspense, useContext, useState } from "react";
 import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { AuthContext, AuthProvider } from "./context/AuthContext";
+import Navbar from "./components/Navbar";
 
 const Home = lazy(() => import("./pages/Home"));
 const Login = lazy(() => import("./pages/Login"));
@@ -35,6 +36,7 @@ function App() {
 
   return (
     <Suspense fallback={<div className="w-full h-screen bg-[#1e1e1e] flex justify-center items-center text-white text-2xl">Loading...</div>}>
+      <Navbar />
       {showVerificationPopup && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
           <div className="bg-white p-6 rounded-lg shadow-lg max-w-sm text-center">
@@ -64,6 +66,8 @@ function App() {
         ) : (
           <>
             <Route path="/" element={<Home />} />
+            <Route path="/itr-application" element={<Home />} />
+            <Route path="/customer" element={<Home />} />
             <Route path="/customer-form" element={<CustomerForm />} />
             <Route path="/itr" element={<ITRForm />} />
             <Route path="*" element={<Navigate to="/" replace />} />

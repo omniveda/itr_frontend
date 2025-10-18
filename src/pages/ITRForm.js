@@ -59,7 +59,7 @@ export default function ITRForm() {
   };
 
   return (
-    <div className="bg-gradient-to-br from-green-400 to-blue-600 min-h-screen p-5">
+    <div className="bg-purple-100 min-h-screen p-5">
       <div className="max-w-4xl mx-auto bg-white p-8 rounded-xl shadow-lg">
         <div className="flex justify-between items-center mb-6">
           <h1 className="text-3xl font-bold text-gray-900">Apply New ITR</h1>
