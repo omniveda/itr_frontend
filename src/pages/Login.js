@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { login } from '../api/auth';
-import loginImage from '../Assets/login/login.png';
+// import loginImage from '../Assets/login/login.png';
+import loginImage from '../Assets/jba-logo.png';
 
 const Login = ({ onLogin }) => {
   const [usernameOrMobile, setUsernameOrMobile] = useState('');
   const [password, setPassword] = useState('');
   const [isSubadmin, setIsSubadmin] = useState(false);
   const [isCA, setIsCA] = useState(false);
+  const [isSuperadmin, setIsSuperadmin] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -24,23 +26,26 @@ const Login = ({ onLogin }) => {
         isSubadmin, 
         isCA 
       });
-      const response = await login(usernameOrMobile, password, isSubadmin, isCA);
-      if (!isSubadmin && !isCA && response.agent.isagent === 'unverified') {
+      const response = await login(usernameOrMobile, password, isSubadmin, isCA, isSuperadmin);
+      if (!isSubadmin && !isCA && !isSuperadmin && response.agent.isagent === 'unverified') {
         setMessage('Your account is not verified yet. Please wait for verification.');
         setLoading(false);
         return;
       }
       localStorage.setItem('token', response.token);
-      
+
       // Store the appropriate user data based on login type
-      if (isSubadmin) {
-        onLogin(response.subadmin);
+      if (isSuperadmin) {
+        onLogin(response.superadmin, response.token);
+        navigate('/superadmin');
+      } else if (isSubadmin) {
+        onLogin(response.subadmin, response.token);
         navigate('/subadmin');
       } else if (isCA) {
-        onLogin(response.ca);
+        onLogin(response.ca, response.token);
         navigate('/ca');
       } else {
-        onLogin(response.agent);
+        onLogin(response.agent, response.token);
         navigate('/');
       }
     } catch (error) {
@@ -68,7 +73,7 @@ const Login = ({ onLogin }) => {
             <label className="block text-purple-700 mb-1">Username</label>
             <input
               type="text"
-              placeholder={isSubadmin || isCA ? "Username" : "Mobile No."}
+              placeholder={isSubadmin || isCA || isSuperadmin ? "Username" : "Mobile No."}
               value={usernameOrMobile}
               onChange={(e) => setUsernameOrMobile(e.target.value)}
               required
@@ -87,11 +92,32 @@ const Login = ({ onLogin }) => {
               <div className="flex items-center">
                 <input
                   type="checkbox"
+                  id="superadmin-checkbox"
+                  checked={isSuperadmin}
+                  onChange={(e) => {
+                    setIsSuperadmin(e.target.checked);
+                    if (e.target.checked) {
+                      setIsSubadmin(false);
+                      setIsCA(false);
+                    }
+                  }}
+                  className="mr-2"
+                />
+                <label htmlFor="superadmin-checkbox" className="text-gray-700 select-none cursor-pointer">
+                  Login as Superadmin
+                </label>
+              </div>
+              <div className="flex items-center">
+                <input
+                  type="checkbox"
                   id="subadmin-checkbox"
                   checked={isSubadmin}
                   onChange={(e) => {
                     setIsSubadmin(e.target.checked);
-                    if (e.target.checked) setIsCA(false);
+                    if (e.target.checked) {
+                      setIsCA(false);
+                      setIsSuperadmin(false);
+                    }
                   }}
                   className="mr-2"
                 />
@@ -106,7 +132,10 @@ const Login = ({ onLogin }) => {
                   checked={isCA}
                   onChange={(e) => {
                     setIsCA(e.target.checked);
-                    if (e.target.checked) setIsSubadmin(false);
+                    if (e.target.checked) {
+                      setIsSubadmin(false);
+                      setIsSuperadmin(false);
+                    }
                   }}
                   className="mr-2"
                 />
@@ -124,7 +153,7 @@ const Login = ({ onLogin }) => {
             </button>
           </form>
           {message && <p className="mt-4 text-center text-red-500">{message}</p>}
-          {!isSubadmin && !isCA && (
+          {!isSubadmin && !isCA && !isSuperadmin && (
             <div className='mt-6 text-center text-gray-700'>
               Don't have an account?{' '}
               <a href="/signup" className="text-purple-700 hover:underline font-semibold">Sign Up</a>

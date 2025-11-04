@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getCustomers, updateCustomer, sendCustomersToSubadmin } from '../api/customer';
 import { getITRs, updateITR } from '../api/itr';
+import { getPaymentHistory, processPayment, completeRazorpayPayment, getWalletBalance, checkPaymentStatus } from '../api/payment';
 import Navbar from '../components/Navbar';
 
 export default function Home(){
@@ -21,6 +22,18 @@ export default function Home(){
     const [itrViewData, setItrViewData] = useState({});
     const [selectedCustomers, setSelectedCustomers] = useState([]);
     const [sentCustomerIds, setSentCustomerIds] = useState([]);
+    const [selectedAsstYear, setSelectedAsstYear] = useState('2024-25');
+    const [customerViewModalOpen, setCustomerViewModalOpen] = useState(false);
+    const [customerViewData, setCustomerViewData] = useState({});
+    const [customerAsstYears, setCustomerAsstYears] = useState({});
+    const [paymentHistory, setPaymentHistory] = useState([]);
+    const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+    const [paymentAmount] = useState(1500);
+    const [paymentMethod, setPaymentMethod] = useState('wallet');
+    const [walletBalance, setWalletBalance] = useState(0);
+    const [currentPaymentCustomer, setCurrentPaymentCustomer] = useState(null);
+    const [unpaidCustomers, setUnpaidCustomers] = useState([]);
+    const [currentPaymentIds, setCurrentPaymentIds] = useState([]);
     const user = JSON.parse(localStorage.getItem('user')) || {};
 
     useEffect(() => {
@@ -30,6 +43,8 @@ export default function Home(){
                 setCustomers(customersData);
                 const itrsData = await getITRs();
                 setItrs(itrsData);
+                const walletData = await getWalletBalance();
+                setWalletBalance(walletData.balance);
             } catch (error) {
                 console.error("Error fetching data:", error);
             }
@@ -116,16 +131,161 @@ export default function Home(){
             alert('Please select at least one customer to send.');
             return;
         }
+        // Check payment status for selected customers
+        const unpaidCustomers = [];
+        for (const customerId of selectedCustomers) {
+            try {
+                const { hasPaid } = await checkPaymentStatus(customerId);
+                if (!hasPaid) {
+                    unpaidCustomers.push(customerId);
+                }
+            } catch (error) {
+                console.error("Error checking payment status:", error);
+            }
+        }
+        if (unpaidCustomers.length > 0) {
+            setUnpaidCustomers(unpaidCustomers);
+            setCurrentPaymentCustomer(null); // For multiple, we don't set a single customer
+            openPaymentModal();
+            return;
+        }
         try {
-            const result = await sendCustomersToSubadmin(selectedCustomers);
+            const customersWithYears = selectedCustomers.map(customerId => ({
+                customerId,
+                asstYear: customerAsstYears[customerId] || selectedAsstYear
+            }));
+            const result = await sendCustomersToSubadmin(customersWithYears);
             alert(result.message);
             setSelectedCustomers([]);
-            // Refresh customers to update sent status if needed
+            // Refresh customers and itrs to update sent status
             const customersData = await getCustomers();
             setCustomers(customersData);
+            const itrsData = await getITRs();
+            setItrs(itrsData);
         } catch (error) {
             console.error("Error sending customers to subadmin:", error);
             alert('Failed to send customers to subadmin.');
+        }
+    };
+
+    const openCustomerViewModal = (customer) => {
+        setCustomerViewData(customer);
+        setCustomerViewModalOpen(true);
+    };
+
+    const closeCustomerViewModal = () => {
+        setCustomerViewModalOpen(false);
+        setCustomerViewData({});
+    };
+
+    const handleAsstYearChange = (customerId, asstYear) => {
+        setCustomerAsstYears(prev => ({ ...prev, [customerId]: asstYear }));
+    };
+
+    const openPaymentModal = () => {
+        setPaymentModalOpen(true);
+    };
+
+    const closePaymentModal = () => {
+        setPaymentModalOpen(false);
+    };
+
+    const handlePaymentSubmit = async (e) => {
+        e.preventDefault();
+        const customerIds = unpaidCustomers.length > 0 ? unpaidCustomers : (currentPaymentCustomer ? [currentPaymentCustomer.id] : []);
+        const totalAmount = paymentAmount * customerIds.length;
+        if (paymentMethod === 'wallet') {
+            if (walletBalance < totalAmount) {
+                alert('Insufficient wallet balance.');
+                return;
+            }
+            try {
+                const result = await processPayment({ customerIds, amount: totalAmount, paymentMethod: 'wallet' });
+                alert(result.message);
+                const walletData = await getWalletBalance();
+                setWalletBalance(walletData.balance);
+                // After payment, if unpaid customers were selected, send to subadmin
+                if (unpaidCustomers.length > 0) {
+                    const customersWithYears = unpaidCustomers.map(id => ({ customerId: id, asstYear: customerAsstYears[id] || selectedAsstYear }));
+                    try {
+                        const sendResult = await sendCustomersToSubadmin(customersWithYears);
+                        alert(sendResult.message);
+                        const customersData = await getCustomers();
+                        setCustomers(customersData);
+                        const itrsData = await getITRs();
+                        setItrs(itrsData);
+                        setSelectedCustomers([]);
+                    } catch (sendError) {
+                        console.error("Error sending after payment:", sendError);
+                        alert('Payment successful, but failed to send.');
+                    }
+                }
+                closePaymentModal();
+                setCurrentPaymentCustomer(null);
+                setUnpaidCustomers([]);
+                setCurrentPaymentIds([]);
+            } catch (error) {
+                console.error("Error processing wallet payment:", error);
+                alert('Payment failed.');
+            }
+        } else if (paymentMethod === 'razorpay') {
+            try {
+                const result = await processPayment({ customerIds, amount: totalAmount, paymentMethod: 'razorpay' });
+                setCurrentPaymentIds(result.paymentIds);
+                // Assuming result contains order details for Razorpay
+                const options = {
+                    key: result.key,
+                    amount: result.amount,
+                    currency: result.currency,
+                    name: 'ITR Filing Payment',
+                    description: 'Payment for ITR Filing',
+                    order_id: result.order_id,
+                    handler: async function (response) {
+                        try {
+                            await completeRazorpayPayment({ paymentIds: currentPaymentIds, razorpayPaymentId: response.razorpay_payment_id });
+                            alert('Payment successful!');
+                            const walletData = await getWalletBalance();
+                            setWalletBalance(walletData.balance);
+                            // After payment, if unpaid customers were selected, send to subadmin
+                            if (unpaidCustomers.length > 0) {
+                                const customersWithYears = unpaidCustomers.map(id => ({ customerId: id, asstYear: customerAsstYears[id] || selectedAsstYear }));
+                                try {
+                                    const sendResult = await sendCustomersToSubadmin(customersWithYears);
+                                    alert(sendResult.message);
+                                    const customersData = await getCustomers();
+                                    setCustomers(customersData);
+                                    const itrsData = await getITRs();
+                                    setItrs(itrsData);
+                                    setSelectedCustomers([]);
+                                } catch (sendError) {
+                                    console.error("Error sending after payment:", sendError);
+                                    alert('Payment successful, but failed to send.');
+                                }
+                            }
+                            closePaymentModal();
+                            setCurrentPaymentCustomer(null);
+                            setUnpaidCustomers([]);
+                            setCurrentPaymentIds([]);
+                        } catch (error) {
+                            console.error("Error completing Razorpay payment:", error);
+                            alert('Payment verification failed.');
+                        }
+                    },
+                    prefill: {
+                        name: user.name,
+                        email: user.email,
+                        contact: user.mobile,
+                    },
+                    theme: {
+                        color: '#3399cc',
+                    },
+                };
+                const rzp = new window.Razorpay(options);
+                rzp.open();
+            } catch (error) {
+                console.error("Error initiating Razorpay payment:", error);
+                alert('Failed to initiate payment.');
+            }
         }
     };
 
@@ -153,7 +313,13 @@ export default function Home(){
                                 <div className="bg-white p-6 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
                                     <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-wallet"></i></div>
                                     <div className="text-3xl font-bold text-gray-900 mb-1">₹ {user.wbalance}</div>
-                                    <div className="text-gray-600 text-sm">Wallet Balance</div>
+                                    <div className="text-gray-600 text-sm mb-3">Wallet Balance</div>
+                                    <button
+                                        onClick={openPaymentModal}
+                                        className="bg-gradient-to-br from-blue-500 to-purple-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:shadow-lg transition-shadow duration-300"
+                                    >
+                                        Pay Now
+                                    </button>
                                 </div>
                                 <div className="bg-white p-6 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
                                     <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
@@ -175,15 +341,112 @@ export default function Home(){
                                         >
                                             Customers
                                         </button>
-                                        <button
-                                            className="px-5 py-3 rounded-lg bg-gradient-to-br from-green-500 to-teal-600 text-white cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-lg"
-                                            onClick={() => setView('itr')}
-                                        >
-                                            ITR Applications
-                                        </button>
                                     </div>
                                     {view === 'customers' && (
                                         <div>
+                                            <div className="text-xl text-gray-900 mb-5 flex items-center gap-3">
+                                                <i className="fas fa-users"></i>
+                                                Customer Management
+                                            </div>
+                                            <div className="flex gap-3 mb-5">
+                                                <input type="text" className="flex-1 px-4 py-3 border border-gray-300 rounded-lg text-sm" placeholder="Search by PAN, Mobile, Name..." />
+                                                <select
+                                                    value={selectedAsstYear}
+                                                    onChange={(e) => setSelectedAsstYear(e.target.value)}
+                                                    className="px-4 py-3 border border-gray-300 rounded-lg text-sm"
+                                                >
+                                                    <option value="2025-26">2025-26</option>
+                                                    <option value="2024-25">2024-25</option>
+                                                    <option value="2023-24">2023-24</option>
+                                                </select>
+                                                <button className="bg-gradient-to-br from-blue-500 to-purple-600 text-white px-5 py-3 rounded-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-lg"><i className="fas fa-search"></i></button>
+                                            </div>
+                                            <table className="w-full border-collapse mt-4">
+                                                <thead>
+                                                    <tr>
+                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">
+                                                            <input
+                                                                type="checkbox"
+                                                                onChange={(e) => {
+                                                                    const selectableCustomers = customers.filter(c => !c.subadmin_send);
+                                                                    if (e.target.checked) {
+                                                                        setSelectedCustomers(selectableCustomers.map(c => c.id));
+                                                                    } else {
+                                                                        setSelectedCustomers([]);
+                                                                    }
+                                                                }}
+                                                                checked={selectedCustomers.length === customers.filter(c => !c.subadmin_send).length && customers.filter(c => !c.subadmin_send).length > 0}
+                                                            />
+                                                        </th>
+                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Customer Name</th>
+                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Assessment Year</th>
+                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Actions</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {customers.map((customer) => (
+                                                        <tr key={customer.id}>
+                                                            <td className="px-4 py-3 text-left border-b border-gray-300">
+                                                                {customer.subadmin_send ? (
+                                                                    <span className="text-green-600">✓</span>
+                                                                ) : (
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={selectedCustomers.includes(customer.id)}
+                                                                        onChange={() => handleCustomerSelection(customer.id)}
+                                                                    />
+                                                                )}
+                                                            </td>
+                                                            <td className="px-4 py-3 text-left border-b border-gray-300">{customer.name}</td>
+                                                            <td className="px-4 py-3 text-left border-b border-gray-300">
+                                                                <select
+                                                                    value={customerAsstYears[customer.id] || selectedAsstYear}
+                                                                    onChange={(e) => handleAsstYearChange(customer.id, e.target.value)}
+                                                                    className="px-2 py-1 border border-gray-300 rounded text-sm"
+                                                                >
+                                                                    <option value="2025-26">2025-26</option>
+                                                                    <option value="2024-25">2024-25</option>
+                                                                    <option value="2023-24">2023-24</option>
+                                                                </select>
+                                                            </td>
+                                                            <td className="px-4 py-3 text-left border-b border-gray-300">
+                                                                <button
+                                                                    onClick={() => openCustomerViewModal(customer)}
+                                                                    className="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded-md text-sm mr-2"
+                                                                >
+                                                                    View Details
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => openEditModal(customer)}
+                                                                    className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm"
+                                                                >
+                                                                    Edit
+                                                                </button>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                            {selectedCustomers.length > 0 && (
+                                                <div className="mt-4 flex justify-end">
+                                                    <button
+                                                        onClick={handleSendToSubadmin}
+                                                        className="bg-green-500 hover:bg-green-600 text-white px-5 py-2 rounded-md"
+                                                    >
+                                                        Send ({selectedCustomers.length})
+                                                    </button>
+                                                </div>
+                    )}
+
+                </div>
+                                    )}
+                                </div>
+                            </div>
+                        </>
+                    )}
+
+                    {activeView === 'itr' && (
+                        <div className="bg-white p-6 rounded-xl shadow-lg mb-8">
                                             <div className="text-xl text-gray-900 mb-5 flex items-center gap-3">
                                                 <i className="fas fa-users"></i>
                                                 Customer Management
@@ -209,12 +472,8 @@ export default function Home(){
                                                                 checked={selectedCustomers.length === customers.filter(c => !c.subadmin_send).length && customers.filter(c => !c.subadmin_send).length > 0}
                                                             />
                                                         </th>
-                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Customer</th>
-                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">PAN</th>
-                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Mobile</th>
-                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Email</th>
-                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Status</th>
-                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Sent to Subadmin</th>
+                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Customer Name</th>
+                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Assessment Year</th>
                                                         <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Actions</th>
                                                     </tr>
                                                 </thead>
@@ -233,22 +492,24 @@ export default function Home(){
                                                                 )}
                                                             </td>
                                                             <td className="px-4 py-3 text-left border-b border-gray-300">{customer.name}</td>
-                                                            <td className="px-4 py-3 text-left border-b border-gray-300">{customer.pan_number}</td>
-                                                            <td className="px-4 py-3 text-left border-b border-gray-300">{customer.mobile_no}</td>
-                                                            <td className="px-4 py-3 text-left border-b border-gray-300">{customer.mail_id}</td>
                                                             <td className="px-4 py-3 text-left border-b border-gray-300">
-                                                                <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                                                                    customer.status === 'Active' ? 'bg-green-100 text-green-800' :
-                                                                    customer.status === 'Pending' ? 'bg-yellow-100 text-yellow-800' :
-                                                                    'bg-gray-100 text-gray-800'
-                                                                }`}>
-                                                                    {customer.status || 'Unknown'}
-                                                                </span>
+                                                                <select
+                                                                    value={customerAsstYears[customer.id] || selectedAsstYear}
+                                                                    onChange={(e) => handleAsstYearChange(customer.id, e.target.value)}
+                                                                    className="px-2 py-1 border border-gray-300 rounded text-sm"
+                                                                >
+                                                                    <option value="2025-26">2025-26</option>
+                                                                    <option value="2024-25">2024-25</option>
+                                                                    <option value="2023-24">2023-24</option>
+                                                                </select>
                                                             </td>
                                                             <td className="px-4 py-3 text-left border-b border-gray-300">
-                                                                {customer.subadmin_send ? 'Yes' : 'No'}
-                                                            </td>
-                                                            <td className="px-4 py-3 text-left border-b border-gray-300">
+                                                                <button
+                                                                    onClick={() => openCustomerViewModal(customer)}
+                                                                    className="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded-md text-sm mr-2"
+                                                                >
+                                                                    View Details
+                                                                </button>
                                                                 <button
                                                                     onClick={() => openEditModal(customer)}
                                                                     className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm"
@@ -266,139 +527,14 @@ export default function Home(){
                                                         onClick={handleSendToSubadmin}
                                                         className="bg-green-500 hover:bg-green-600 text-white px-5 py-2 rounded-md"
                                                     >
-                                                        Send to Subadmin ({selectedCustomers.length})
+                                                        Send ({selectedCustomers.length})
                                                     </button>
                                                 </div>
-                                            )}
-                                        </div>
-                                    )}
-                                    {view === 'itr' && (
-                                        <div>
-                                            <div className="text-xl text-gray-900 mb-5 flex items-center gap-3">
-                                                <i className="fas fa-history"></i>
-                                                Recent ITR Applications
-                                            </div>
-                                            <div className="flex gap-3 mb-5">
-                                                <input type="text" className="flex-1 px-4 py-3 border border-gray-300 rounded-lg text-sm" placeholder="Search by PAN, Mobile, Name..." />
-                                                <button className="bg-gradient-to-br from-blue-500 to-purple-600 text-white px-5 py-3 rounded-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-lg"><i className="fas fa-search"></i></button>
-                                            </div>
-                                            <table className="w-full border-collapse mt-4">
-                                                <thead>
-                                                    <tr>
-                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Customer</th>
-                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">PAN</th>
-                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">FY</th>
-                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Status</th>
-                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Date</th>
-                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Actions</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {itrs.map((itr) => (
-                                                        <tr key={itr.id}>
-                                                            <td className="px-4 py-3 text-left border-b border-gray-300">{itr.name}</td>
-                                                            <td className="px-4 py-3 text-left border-b border-gray-300">{itr.pan_number}</td>
-                                                            <td className="px-4 py-3 text-left border-b border-gray-300">{itr.asst_year}</td>
-                                                            <td className="px-4 py-3 text-left border-b border-gray-300">
-                                                                <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                                                                    itr.status === 'Completed' ? 'bg-green-100 text-green-800' :
-                                                                    itr.status === 'In Progress' ? 'bg-blue-100 text-blue-800' :
-                                                                    'bg-yellow-100 text-yellow-800'
-                                                                }`}>
-                                                                    {itr.status}
-                                                                </span>
-                                                            </td>
-                                                            <td className="px-4 py-3 text-left border-b border-gray-300">{new Date(itr.updated_at).toLocaleDateString()}</td>
-                                                            <td className="px-4 py-3 text-left border-b border-gray-300">
-                                                                {itr.agentedit ? (
-                                                                    <button
-                                                                        onClick={() => openItrEditModal(itr)}
-                                                                        className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm"
-                                                                    >
-                                                                        Edit
-                                                                    </button>
-                                                                ) : (
-                                                                    <button
-                                                                        onClick={() => openItrViewModal(itr)}
-                                                                        className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm"
-                                                                    >
-                                                                        View
-                                                                    </button>
-                                                                )}
-                                                            </td>
-                                                        </tr>
-                                                    ))}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        </>
                     )}
-
-                    {activeView === 'itr' && (
-                        <div className="bg-white p-6 rounded-xl shadow-lg mb-8">
-                            <div className="text-xl text-gray-900 mb-5 flex items-center gap-3">
-                                <i className="fas fa-history"></i>
-                                Recent ITR Applications
-                            </div>
-                            <div className="flex gap-3 mb-5">
-                                <input type="text" className="flex-1 px-4 py-3 border border-gray-300 rounded-lg text-sm" placeholder="Search by PAN, Mobile, Name..." />
-                                <button className="bg-gradient-to-br from-blue-500 to-purple-600 text-white px-5 py-3 rounded-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-lg"><i className="fas fa-search"></i></button>
-                            </div>
-                            <table className="w-full border-collapse mt-4">
-                                <thead>
-                                    <tr>
-                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Customer</th>
-                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">PAN</th>
-                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">FY</th>
-                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Status</th>
-                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Date</th>
-                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {itrs.map((itr) => (
-                                        <tr key={itr.id}>
-                                            <td className="px-4 py-3 text-left border-b border-gray-300">{itr.name}</td>
-                                            <td className="px-4 py-3 text-left border-b border-gray-300">{itr.pan_number}</td>
-                                            <td className="px-4 py-3 text-left border-b border-gray-300">{itr.asst_year}</td>
-                                            <td className="px-4 py-3 text-left border-b border-gray-300">
-                                                <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                                                    itr.status === 'Completed' ? 'bg-green-100 text-green-800' :
-                                                    itr.status === 'In Progress' ? 'bg-blue-100 text-blue-800' :
-                                                    'bg-yellow-100 text-yellow-800'
-                                                }`}>
-                                                    {itr.status}
-                                                </span>
-                                            </td>
-                                            <td className="px-4 py-3 text-left border-b border-gray-300">{new Date(itr.updated_at).toLocaleDateString()}</td>
-                                            <td className="px-4 py-3 text-left border-b border-gray-300">
-                                                {itr.agentedit ? (
-                                                    <button
-                                                        onClick={() => openItrEditModal(itr)}
-                                                        className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm"
-                                                    >
-                                                        Edit
-                                                    </button>
-                                                ) : (
-                                                    <button
-                                                        onClick={() => openItrViewModal(itr)}
-                                                        className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm"
-                                                    >
-                                                        View
-                                                    </button>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
                         </div>
                     )}
 
-                    {activeView === 'customer' && (
+                    {/* {activeView === 'customer' && (
                         <div className="bg-white p-6 rounded-xl shadow-lg mb-8">
                             <div className="text-xl text-gray-900 mb-5 flex items-center gap-3">
                                 <i className="fas fa-users"></i>
@@ -448,7 +584,7 @@ export default function Home(){
                                 </tbody>
                             </table>
                         </div>
-                    )}
+                    )} */}
 
                     {editModalOpen && (
                         <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
@@ -530,6 +666,39 @@ export default function Home(){
                         </div>
                     )}
 
+                    {customerViewModalOpen && (
+                        <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
+                            <div className="bg-white rounded-lg p-6 w-full max-w-3xl max-h-full overflow-auto">
+                                <h2 className="text-2xl font-semibold mb-4">View Customer Details</h2>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    {Object.keys(customerViewData).map((key) => {
+                                        if (key === 'id' || key === 'agent_id') return null;
+                                        return (
+                                            <div key={key}>
+                                                <label className="block text-sm font-medium text-gray-700 mb-2">{key.replace(/_/g, ' ')}</label>
+                                                <input
+                                                    type="text"
+                                                    value={customerViewData[key] || ''}
+                                                    disabled
+                                                    className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100"
+                                                />
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                                <div className="flex justify-end mt-4">
+                                    <button
+                                        type="button"
+                                        onClick={closeCustomerViewModal}
+                                        className="px-4 py-2 bg-gray-300 rounded-md hover:bg-gray-400"
+                                    >
+                                        Close
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
                     {itrViewModalOpen && (
                         <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
                             <div className="bg-white rounded-lg p-6 w-full max-w-3xl max-h-full overflow-auto">
@@ -559,6 +728,52 @@ export default function Home(){
                                         Close
                                     </button>
                                 </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {paymentModalOpen && (
+                        <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
+                            <div className="bg-white rounded-lg p-6 w-full max-w-md">
+                                <h2 className="text-2xl font-semibold mb-4">Make Payment</h2>
+                                {currentPaymentCustomer && <p className="mb-4 text-gray-600">Paying for: {currentPaymentCustomer.name}</p>}
+                                <form onSubmit={handlePaymentSubmit}>
+                                    <div className="mb-4">
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">Payment Amount</label>
+                                        <input
+                                            type="text"
+                                            value={`₹ ${paymentAmount * (unpaidCustomers.length || 1)}`}
+                                            disabled
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100"
+                                        />
+                                    </div>
+                                    <div className="mb-4">
+                                        <label className="block text-sm font-medium text-gray-700 mb-2">Payment Method</label>
+                                        <select
+                                            value={paymentMethod}
+                                            onChange={(e) => setPaymentMethod(e.target.value)}
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        >
+                                            <option value="wallet">Wallet (Balance: ₹ {walletBalance})</option>
+                                            <option value="razorpay">Razorpay</option>
+                                        </select>
+                                    </div>
+                                    <div className="flex justify-end gap-4">
+                                        <button
+                                            type="button"
+                                            onClick={closePaymentModal}
+                                            className="px-4 py-2 bg-gray-300 rounded-md hover:bg-gray-400"
+                                        >
+                                            Cancel
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+                                        >
+                                            Pay Now
+                                        </button>
+                                    </div>
+                                </form>
                             </div>
                         </div>
                     )}

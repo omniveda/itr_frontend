@@ -9,6 +9,24 @@ export const getCustomers = async () => {
   }
 };
 
+export const createCustomer = async (customerData) => {
+  try {
+    const response = await API.post("/customer", customerData);
+    return response.data;
+  } catch (error) {
+    throw error.response.data.message || "Failed to create customer";
+  }
+};
+
+export const createCustomerWithPayment = async (customerData, paymentMethod) => {
+  try {
+    const response = await API.post("/customer/with-payment", { ...customerData, paymentMethod });
+    return response.data;
+  } catch (error) {
+    throw error.response.data.message || "Failed to create customer with payment";
+  }
+};
+
 export const updateCustomer = async (id, customerData) => {
   try {
     const response = await API.put(`/customer/${id}`, customerData);
@@ -18,9 +36,9 @@ export const updateCustomer = async (id, customerData) => {
   }
 };
 
-export const sendCustomersToSubadmin = async (customerIds) => {
+export const sendCustomersToSubadmin = async (customersWithYears) => {
   try {
-    const response = await API.post("/customer/send-to-subadmin", { customerIds });
+    const response = await API.post("/customer/send-to-subadmin", { customersWithYears });
     return response.data;
   } catch (error) {
     throw error.response.data.message || "Failed to send customers to subadmin";

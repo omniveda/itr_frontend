@@ -6,9 +6,9 @@ export const AuthContext = createContext();
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [token, setToken] = useState(localStorage.getItem('token'));
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
     const storedUser = localStorage.getItem('user');
 
     if (token) {
@@ -25,7 +25,7 @@ export const AuthProvider = ({ children }) => {
       getCurrentUser()
         .then((response) => {
           console.log('getCurrentUser response:', response);
-          const userData = response.agent || response.subadmin || response.ca;
+          const userData = response.agent || response.subadmin || response.ca || response.superadmin;
           console.log('Setting user data:', userData);
           setUser(userData);
           // Update localStorage with fresh data
@@ -33,9 +33,14 @@ export const AuthProvider = ({ children }) => {
         })
         .catch((error) => {
           console.error('Token verification failed:', error);
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
-          setUser(null);
+          // Remove automatic logout on token verification failure
+          // Only clear data if it's a 401 error (invalid token)
+          if (error.response?.status === 401) {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            setToken(null);
+            setUser(null);
+          }
         })
         .finally(() => {
           setLoading(false);
@@ -43,11 +48,13 @@ export const AuthProvider = ({ children }) => {
     } else {
       // No token, clear any stored user data
       localStorage.removeItem('user');
+      setUser(null);
       setLoading(false);
     }
-  }, []);
+  }, [token]);
 
-  const login = (userData) => {
+  const login = (userData, tokenValue) => {
+    setToken(tokenValue);
     setUser(userData);
     // Save user data to localStorage on login
     localStorage.setItem('user', JSON.stringify(userData));
@@ -56,6 +63,7 @@ export const AuthProvider = ({ children }) => {
   const logout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user'); // Remove user data on logout
+    setToken(null);
     setUser(null);
   };
 

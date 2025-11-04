@@ -1,8 +1,8 @@
 import API from "./axios";
 
-export const login = async (email, password, subadmin = false, ca = false) => {
+export const login = async (email, password, subadmin = false, ca = false, superadmin = false) => {
   try {
-    const response = await API.post("/auth/login", { email, password, subadmin, ca });
+    const response = await API.post("/auth/login", { email, password, subadmin, ca, superadmin });
     return response.data;
   } catch (error) {
     throw error.response.data.message || "Login failed";

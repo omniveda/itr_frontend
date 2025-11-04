@@ -17,3 +17,12 @@ export const updateITR = async (id, itrData) => {
     throw error.response.data.message || "Failed to update ITR";
   }
 };
+
+export const createITR = async (customerId, asstYear, status = 'Pending') => {
+  try {
+    const response = await API.post("/itr", { customer_id: customerId, asst_year: asstYear, status });
+    return response.data;
+  } catch (error) {
+    throw error.response.data.message || "Failed to create ITR";
+  }
+};

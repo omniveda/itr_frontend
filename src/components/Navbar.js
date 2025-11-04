@@ -1,6 +1,7 @@
 import React, { useContext } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
+import logo from '../Assets/jba-logo.png';
 
 const Navbar = () => {
   const { logout } = useContext(AuthContext);
@@ -14,7 +15,7 @@ const Navbar = () => {
     return (
       <nav className="fixed top-0 left-0 right-0 bg-white shadow-md py-4 px-8 flex justify-between items-center z-50">
         <div className="flex items-center gap-3">
-          <img src="/favicon.ico" alt="Logo" className="w-10 h-10" />
+          <img src={logo} alt="Logo" className="w-12 h-12" />
           <span className="ml-3 font-bold text-xl text-purple-700">JAIN BANDHU ASSOCIATE</span>
         </div>
       </nav>
@@ -28,18 +29,20 @@ const Navbar = () => {
   const isAgentVerified = user && (user.isagent === 'verified' || user.isagent === true || user.isagent === 'true');
   // CA role check: isca true/1/'true'
   const isCA = user && user.isCA;
+  // Superadmin role check
+  const isSuperadmin = user && user.issuperadmin;
 
   return (
     <div>
       {/* Top Navbar */}
       <nav className="fixed top-0 left-0 right-0 bg-white py-4 px-8 flex justify-between items-center z-50">
         <div className="flex items-center gap-3">
-          <img src="/favicon.ico" alt="Logo" className="w-10 h-10" />
+          <img src={logo} alt="Logo" className="w-10 h-10" />
           <span className="ml-3 font-bold text-xl text-purple-700">JAIN BANDHU ASSOCIATE</span>
         </div>
         <div className="flex items-center gap-6">
-          <span className="text-gray-700 font-medium">Welcome, {user.name}</span>
-          {!isSubadmin && <span className="text-gray-700 font-medium">Wallet Balance: <span className="text-green-600 font-bold">₹ {user.wbalance}</span></span>}
+          <span className="text-gray-700 font-medium">Welcome, {user.name || user.username}</span>
+          {!isSubadmin && !isSuperadmin && <span className="text-gray-700 font-medium">Wallet Balance: <span className="text-green-600 font-bold">₹ {user.wbalance}</span></span>}
           <button
             onClick={logout}
             className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md font-medium transition duration-300 ease-in-out"
@@ -50,7 +53,63 @@ const Navbar = () => {
       </nav>
 
       {/* Vertical Sidebar */}
-      {isCA ? (
+      {isSuperadmin ? (
+        // Superadmin left-nav: show superadmin specific links
+        <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col p-6 space-y-4 z-40">
+         
+          <button
+            onClick={() => navigate('/superadmin')}
+            className={`text-left px-4 py-3 rounded-md transition ${
+              activeNav === 'superadmin' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+            }`}
+          >
+            <i className="fas fa-tachometer-alt mr-3"></i>
+            Dashboard
+          </button>
+          <button
+            onClick={() => navigate('/superadmin/agents')}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+          >
+            <i className="fas fa-user-tie mr-3"></i>
+            Agents
+          </button>
+          <button
+            onClick={() => navigate('/superadmin/subadmins')}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+          >
+            <i className="fas fa-users-cog mr-3"></i>
+            Subadmins
+          </button>
+          <button
+            onClick={() => navigate('/superadmin/cas')}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+          >
+            <i className="fas fa-user-graduate mr-3"></i>
+            CAs
+          </button>
+          <button
+            onClick={() => navigate('/superadmin/customers')}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+          >
+            <i className="fas fa-users mr-3"></i>
+            Customers
+          </button>
+          <button
+            onClick={() => navigate('/superadmin/payments')}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+          >
+            <i className="fas fa-credit-card mr-3"></i>
+            Payments
+          </button>
+          <button
+            onClick={() => navigate('/superadmin/reports')}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+          >
+            <i className="fas fa-chart-bar mr-3"></i>
+            Reports
+          </button>
+        </aside>
+      ) : isCA ? (
         // CA left-nav: only show ITRs Assigned
         <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col p-6 space-y-4 z-40">
           <h3 className="text-gray-700 font-semibold text-lg">CA Panel</h3>
@@ -132,9 +191,9 @@ const Navbar = () => {
                 }`}
               >
                 <i className="fas fa-file-alt"></i>
-                ITR Application
+                Customer History
               </button>
-              <button
+              {/* <button
                 onClick={() => navigate('/customer')}
                 className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
                   activeNav === 'customer' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
@@ -151,7 +210,7 @@ const Navbar = () => {
               >
                 <i className="fas fa-file-signature"></i>
                 ITR Form Filling
-              </button>
+              </button> */}
               <button
                 onClick={() => navigate('/customer-form')}
                 className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
@@ -159,7 +218,7 @@ const Navbar = () => {
                 }`}
               >
                 <i className="fas fa-user-edit"></i>
-                Customer Form Filling
+                Add new ITR/Customer
               </button>
             </>
           )}

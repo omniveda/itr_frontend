@@ -23,10 +23,8 @@ API.interceptors.request.use((config) => {
 API.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response.status === 401) {
-      localStorage.removeItem("token");
-      window.location.href = "/login";
-    }
+    // Remove automatic logout on 401 errors
+    // Only reject the promise, don't redirect
     return Promise.reject(error);
   }
 );

@@ -10,6 +10,7 @@ const CustomerForm = lazy(() => import("./pages/CustomerForm"));
 const ITRForm = lazy(() => import("./pages/ITRForm"));
 const Subadmin = lazy(() => import("./pages/Subadmin"));
 const Ca = lazy(() => import("./pages/Ca"));
+const Superadmin = lazy(() => import("./pages/Superadmin"));
 
 function App() {
   const location = useLocation();
@@ -58,6 +59,17 @@ function App() {
             <Route path="/login" element={<Login onLogin={login} />} />
             <Route path="/signup" element={<Signup />} />
             <Route path="*" element={<Navigate to="/login" replace />} />
+          </>
+        ) : user.issuperadmin ? (
+          <>
+            <Route path="/superadmin" element={<Superadmin />} />
+            <Route path="/superadmin/agents" element={<Superadmin />} />
+            <Route path="/superadmin/subadmins" element={<Superadmin />} />
+            <Route path="/superadmin/cas" element={<Superadmin />} />
+            <Route path="/superadmin/customers" element={<Superadmin />} />
+            <Route path="/superadmin/payments" element={<Superadmin />} />
+            <Route path="/superadmin/reports" element={<Superadmin />} />
+            <Route path="*" element={<Navigate to="/superadmin" replace />} />
           </>
         ) : user.issubadmin ? (
           <>

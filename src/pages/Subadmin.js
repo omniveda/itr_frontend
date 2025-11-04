@@ -164,10 +164,21 @@ export default function Subadmin() {
                   <div className="mb-2"><b>PAN:</b> {selectedCustomer.customer.pan_number}</div>
                   <div className="mb-2"><b>Mobile:</b> {selectedCustomer.customer.mobile}</div>
                   <div className="mb-2"><b>Email:</b> {selectedCustomer.customer.email}</div>
-                  <div className="mb-2"><b>Address:</b> {selectedCustomer.customer.address}</div>
                   <div className="mb-2"><b>Date of Birth:</b> {selectedCustomer.customer.dob}</div>
+                  {/* Show all available customer fields */}
+                  {Object.entries(selectedCustomer.customer).map(([key, value]) => (
+                    ['name','pan_number','mobile','email','dob'].includes(key) ? null : (
+                      <div className="mb-2" key={key}><b>{key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}:</b> {value}</div>
+                    )
+                  ))}
                   <div className="mb-2"><b>Agent Name:</b> {selectedCustomer.agent.name}</div>
                   <div className="mb-2"><b>Agent Mobile:</b> {selectedCustomer.agent.mobile}</div>
+                  {/* Show all available agent fields */}
+                  {Object.entries(selectedCustomer.agent).map(([key, value]) => (
+                    ['name','mobile'].includes(key) ? null : (
+                      <div className="mb-2" key={key}><b>{key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}:</b> {value}</div>
+                    )
+                  ))}
                   <div className="mt-4 text-right">
                     <button
                       className="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700"
