@@ -38,6 +38,9 @@ export default function Home(){
     const [previewFile, setPreviewFile] = useState('');
     const [previewType, setPreviewType] = useState('');
     const [itrAttachments, setItrAttachments] = useState([]);
+    const [customerPaymentStatuses, setCustomerPaymentStatuses] = useState({});
+    const [verificationModalOpen, setVerificationModalOpen] = useState(false);
+    const [detailsChecked, setDetailsChecked] = useState(false);
     const user = JSON.parse(localStorage.getItem('user')) || {};
 
     useEffect(() => {
@@ -49,6 +52,18 @@ export default function Home(){
                 setItrs(itrsData);
                 const walletData = await getWalletBalance();
                 setWalletBalance(walletData.balance);
+                // Fetch payment statuses for all customers
+                const statuses = {};
+                for (const customer of customersData) {
+                    try {
+                        const { hasPaid } = await checkPaymentStatus(customer.id);
+                        statuses[customer.id] = hasPaid;
+                    } catch (error) {
+                        console.error("Error checking payment status:", error);
+                        statuses[customer.id] = false; // default to false
+                    }
+                }
+                setCustomerPaymentStatuses(statuses);
             } catch (error) {
                 console.error("Error fetching data:", error);
             }
@@ -67,8 +82,12 @@ export default function Home(){
     };
 
     const handleEditChange = (e) => {
-        const { name, value } = e.target;
-        setEditFormData(prev => ({ ...prev, [name]: value }));
+        const { name, value, files } = e.target;
+        if (files) {
+            setEditFormData(prev => ({ ...prev, [name]: files[0] }));
+        } else {
+            setEditFormData(prev => ({ ...prev, [name]: value }));
+        }
     };
 
     const handleEditSubmit = async (e) => {
@@ -167,7 +186,7 @@ export default function Home(){
         if (unpaidCustomers.length > 0) {
             setUnpaidCustomers(unpaidCustomers);
             setCurrentPaymentCustomer(null); // For multiple, we don't set a single customer
-            openPaymentModal();
+            openVerificationModal();
             return;
         }
         try {
@@ -209,6 +228,22 @@ export default function Home(){
 
     const closePaymentModal = () => {
         setPaymentModalOpen(false);
+        closeVerificationModal();
+    };
+
+    const openVerificationModal = () => {
+        setVerificationModalOpen(true);
+        setDetailsChecked(false);
+    };
+
+    const closeVerificationModal = () => {
+        setVerificationModalOpen(false);
+    };
+
+    const handleVerificationSubmit = () => {
+        if (detailsChecked) {
+            openPaymentModal();
+        }
     };
 
     const handlePaymentSubmit = async (e) => {
@@ -225,22 +260,18 @@ export default function Home(){
                 alert(result.message);
                 const walletData = await getWalletBalance();
                 setWalletBalance(walletData.balance);
-                // After payment, if unpaid customers were selected, send to subadmin
-                if (unpaidCustomers.length > 0) {
-                    const customersWithYears = unpaidCustomers.map(id => ({ customerId: id, asstYear: customerAsstYears[id] || selectedAsstYear }));
+                // Refresh payment statuses
+                const statuses = {};
+                for (const customer of customers) {
                     try {
-                        const sendResult = await sendCustomersToSubadmin(customersWithYears);
-                        alert(sendResult.message);
-                        const customersData = await getCustomers();
-                        setCustomers(customersData);
-                        const itrsData = await getITRs();
-                        setItrs(itrsData);
-                        setSelectedCustomers([]);
-                    } catch (sendError) {
-                        console.error("Error sending after payment:", sendError);
-                        alert('Payment successful, but failed to send.');
+                        const { hasPaid } = await checkPaymentStatus(customer.id);
+                        statuses[customer.id] = hasPaid;
+                    } catch (error) {
+                        console.error("Error checking payment status:", error);
+                        statuses[customer.id] = false;
                     }
                 }
+                setCustomerPaymentStatuses(statuses);
                 closePaymentModal();
                 setCurrentPaymentCustomer(null);
                 setUnpaidCustomers([]);
@@ -263,11 +294,24 @@ export default function Home(){
                     order_id: result.order_id,
                     handler: async function (response) {
                         try {
-                            await completeRazorpayPayment({ paymentIds: currentPaymentIds, razorpayPaymentId: response.razorpay_payment_id });
+                            const asstYears = unpaidCustomers.map(id => customerAsstYears[id] || selectedAsstYear);
+                            await completeRazorpayPayment({ paymentIds: currentPaymentIds, razorpayPaymentId: response.razorpay_payment_id, asstYears });
                             alert('Payment successful!');
                             const walletData = await getWalletBalance();
                             setWalletBalance(walletData.balance);
-                            // After payment, if unpaid customers were selected, send to subadmin
+                            // Refresh payment statuses
+                            const statuses = {};
+                            for (const customer of customers) {
+                                try {
+                                    const { hasPaid } = await checkPaymentStatus(customer.id);
+                                    statuses[customer.id] = hasPaid;
+                                } catch (error) {
+                                    console.error("Error checking payment status:", error);
+                                    statuses[customer.id] = false;
+                                }
+                            }
+                            setCustomerPaymentStatuses(statuses);
+                            // After payment, send paid customers to subadmin
                             if (unpaidCustomers.length > 0) {
                                 const customersWithYears = unpaidCustomers.map(id => ({ customerId: id, asstYear: customerAsstYears[id] || selectedAsstYear }));
                                 try {
@@ -402,6 +446,7 @@ export default function Home(){
                                                         <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Customer Name</th>
                                                         <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Assessment Year</th>
                                                         <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Actions</th>
+                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Paid</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
@@ -437,12 +482,31 @@ export default function Home(){
                                                                 >
                                                                     View Details
                                                                 </button>
-                                                                <button
+                                                                {customer.edit ? <button
                                                                     onClick={() => openEditModal(customer)}
-                                                                    className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm"
+                                                                    className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm mr-2"
                                                                 >
-                                                                    Edit
-                                                                </button>
+                                                                    Edit 1
+                                                                </button>:<button className='bg-gray-300 text-white border rounded-md text-sm mr-2 px-2 py-1'>Edit</button>}
+                                                                <select
+                                                                    className="px-2 py-1 border border-gray-300 rounded text-sm"
+                                                                    onChange={(e) => {
+                                                                        if (e.target.value) {
+                                                                            const selectedItr = itrs.find(itr => itr.id == e.target.value);
+                                                                            if (selectedItr) openItrViewModal(selectedItr);
+                                                                        }
+                                                                    }}
+                                                                >
+                                                                    <option value="">ITR History</option>
+                                                                    {itrs.filter(itr => itr.customer_id === customer.id).map(itr => (
+                                                                        <option key={itr.id} value={itr.id}>
+                                                                            ID: {itr.id} - Status: {itr.status} - {itr.asst_year}
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
+                                                            </td>
+                                                            <td className="px-4 py-3 text-left border-b border-gray-300">
+                                                                {customerPaymentStatuses[customer.id] ? 'Yes' : 'No'}
                                                             </td>
                                                         </tr>
                                                     ))}
@@ -496,6 +560,7 @@ export default function Home(){
                                                         <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Customer Name</th>
                                                         <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Assessment Year</th>
                                                         <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Actions</th>
+                                                        <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Paid</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
@@ -503,7 +568,7 @@ export default function Home(){
                                                         <tr key={customer.id}>
                                                             <td className="px-4 py-3 text-left border-b border-gray-300">
                                                                 {customer.subadmin_send ? (
-                                                                    <span className="text-green-600">✓</span>
+                                                                    <span className="text-green-600">✓ Done</span>
                                                                 ) : (
                                                                     <input
                                                                         type="checkbox"
@@ -531,12 +596,23 @@ export default function Home(){
                                                                 >
                                                                     View Details
                                                                 </button>
-                                                                <button
+                                                                {customer.edit ? <button
                                                                     onClick={() => openEditModal(customer)}
-                                                                    className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm"
+                                                                    className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm mr-2"
                                                                 >
-                                                                    Edit
-                                                                </button>
+                                                                    Edit 2
+                                                                </button>:<button className='bg-gray-300 text-white border rounded-md text-sm mr-2 px-2 py-1'>Edit</button>}
+                                                                <select className="px-2 py-1 border border-gray-300 rounded text-sm">
+                                                                    <option value="">ITR History</option>
+                                                                    {itrs.filter(itr => itr.customer_id === customer.id).map(itr => (
+                                                                        <option key={itr.id} value={itr.id}>
+                                                                            ID: {itr.id} - Status: {itr.status} - {itr.asst_year}
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
+                                                            </td>
+                                                            <td className="px-4 py-3 text-left border-b text-[green] border-gray-300">
+                                                                {customerPaymentStatuses[customer.id] ? 'Paid' : ''}
                                                             </td>
                                                         </tr>
                                                     ))}
@@ -614,6 +690,46 @@ export default function Home(){
                                 <form onSubmit={handleEditSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                     {Object.keys(editFormData).map((key) => {
                                         if (key === 'id' || key === 'agent_id') return null;
+                                        if (key.startsWith('attachments_')) {
+                                            return (
+                                                <div key={key} className="md:col-span-2">
+                                                    <label className="block text-sm font-medium text-gray-700 mb-2">{key.replace(/_/g, ' ')}</label>
+                                                    {editFormData[key] ? (
+                                                        <div className="flex items-center gap-3 p-3 border border-gray-300 rounded-md bg-gray-50">
+                                                            <i className="fas fa-file text-gray-600"></i>
+                                                            <span className="flex-1 text-sm text-gray-700">{editFormData[key] instanceof File ? editFormData[key].name : editFormData[key]}</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    const fileType = editFormData[key].toLowerCase().includes('.pdf') ? 'pdf' : 'image';
+                                                                    setPreviewFile(editFormData[key]);
+                                                                    setPreviewType(fileType);
+                                                                    setShowModal(true);
+                                                                }}
+                                                                className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm"
+                                                            >
+                                                                View
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setEditFormData(prev => ({ ...prev, [key]: null }))}
+                                                                className="bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded-md text-sm"
+                                                            >
+                                                                Cancel
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <input
+                                                            type="file"
+                                                            name={key}
+                                                            onChange={handleEditChange}
+                                                            accept=".pdf,.jpg,.jpeg,.png"
+                                                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                        />
+                                                    )}
+                                                </div>
+                                            );
+                                        }
                                         return (
                                             <div key={key}>
                                                 <label className="block text-sm font-medium text-gray-700 mb-2">{key.replace(/_/g, ' ')}</label>
@@ -737,7 +853,21 @@ export default function Home(){
                                         </div>
                                     </div>
                                 ) : null}
-                                <div className="flex justify-end mt-4">
+                                <div className="flex justify-end mt-4 gap-4">
+                                    {customerViewData.edit ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                openEditModal(customerViewData);
+                                                closeCustomerViewModal();
+                                            }}
+                                            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+                                        >
+                                            Edit
+                                        </button>
+                                    ) : (
+                                        <span>0</span>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={closeCustomerViewModal}
@@ -801,6 +931,43 @@ export default function Home(){
                                         className="px-4 py-2 bg-gray-300 rounded-md hover:bg-gray-400"
                                     >
                                         Close
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {verificationModalOpen && (
+                        <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
+                            <div className="bg-white rounded-lg p-6 w-full max-w-md">
+                                <h2 className="text-2xl font-semibold mb-4">Verify Details</h2>
+                                <p className="mb-4 text-gray-600">Please verify the customer details before proceeding to payment.</p>
+                                <div className="mb-4">
+                                    <label className="flex items-center">
+                                        <input
+                                            type="checkbox"
+                                            checked={detailsChecked}
+                                            onChange={(e) => setDetailsChecked(e.target.checked)}
+                                            className="mr-2"
+                                        />
+                                        I have verified all the details
+                                    </label>
+                                </div>
+                                <div className="flex justify-end gap-4">
+                                    <button
+                                        type="button"
+                                        onClick={closeVerificationModal}
+                                        className="px-4 py-2 bg-gray-300 rounded-md hover:bg-gray-400"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleVerificationSubmit}
+                                        disabled={!detailsChecked}
+                                        className={`px-4 py-2 rounded-md ${detailsChecked ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}
+                                    >
+                                        Proceed to Payment
                                     </button>
                                 </div>
                             </div>

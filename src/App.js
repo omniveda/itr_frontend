@@ -8,6 +8,7 @@ const Login = lazy(() => import("./pages/Login"));
 const Signup = lazy(() => import("./pages/Signup"));
 const CustomerForm = lazy(() => import("./pages/CustomerForm"));
 const ITRForm = lazy(() => import("./pages/ITRForm"));
+const ITRHistory = lazy(() => import("./pages/ITRHistory"));
 const Subadmin = lazy(() => import("./pages/Subadmin"));
 const Ca = lazy(() => import("./pages/Ca"));
 const Superadmin = lazy(() => import("./pages/Superadmin"));
@@ -91,8 +92,9 @@ function App() {
             <Route path="/" element={<Home />} />
             <Route path="/itr-application" element={<Home />} />
             <Route path="/customer" element={<Home />} />
-              <Route path="/customer-form" element={<CustomerForm />} />
+            <Route path="/customer-form" element={<CustomerForm />} />
               <Route path="/itr" element={<ITRForm />} />
+              <Route path="/itr-history" element={<ITRHistory />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </>
         )}

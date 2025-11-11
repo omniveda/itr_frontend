@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { createCustomer, createCustomerWithPayment } from '../api/customer';
-import { processPayment, getWalletBalance } from '../api/payment';
+import { createCustomer, createCustomerWithPayment, sendCustomersToSubadmin } from '../api/customer';
+import { processPayment, completeRazorpayPayment, getWalletBalance } from '../api/payment';
 
 const initialFormState = {
   name: '',
@@ -127,7 +127,7 @@ export default function CustomerForm() {
         return;
       }
       try {
-        await createCustomerWithPayment(formData, paymentMethod);
+        const response = await createCustomerWithPayment(formData, paymentMethod);
 
         // Update local wallet balance after successful payment
         const newBalance = walletBalance - parseFloat(formData.file_charge || 0);
@@ -138,6 +138,11 @@ export default function CustomerForm() {
         if (user) {
           user.wbalance = newBalance;
           localStorage.setItem('user', JSON.stringify(user));
+        }
+
+        // Send customer to subadmin after successful payment
+        if (response.customerId && formData.asst_year_3yr) {
+          await sendCustomersToSubadmin([{ customerId: response.customerId, asstYear: formData.asst_year_3yr }]);
         }
 
         setMessage('Customer added successfully via wallet payment!');
@@ -157,6 +162,14 @@ export default function CustomerForm() {
         const customerResponse = await createCustomer(formData);
         const customerId = customerResponse.customerId;
 
+        // Initiate payment to get payment IDs
+        const paymentResponse = await processPayment({
+          customerIds: [customerId],
+          amount: parseFloat(formData.file_charge || 0),
+          paymentMethod: 'razorpay'
+        });
+        const paymentIds = paymentResponse.paymentIds;
+
         // Initialize Razorpay payment
         const options = {
           key: 'YOUR_RAZORPAY_KEY_ID', // Replace with your Razorpay key
@@ -166,8 +179,8 @@ export default function CustomerForm() {
           description: 'Customer Registration Payment',
           handler: async function (response) {
             try {
-              // Complete Razorpay payment
-              await processPayment(customerId, parseFloat(formData.file_charge || 0), 'razorpay');
+              // Complete Razorpay payment and send to subadmin
+              await completeRazorpayPayment(paymentIds, response.razorpay_payment_id, formData.asst_year_3yr ? [formData.asst_year_3yr] : []);
               setMessage('Customer added successfully via Razorpay!');
               alert('Customer added successfully!');
               setTimeout(() => {

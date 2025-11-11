@@ -72,8 +72,29 @@ export const createCustomerWithPayment = async (customerData, paymentMethod) => 
 
 export const updateCustomer = async (id, customerData) => {
   try {
-    const response = await API.put(`/customer/${id}`, customerData);
-    return response.data;
+    // Check if any attachments are files
+    const hasFiles = Object.keys(customerData).some(key => key.startsWith('attachments_') && customerData[key] instanceof File);
+
+    if (hasFiles) {
+      // Use FormData for file uploads
+      const formData = new FormData();
+      Object.keys(customerData).forEach(key => {
+        if (customerData[key] !== null && customerData[key] !== undefined) {
+          formData.append(key, customerData[key]);
+        }
+      });
+
+      const response = await API.put(`/customer/${id}`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+      return response.data;
+    } else {
+      // Use regular JSON for non-file data
+      const response = await API.put(`/customer/${id}`, customerData);
+      return response.data;
+    }
   } catch (error) {
     throw error.response.data.message || "Failed to update customer";
   }

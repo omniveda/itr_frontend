@@ -5,10 +5,11 @@ export const processPayment = async (data) => {
   return response.data;
 };
 
-export const completeRazorpayPayment = async (paymentIds, razorpayPaymentId) => {
+export const completeRazorpayPayment = async (paymentIds, razorpayPaymentId, asstYears) => {
   const response = await axios.post('/payment/complete-razorpay', {
     paymentIds,
-    razorpayPaymentId
+    razorpayPaymentId,
+    asstYears
   });
   return response.data;
 };

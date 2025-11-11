@@ -9,7 +9,7 @@ const Navbar = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const user = JSON.parse(localStorage.getItem('user'));
-  const activeNav = location.pathname === '/' ? 'dashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : location.pathname === '/itr' ? 'itr-form' : location.pathname === '/customer-form' ? 'customer-form' : 'dashboard';
+  const activeNav = location.pathname === '/' ? 'dashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : location.pathname === '/itr' ? 'itr-form' : location.pathname === '/customer-form' ? 'customer-form' : location.pathname === '/itr-history' ? 'itr-history' : 'dashboard';
 
   const [subadminPermissions, setSubadminPermissions] = useState([]);
 
@@ -275,6 +275,15 @@ const Navbar = () => {
               >
                 <i className="fas fa-user-edit"></i>
                 Add new ITR/Customer
+              </button>
+              <button
+                onClick={() => navigate('/itr-history')}
+                className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
+                  activeNav === 'itr-history' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+                }`}
+              >
+                <i className="fas fa-history"></i>
+                ITR History
               </button>
             </>
           )}
