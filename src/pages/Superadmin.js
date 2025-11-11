@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { getAgents, getSubadmins, getCAs, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, createCA, updateCA, deleteCA, toggleCAStatus } from '../api/superadmin';
+import { getAgents, getSubadmins, getCAs, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent } from '../api/superadmin';
 import { getSentMessages, getRecipients, sendMessage } from '../api/messages';
 
 const Superadmin = () => {
@@ -35,6 +35,11 @@ const Superadmin = () => {
   const [recipients, setRecipients] = useState({ subadmins: [], agents: [], cas: [] });
   const [showMessageModal, setShowMessageModal] = useState(false);
   const [messageForm, setMessageForm] = useState({ recipientType: '', recipientId: '', message: '' });
+  const [editingAgent, setEditingAgent] = useState(null);
+  const [agentForm, setAgentForm] = useState({ name: '', mobile_no: '', mail_id: '', father_name: '', address: '', alternate_mobile_no: '', isagent: '', profile_photo: '', wbalance: '' });
+  const [showAgentModal, setShowAgentModal] = useState(false);
+  const [showAgentViewModal, setShowAgentViewModal] = useState(false);
+  const [selectedAgent, setSelectedAgent] = useState(null);
 
   useEffect(() => {
     const path = location.pathname;
@@ -137,6 +142,47 @@ const Superadmin = () => {
       console.error('Error adjusting wallet:', error);
       alert('Failed to adjust wallet balance');
     }
+  };
+
+  const handleEditAgent = (agent) => {
+    setEditingAgent(agent);
+    setAgentForm({
+      name: agent.name,
+      father_name: agent.father_name,
+      mobile_no: agent.mobile_no,
+      mail_id: agent.mail_id,
+      address: agent.address,
+      alternate_mobile_no: agent.alternate_mobile_no,
+      isagent: agent.isagent,
+      profile_photo: agent.profile_photo,
+      wbalance: agent.wbalance
+    });
+    setShowAgentModal(true);
+  };
+
+  const handleUpdateAgent = async () => {
+    if (!agentForm.name || !agentForm.mobile_no || !agentForm.mail_id) {
+      alert('Please fill in required fields: name, mobile number, and email');
+      return;
+    }
+    try {
+      await updateAgent(editingAgent.id, agentForm);
+      // Refresh agents list
+      const agentsData = await getAgents();
+      setAgents(agentsData);
+      setShowAgentModal(false);
+      setEditingAgent(null);
+      setAgentForm({ name: '', mobile_no: '', mail_id: '', father_name: '', address: '', alternate_mobile_no: '', isagent: '', profile_photo: '', wbalance: '' });
+      alert('Agent updated successfully');
+    } catch (error) {
+      console.error('Error updating agent:', error);
+      alert('Failed to update agent');
+    }
+  };
+
+  const handleViewAgent = (agent) => {
+    setSelectedAgent(agent);
+    setShowAgentViewModal(true);
   };
 
   const handleCreateSubadmin = async () => {
@@ -452,6 +498,7 @@ const Superadmin = () => {
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Wallet Balance</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
@@ -487,6 +534,20 @@ const Superadmin = () => {
                               Adjust
                             </button>
                           </div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                          <button
+                            onClick={() => handleViewAgent(agent)}
+                            className="text-blue-600 hover:text-blue-900 mr-4"
+                          >
+                            View
+                          </button>
+                          <button
+                            onClick={() => handleEditAgent(agent)}
+                            className="text-indigo-600 hover:text-indigo-900"
+                          >
+                            Edit
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -525,6 +586,7 @@ const Superadmin = () => {
                     <tr>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Username</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Permissions</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
@@ -1036,7 +1098,7 @@ const Superadmin = () => {
       const sentMsgs = await getSentMessages();
       setSentMessages(sentMsgs);
       setShowMessageModal(false);
-      setMessageForm({ recipientType: '', recipientId: '', subject: '', message: '' });
+      setMessageForm({ recipientType: '', recipientId: '', message: '' });
       alert('Message sent successfully');
     } catch (error) {
       console.error('Error sending message:', error);
@@ -1526,7 +1588,7 @@ const Superadmin = () => {
                 <button
                   onClick={() => {
                     setShowMessageModal(false);
-                    setMessageForm({ recipientType: '', recipientId: '', subject: '', message: '' });
+                    setMessageForm({ recipientType: '', recipientId: '', message: '' });
                   }}
                   className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
                 >
@@ -1543,6 +1605,205 @@ const Superadmin = () => {
           </div>
         </div>
       )}
+
+      {/* Agent Modal */}
+      {showAgentModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">
+                Edit Agent
+              </h3>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Name</label>
+                  <input
+                    type="text"
+                    value={agentForm.name}
+                    onChange={(e) => setAgentForm({ ...agentForm, name: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Father's Name</label>
+                  <input
+                    type="text"
+                    value={agentForm.father_name}
+                    onChange={(e) => setAgentForm({ ...agentForm, father_name: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter father's name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Mobile</label>
+                  <input
+                    type="text"
+                    value={agentForm.mobile_no}
+                    onChange={(e) => setAgentForm({ ...agentForm, mobile_no: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter mobile"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Alternate Mobile</label>
+                  <input
+                    type="text"
+                    value={agentForm.alternate_mobile_no}
+                    onChange={(e) => setAgentForm({ ...agentForm, alternate_mobile_no: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter alternate mobile"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Email</label>
+                  <input
+                    type="email"
+                    value={agentForm.mail_id}
+                    onChange={(e) => setAgentForm({ ...agentForm, mail_id: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter email"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Address</label>
+                  <input
+                    type="text"
+                    value={agentForm.address}
+                    onChange={(e) => setAgentForm({ ...agentForm, address: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter address"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Profile Photo</label>
+                  {agentForm.profile_photo && (
+                    <div className="mt-2 mb-2">
+                      <img
+                        src={agentForm.profile_photo}
+                        alt="Profile"
+                        className="w-24 h-24 object-cover rounded border"
+                        onError={() => setAgentForm({ ...agentForm, profile_photo: '' })}
+                      />
+                    </div>
+                  )}
+                  <input
+                    type="text"
+                    value={agentForm.profile_photo}
+                    onChange={(e) => setAgentForm({ ...agentForm, profile_photo: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter profile photo URL"
+                  />
+                  {agentForm.profile_photo && (
+                    <button
+                      type="button"
+                      onClick={() => setAgentForm({ ...agentForm, profile_photo: '' })}
+                      className="mt-2 px-3 py-1 text-sm bg-red-600 text-white rounded hover:bg-red-700"
+                    >
+                      Remove Photo
+                    </button>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Wallet Balance</label>
+                  <input
+                    type="number"
+                    value={agentForm.wbalance}
+                    onChange={(e) => setAgentForm({ ...agentForm, wbalance: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter wallet balance"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowAgentModal(false);
+                    setEditingAgent(null);
+                    setAgentForm({ name: '', mobile_no: '', mail_id: '' });
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleUpdateAgent}
+                  className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
+                >
+                  Update
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Agent View Modal */}
+      {showAgentViewModal && selectedAgent && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-full max-w-2xl shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">Agent Details</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">ID</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedAgent.id}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Name</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedAgent.name}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Mobile</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedAgent.mobile_no}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Email</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedAgent.mail_id}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Status</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
+                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                      selectedAgent.isagent === 'verified' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                    }`}>
+                      {selectedAgent.isagent}
+                    </span>
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Wallet Balance</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">₹{selectedAgent.wbalance}</p>
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700">Profile Photo</label>
+                  {selectedAgent.profile_photo ? (
+                    <img
+                      src={selectedAgent.profile_photo}
+                      alt="Profile"
+                      className="w-24 h-24 object-cover rounded border mt-2"
+                    />
+                  ) : (
+                    <p className="mt-1 text-sm text-gray-500">No profile photo</p>
+                  )}
+                </div>
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowAgentViewModal(false);
+                    setSelectedAgent(null);
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 };

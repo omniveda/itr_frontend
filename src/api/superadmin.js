@@ -84,3 +84,8 @@ export const toggleCAStatus = async (caId) => {
   const response = await axios.put(`/superadmin/cas/${caId}/status`);
   return response.data;
 };
+
+export const updateAgent = async (agentId, agentData) => {
+  const response = await axios.put(`/superadmin/agents/${agentId}`, agentData);
+  return response.data;
+};
