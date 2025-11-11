@@ -1,6 +1,7 @@
-import React, { useContext } from 'react';
+import React, { useContext, useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
+import { getSubadminPermissions } from '../api/subadmin';
 import logo from '../Assets/jba-logo.png';
 
 const Navbar = () => {
@@ -9,6 +10,42 @@ const Navbar = () => {
   const location = useLocation();
   const user = JSON.parse(localStorage.getItem('user'));
   const activeNav = location.pathname === '/' ? 'dashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : location.pathname === '/itr' ? 'itr-form' : location.pathname === '/customer-form' ? 'customer-form' : 'dashboard';
+
+  const [subadminPermissions, setSubadminPermissions] = useState([]);
+
+  useEffect(() => {
+    const isSubadmin = user && (user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
+    if (isSubadmin) {
+      const fetchPermissions = () => {
+        getSubadminPermissions()
+          .then(permissions => {
+            setSubadminPermissions(permissions);
+            localStorage.setItem('subadminPermissions', JSON.stringify(permissions));
+            localStorage.setItem('permissionsTimestamp', Date.now().toString());
+          })
+          .catch(error => console.error('Failed to fetch subadmin permissions:', error));
+      };
+
+      // Check cache
+      const cachedPermissions = localStorage.getItem('subadminPermissions');
+      const cachedTimestamp = localStorage.getItem('permissionsTimestamp');
+      const now = Date.now();
+      const fifteenMinutes = 15 * 60 * 60  * 1000 * 1000;
+
+      if (cachedPermissions && cachedTimestamp && (now - parseInt(cachedTimestamp)) < fifteenMinutes) {
+        setSubadminPermissions(JSON.parse(cachedPermissions));
+      } else {
+        fetchPermissions();
+      }
+
+      // Refresh every 15 minutes
+      const interval = setInterval(() => {
+        fetchPermissions();
+      }, fifteenMinutes);
+
+      return () => clearInterval(interval);
+    }
+  }, [user]);
 
   // If no user (logged out), render minimal or empty navbar
   if (!user) {
@@ -124,46 +161,65 @@ const Navbar = () => {
           </button>
         </aside>
       ) : isSubadmin ? (
-        // Subadmin left-nav: show subadmin specific links
+        // Subadmin left-nav: show subadmin specific links based on permissions
         <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col p-6 space-y-4 z-40">
           <h3 className="text-gray-700 font-semibold text-lg">Subadmin Panel</h3>
-          <button
-            onClick={() => navigate('/subadmin')}
-            className={`text-left px-4 py-3 rounded-md transition ${
-              activeNav === 'dashboard' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
-            }`}
-          >
-            <i className="fas fa-cogs mr-3"></i>
-            Manage ITRs
-          </button>
-          <button
-            onClick={() => navigate('/subadmin/customers')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
-          >
-            <i className="fas fa-users mr-3"></i>
-            Customers
-          </button>
-          <button
-            onClick={() => navigate('/subadmin/agents')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
-          >
-            <i className="fas fa-user-tie mr-3"></i>
-            Agents
-          </button>
-          <button
-            onClick={() => navigate('/subadmin/settings')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
-          >
-            <i className="fas fa-sliders-h mr-3"></i>
-            Settings
-          </button>
-           <button
-            onClick={() => navigate('/subadmin/settings')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
-          >
-            <i className="fas fa-sliders-h mr-3"></i>
-            Reports
-          </button>
+          {subadminPermissions.includes('manage_itrs') && (
+            <button
+              onClick={() => navigate('/subadmin')}
+              className={`text-left px-4 py-3 rounded-md transition ${
+                activeNav === 'dashboard' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+              }`}
+            >
+              <i className="fas fa-cogs mr-3"></i>
+              Manage ITRs
+            </button>
+          )}
+          {subadminPermissions.includes('manage_customers') && (
+            <button
+              onClick={() => navigate('/subadmin/customers')}
+              className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+            >
+              <i className="fas fa-users mr-3"></i>
+              Customers
+            </button>
+          )}
+          {subadminPermissions.includes('manage_agents') && (
+            <button
+              onClick={() => navigate('/subadmin/agents')}
+              className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+            >
+              <i className="fas fa-user-tie mr-3"></i>
+              Agents
+            </button>
+          )}
+          {subadminPermissions.includes('manage_settings') && (
+            <button
+              onClick={() => navigate('/subadmin/settings')}
+              className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+            >
+              <i className="fas fa-sliders-h mr-3"></i>
+              Settings
+            </button>
+          )}
+          {subadminPermissions.includes('manage_reports') && (
+            <button
+              onClick={() => navigate('/subadmin/reports')}
+              className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+            >
+              <i className="fas fa-chart-bar mr-3"></i>
+              Reports
+            </button>
+          )}
+          {subadminPermissions.includes('manage_payments') && (
+            <button
+              onClick={() => navigate('/subadmin/payments')}
+              className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+            >
+              <i className="fas fa-chart-bar mr-3"></i>
+              Reports
+            </button>
+          )}
         </aside>
       ) : (
         // Agent left-nav: show full nav only if agent is verified

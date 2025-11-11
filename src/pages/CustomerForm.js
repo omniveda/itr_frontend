@@ -41,6 +41,9 @@ export default function CustomerForm() {
   const [message, setMessage] = useState('');
   const [walletBalance, setWalletBalance] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState('wallet');
+  const [showModal, setShowModal] = useState(false);
+  const [previewFile, setPreviewFile] = useState('');
+  const [previewType, setPreviewType] = useState('');
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -89,29 +92,32 @@ export default function CustomerForm() {
     setCurrentStep(prev => prev - 1);
   };
 
-  const uploadFile = async (file) => {
-    // This is a placeholder for file upload. In a real app, you'd upload to a server or cloud storage.
-    // For now, we'll just return a placeholder URL.
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve(`https://example.com/uploads/${file.name}`);
-      }, 1000);
-    });
+  const handleView = (file, num) => {
+    const url = URL.createObjectURL(file);
+    const type = file.type.startsWith('image/') ? 'image' : 'pdf';
+    setPreviewFile(url);
+    setPreviewType(type);
+    setShowModal(true);
   };
+
+  const handleCancel = (num) => {
+    setFormData(prev => ({ ...prev, [`attachments_${num}`]: null }));
+  };
+
+  const handleCloseModal = () => {
+    if (previewFile) {
+      URL.revokeObjectURL(previewFile);
+    }
+    setShowModal(false);
+    setPreviewFile('');
+    setPreviewType('');
+  };
+
+
 
   const handlePayment = async () => {
     setLoading(true);
     setMessage('');
-
-    // Upload files first
-    const uploadedAttachments = {};
-    for (let i = 1; i <= 5; i++) {
-      if (formData[`attachments_${i}`]) {
-        uploadedAttachments[`attachments_${i}`] = await uploadFile(formData[`attachments_${i}`]);
-      }
-    }
-
-    const finalFormData = { ...formData, ...uploadedAttachments };
 
     // Process payment and create customer
     if (paymentMethod === 'wallet') {
@@ -121,7 +127,7 @@ export default function CustomerForm() {
         return;
       }
       try {
-        await createCustomerWithPayment(finalFormData, paymentMethod);
+        await createCustomerWithPayment(formData, paymentMethod);
 
         // Update local wallet balance after successful payment
         const newBalance = walletBalance - parseFloat(formData.file_charge || 0);
@@ -148,7 +154,7 @@ export default function CustomerForm() {
     } else if (paymentMethod === 'razorpay') {
       // For Razorpay, we need to create customer first, then handle payment
       try {
-        const customerResponse = await createCustomer(finalFormData);
+        const customerResponse = await createCustomer(formData);
         const customerId = customerResponse.customerId;
 
         // Initialize Razorpay payment
@@ -514,7 +520,23 @@ export default function CustomerForm() {
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
                 {formData[`attachments_${num}`] && (
-                  <p className="text-sm text-green-600 mt-1">Selected: {formData[`attachments_${num}`].name}</p>
+                  <div className="mt-1 flex items-center space-x-2">
+                    <p className="text-sm text-green-600">Selected: {formData[`attachments_${num}`].name}</p>
+                    <button
+                      type="button"
+                      onClick={() => handleView(formData[`attachments_${num}`], num)}
+                      className="bg-blue-500 text-white px-3 py-1 rounded-md text-xs hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      View
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCancel(num)}
+                      className="bg-red-500 text-white px-3 py-1 rounded-md text-xs hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-red-500"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 )}
               </div>
             ))}
@@ -640,6 +662,48 @@ export default function CustomerForm() {
           </div>
         </form>
       </div>
+
+      {/* Modal for preview */}
+      {showModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-75 flex justify-center items-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-4xl max-h-full overflow-auto">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-2xl font-semibold">Document Preview</h2>
+              <button
+                onClick={handleCloseModal}
+                className="text-gray-500 hover:text-gray-700 text-2xl"
+              >
+                &times;
+              </button>
+            </div>
+            <div className="flex justify-center">
+              {previewType === 'image' ? (
+                <img
+                  src={previewFile}
+                  alt="Document Preview"
+                  className="max-w-full max-h-96 object-contain"
+                />
+              ) : (
+                <iframe
+                  src={previewFile}
+                  width="100%"
+                  height="600px"
+                  title="PDF Preview"
+                  className="border border-gray-300 rounded"
+                ></iframe>
+              )}
+            </div>
+            <div className="flex justify-end mt-4">
+              <button
+                onClick={handleCloseModal}
+                className="px-4 py-2 bg-gray-300 rounded-md hover:bg-gray-400"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

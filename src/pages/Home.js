@@ -34,6 +34,10 @@ export default function Home(){
     const [currentPaymentCustomer, setCurrentPaymentCustomer] = useState(null);
     const [unpaidCustomers, setUnpaidCustomers] = useState([]);
     const [currentPaymentIds, setCurrentPaymentIds] = useState([]);
+    const [showModal, setShowModal] = useState(false);
+    const [previewFile, setPreviewFile] = useState('');
+    const [previewType, setPreviewType] = useState('');
+    const [itrAttachments, setItrAttachments] = useState([]);
     const user = JSON.parse(localStorage.getItem('user')) || {};
 
     useEffect(() => {
@@ -90,14 +94,31 @@ export default function Home(){
         setItrEditFormData({});
     };
 
-    const openItrViewModal = (itr) => {
+    const openItrViewModal = async (itr) => {
         setItrViewData(itr);
         setItrViewModalOpen(true);
+        // Fetch customer data to get attachments
+        try {
+            const customersData = await getCustomers();
+            const customer = customersData.find(c => c.id === itr.customer_id);
+            if (customer) {
+                setItrAttachments([
+                    customer.attachments_1,
+                    customer.attachments_2,
+                    customer.attachments_3,
+                    customer.attachments_4,
+                    customer.attachments_5
+                ].filter(att => att)); // Filter out null/empty attachments
+            }
+        } catch (error) {
+            console.error("Error fetching customer attachments:", error);
+        }
     };
 
     const closeItrViewModal = () => {
         setItrViewModalOpen(false);
         setItrViewData({});
+        setItrAttachments([]); // Clear attachments when closing
     };
 
     const handleItrEditChange = (e) => {
@@ -671,7 +692,7 @@ export default function Home(){
                             <div className="bg-white rounded-lg p-6 w-full max-w-3xl max-h-full overflow-auto">
                                 <h2 className="text-2xl font-semibold mb-4">View Customer Details</h2>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    {Object.keys(customerViewData).map((key) => {
+                                    {Object.keys(customerViewData).filter(key => !key.includes('attachment')).map((key) => {
                                         if (key === 'id' || key === 'agent_id') return null;
                                         return (
                                             <div key={key}>
@@ -686,6 +707,36 @@ export default function Home(){
                                         );
                                     })}
                                 </div>
+                                {customerViewData.attachments_1 || customerViewData.attachments_2 || customerViewData.attachments_3 || customerViewData.attachments_4 || customerViewData.attachments_5 ? (
+                                    <div className="mt-6">
+                                        <h3 className="text-lg font-semibold mb-4">Customer Attachments</h3>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            {[
+                                                customerViewData.attachments_1,
+                                                customerViewData.attachments_2,
+                                                customerViewData.attachments_3,
+                                                customerViewData.attachments_4,
+                                                customerViewData.attachments_5
+                                            ].map((attachment, index) => attachment && (
+                                                <div key={index} className="flex items-center gap-3 p-3 border border-gray-300 rounded-md bg-gray-50">
+                                                    <i className="fas fa-file text-gray-600"></i>
+                                                    <span className="flex-1 text-sm text-gray-700">Attachment {index + 1}</span>
+                                                    <button
+                                                        onClick={() => {
+                                                            const fileType = attachment.toLowerCase().includes('.pdf') ? 'pdf' : 'image';
+                                                            setPreviewFile(attachment);
+                                                            setPreviewType(fileType);
+                                                            setShowModal(true);
+                                                        }}
+                                                        className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm"
+                                                    >
+                                                        View
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ) : null}
                                 <div className="flex justify-end mt-4">
                                     <button
                                         type="button"
@@ -719,6 +770,30 @@ export default function Home(){
                                         );
                                     })}
                                 </div>
+                                {itrAttachments.length > 0 && (
+                                    <div className="mt-6">
+                                        <h3 className="text-lg font-semibold mb-4">Customer Attachments</h3>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            {itrAttachments.map((attachment, index) => (
+                                                <div key={index} className="flex items-center gap-3 p-3 border border-gray-300 rounded-md bg-gray-50">
+                                                    <i className="fas fa-file text-gray-600"></i>
+                                                    <span className="flex-1 text-sm text-gray-700">Attachment {index + 1}</span>
+                                                    <button
+                                                        onClick={() => {
+                                                            const fileType = attachment.toLowerCase().includes('.pdf') ? 'pdf' : 'image';
+                                                            setPreviewFile(attachment);
+                                                            setPreviewType(fileType);
+                                                            setShowModal(true);
+                                                        }}
+                                                        className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm"
+                                                    >
+                                                        View
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
                                 <div className="flex justify-end mt-4">
                                     <button
                                         type="button"
@@ -774,6 +849,47 @@ export default function Home(){
                                         </button>
                                     </div>
                                 </form>
+                            </div>
+                        </div>
+                    )}
+
+                    {showModal && (
+                        <div className="fixed inset-0 bg-black bg-opacity-75 flex justify-center items-center z-50">
+                            <div className="bg-white rounded-lg p-6 w-full max-w-4xl max-h-full overflow-auto">
+                                <div className="flex justify-between items-center mb-4">
+                                    <h2 className="text-2xl font-semibold">Document Preview</h2>
+                                    <button
+                                        onClick={() => setShowModal(false)}
+                                        className="text-gray-500 hover:text-gray-700 text-2xl"
+                                    >
+                                        &times;
+                                    </button>
+                                </div>
+                                <div className="flex justify-center">
+                                    {previewType === 'pdf' ? (
+                                        <iframe
+                                            src={`http://localhost:3000/uploads/${previewFile}`}
+                                            width="100%"
+                                            height="600px"
+                                            title="PDF Preview"
+                                            className="border border-gray-300 rounded"
+                                        ></iframe>
+                                    ) : (
+                                        <img
+                                            src={`http://localhost:3000/uploads/${previewFile}`}
+                                            alt="Document Preview"
+                                            className="max-w-full max-h-96 object-contain"
+                                        />
+                                    )}
+                                </div>
+                                <div className="flex justify-end mt-4">
+                                    <button
+                                        onClick={() => setShowModal(false)}
+                                        className="px-4 py-2 bg-gray-300 rounded-md hover:bg-gray-400"
+                                    >
+                                        Close
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     )}

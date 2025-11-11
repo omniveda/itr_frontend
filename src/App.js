@@ -74,6 +74,10 @@ function App() {
         ) : user.issubadmin ? (
           <>
             <Route path="/subadmin" element={<Subadmin />} />
+            <Route path="/subadmin/customers" element={<Subadmin />} />
+            <Route path="/subadmin/agents" element={<Subadmin />} />
+            <Route path="/subadmin/settings" element={<Subadmin />} />
+            <Route path="/subadmin/reports" element={<Subadmin />} />
             <Route path="*" element={<Navigate to="/subadmin" replace />} />
           </>
         ) : user.isCA ? (

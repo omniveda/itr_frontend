@@ -46,3 +46,12 @@ export const getAssignedITRs = async () => {
   const response = await API.get('/api/assigned-itrs');
   return response.data;
 };
+
+export const getSubadminPermissions = async () => {
+  try {
+    const response = await API.get('/subadmin/permissions');
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to fetch subadmin permissions';
+  }
+};
