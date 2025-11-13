@@ -15,8 +15,9 @@ export const getCAs = async () => {
   return response.data;
 };
 
-export const getCustomers = async () => {
-  const response = await axios.get('/superadmin/customers');
+export const getCustomers = async (params = {}) => {
+  const queryString = new URLSearchParams(params).toString();
+  const response = await axios.get(`/superadmin/customers${queryString ? `?${queryString}` : ''}`);
   return response.data;
 };
 
@@ -65,6 +66,21 @@ export const updateSubadminPermissions = async (subadminId, permissions) => {
   return response.data;
 };
 
+export const getSubadminPassword = async (subadminId) => {
+  const response = await axios.get(`/superadmin/subadmins/${subadminId}/password`);
+  return response.data;
+};
+
+export const duplicateSubadmin = async (subadminId, username, password) => {
+  const response = await axios.post(`/superadmin/subadmins/${subadminId}/duplicate`, { username, password });
+  return response.data;
+};
+
+export const toggleSubadminStatus = async (subadminId) => {
+  const response = await axios.put(`/superadmin/subadmins/${subadminId}/status`);
+  return response.data;
+};
+
 export const createCA = async (name, username, email, password) => {
   const response = await axios.post('/superadmin/cas', { name, username, email, password });
   return response.data;
@@ -87,5 +103,71 @@ export const toggleCAStatus = async (caId) => {
 
 export const updateAgent = async (agentId, agentData) => {
   const response = await axios.put(`/superadmin/agents/${agentId}`, agentData);
+  return response.data;
+};
+
+// Get customer form fields
+export const getCustomerFormFields = async () => {
+  const response = await axios.get('/superadmin/customer-form-fields');
+  return response.data;
+};
+
+// Update customer form field settings
+export const updateCustomerFormField = async (id, settings) => {
+  const response = await axios.put(`/superadmin/customer-form-fields/${id}`, settings);
+  return response.data;
+};
+
+// Get customer form fields for agents (public endpoint)
+export const getCustomerFormFieldsPublic = async () => {
+  const response = await axios.get('/superadmin/customer-form-fields/public');
+  return response.data;
+};
+
+// Get all ITRs
+export const getITRs = async () => {
+  const response = await axios.get('/superadmin/itrs');
+  return response.data;
+};
+
+// Get customers for allotment
+export const getCustomersForAllotment = async () => {
+  const response = await axios.get('/superadmin/customers-for-allotment');
+  return response.data;
+};
+
+// Allot customers to subadmin
+export const allotCustomersToSubadmin = async (subadminId, customerIds) => {
+  const response = await axios.post('/superadmin/subadmins/allot-customers', { subadminId, customerIds });
+  return response.data;
+};
+
+// Remove customer allotment from subadmin
+export const removeCustomerAllotment = async (subadminId, customerId) => {
+  const response = await axios.delete(`/superadmin/subadmins/${subadminId}/allot-customers/${customerId}`);
+  return response.data;
+};
+
+// Remove customer allotment from CA
+export const removeCustomerAllotmentFromCA = async (caId, customerId) => {
+  const response = await axios.delete(`/superadmin/cas/${caId}/allot-customers/${customerId}`);
+  return response.data;
+};
+
+// Allot customers to CA
+export const allotCustomersToCA = async (caId, customerIds) => {
+  const response = await axios.post('/superadmin/cas/allot-customers', { caId, customerIds });
+  return response.data;
+};
+
+// Get CA permissions
+export const getCAPermissions = async (caId) => {
+  const response = await axios.get(`/superadmin/cas/${caId}/permissions`);
+  return response.data;
+};
+
+// Update CA permissions
+export const updateCAPermissions = async (caId, permissions) => {
+  const response = await axios.put(`/superadmin/cas/${caId}/permissions`, { permissions });
   return response.data;
 };

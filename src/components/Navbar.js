@@ -145,6 +145,20 @@ const Navbar = () => {
             <i className="fas fa-chart-bar mr-3"></i>
             Reports
           </button>
+          <button
+            onClick={() => navigate('/superadmin/customer-form-fields')}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+          >
+            <i className="fas fa-list-alt mr-3"></i>
+            Customer Form Fields
+          </button>
+          <button
+            onClick={() => navigate('/superadmin/ITR')}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+          >
+            <i className="fas fa-list-alt mr-3"></i>
+            ITR
+          </button>
         </aside>
       ) : isCA ? (
         // CA left-nav: only show ITRs Assigned

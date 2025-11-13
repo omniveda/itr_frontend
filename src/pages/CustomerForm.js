@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createCustomer, createCustomerWithPayment, sendCustomersToSubadmin } from '../api/customer';
 import { processPayment, completeRazorpayPayment, getWalletBalance } from '../api/payment';
+import { getCustomerFormFieldsPublic } from '../api/superadmin';
 
 const initialFormState = {
   name: '',
@@ -44,6 +45,7 @@ export default function CustomerForm() {
   const [showModal, setShowModal] = useState(false);
   const [previewFile, setPreviewFile] = useState('');
   const [previewType, setPreviewType] = useState('');
+  const [customerFormFields, setCustomerFormFields] = useState([]);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -58,6 +60,17 @@ export default function CustomerForm() {
     if (user && user.wbalance !== undefined) {
       setWalletBalance(user.wbalance);
     }
+
+    // Fetch customer form fields settings
+    const fetchFormFields = async () => {
+      try {
+        const fields = await getCustomerFormFieldsPublic();
+        setCustomerFormFields(fields);
+      } catch (error) {
+        console.error('Error fetching customer form fields:', error);
+      }
+    };
+    fetchFormFields();
   }, []);
 
   const handleChange = (e) => {
@@ -213,6 +226,121 @@ export default function CustomerForm() {
   };
 
   const renderStepContent = () => {
+    // Helper function to render a field based on its settings
+    const renderField = (field) => {
+      const fieldName = field.field_name;
+      const isRequired = field.is_required;
+      const isRecommended = field.is_recommended;
+      const label = field.field_label;
+      const type = field.field_type;
+
+      // Skip if neither required nor recommended
+      if (!isRequired && !isRecommended) return null;
+
+      let inputElement;
+      let required = isRequired;
+
+      switch (type) {
+        case 'text':
+        case 'email':
+        case 'tel':
+        case 'password':
+        case 'url':
+        case 'number':
+          inputElement = (
+            <input
+              type={type}
+              name={fieldName}
+              value={formData[fieldName] || ''}
+              onChange={handleChange}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              required={required}
+              step={type === 'number' ? '0.01' : undefined}
+            />
+          );
+          break;
+        case 'date':
+          inputElement = (
+            <input
+              type="date"
+              name={fieldName}
+              value={formData[fieldName] || ''}
+              onChange={handleChange}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              required={required}
+            />
+          );
+          break;
+        case 'select':
+          let options = [];
+          if (fieldName === 'income_type') {
+            options = [
+              { value: '', label: 'Select' },
+              { value: 'Salary', label: 'Salary' },
+              { value: 'Business', label: 'Business' }
+            ];
+          } else if (fieldName === 'filling_type') {
+            options = [
+              { value: '', label: 'Select' },
+              { value: 'NEW', label: 'NEW' },
+              { value: 'RENEW', label: 'RENEW' }
+            ];
+          } else if (fieldName === 'income_slab') {
+            options = [
+              { value: '', label: 'Select' },
+              { value: '0 TO 3 LAC', label: '0 TO 3 LAC' },
+              { value: '3 TO 5 LAC', label: '3 TO 5 LAC' },
+              { value: '5 TO 7 LAC', label: '5 TO 7 LAC' },
+              { value: '7 TO 12 LAC', label: '7 TO 12 LAC' },
+              { value: '12 LAC ABOVE', label: '12 LAC ABOVE' }
+            ];
+          } else if (fieldName === 'customer_type') {
+            options = [
+              { value: '', label: 'Select' },
+              { value: 'PRIME', label: 'PRIME' },
+              { value: 'NON PRIME', label: 'NON PRIME' }
+            ];
+          }
+          inputElement = (
+            <select
+              name={fieldName}
+              value={formData[fieldName] || ''}
+              onChange={handleChange}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              required={required}
+            >
+              {options.map(option => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          );
+          break;
+        case 'textarea':
+          inputElement = (
+            <textarea
+              name={fieldName}
+              value={formData[fieldName] || ''}
+              onChange={handleChange}
+              rows="4"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              required={required}
+            />
+          );
+          break;
+        default:
+          return null;
+      }
+
+      return (
+        <div key={fieldName}>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            {label} {required ? '*' : isRecommended ? '(Recommended)' : ''}
+          </label>
+          {inputElement}
+        </div>
+      );
+    };
+
     switch (currentStep) {
       case 1:
         return (
@@ -222,295 +350,25 @@ export default function CustomerForm() {
               <h2 className="text-xl font-semibold text-gray-800 mb-4">Basic Information</h2>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Name *</label>
-              <input
-                type="text"
-                name="name"
-                value={formData.name}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                required
-              />
-            </div>
+            {/* Render fields dynamically based on settings */}
+            {customerFormFields.map(field => renderField(field))}
 
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Father Name</label>
-              <input
-                type="text"
-                name="father_name"
-                value={formData.father_name}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Date of Birth</label>
-              <input
-                type="date"
-                name="dob"
-                value={formData.dob}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">PAN Number *</label>
-              <input
-                type="text"
-                name="pan_number"
-                value={formData.pan_number}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Aadhaar Number</label>
-              <input
-                type="text"
-                name="adhar_number"
-                value={formData.adhar_number}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Mobile Number *</label>
-              <input
-                type="tel"
-                name="mobile_no"
-                value={formData.mobile_no}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Email ID</label>
-              <input
-                type="email"
-                name="mail_id"
-                value={formData.mail_id}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            {/* Bank Details */}
-            <div className="md:col-span-2">
-              <h2 className="text-xl font-semibold text-gray-800 mb-4">Bank Details</h2>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Account Number</label>
-              <input
-                type="text"
-                name="account_number"
-                value={formData.account_number}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Bank Name</label>
-              <input
-                type="text"
-                name="bank_name"
-                value={formData.bank_name}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">IFSC Code</label>
-              <input
-                type="text"
-                name="ifsc_code"
-                value={formData.ifsc_code}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            {/* ITR Details */}
-            <div className="md:col-span-2">
-              <h2 className="text-xl font-semibold text-gray-800 mb-4">ITR Details</h2>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">ITR Password</label>
-              <input
-                type="password"
-                name="itr_password"
-                value={formData.itr_password}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Assessment Year (3 years)</label>
-              <input
-                type="text"
-                name="asst_year_3yr"
-                value={formData.asst_year_3yr}
-                onChange={handleChange}
-                placeholder="e.g., 2021-22"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Income Type</label>
-              <select
-                name="income_type"
-                value={formData.income_type}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Select</option>
-                <option value="Salary">Salary</option>
-                <option value="Business">Business</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Filling Type</label>
-              <select
-                name="filling_type"
-                value={formData.filling_type}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Select</option>
-                <option value="NEW">NEW</option>
-                <option value="RENEW">RENEW</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Last A.Y Income</label>
-              <input
-                type="number"
-                name="last_ay_income"
-                value={formData.last_ay_income}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Income Slab</label>
-              <select
-                name="income_slab"
-                value={formData.income_slab}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Select</option>
-                <option value="0 TO 3 LAC">0 TO 3 LAC</option>
-                <option value="3 TO 5 LAC">3 TO 5 LAC</option>
-                <option value="5 TO 7 LAC">5 TO 7 LAC</option>
-                <option value="7 TO 12 LAC">7 TO 12 LAC</option>
-                <option value="12 LAC ABOVE">12 LAC ABOVE</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">TDS Amount</label>
-              <input
-                type="number"
-                name="tds_amount"
-                value={formData.tds_amount}
-                onChange={handleChange}
-                step="0.01"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">File Charge</label>
-              <input
-                type="number"
-                name="file_charge"
-                value={formData.file_charge}
-                onChange={handleChange}
-                step="0.01"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Customer Type</label>
-              <select
-                name="customer_type"
-                value={formData.customer_type}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Select</option>
-                <option value="PRIME">PRIME</option>
-                <option value="NON PRIME">NON PRIME</option>
-              </select>
-            </div>
-
-            {/* Account Details */}
-            <div className="md:col-span-2">
-              <h2 className="text-xl font-semibold text-gray-800 mb-4">Account Details</h2>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">User Name</label>
-              <input
-                type="text"
-                name="user_id"
-                value={formData.user_id}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Password</label>
-              <input
-                type="password"
-                name="password"
-                value={formData.password}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Profile Photo URL</label>
-              <input
-                type="url"
-                name="profile_photo"
-                value={formData.profile_photo}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            {/* Comments */}
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-2">Comments</label>
-              <textarea
-                name="comment_box"
-                value={formData.comment_box}
-                onChange={handleChange}
-                rows="4"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              ></textarea>
-            </div>
+            {/* Comments - always show if recommended or required */}
+            {customerFormFields.find(f => f.field_name === 'comment_box' && (f.is_required || f.is_recommended)) && (
+              <div className="md:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Comments {customerFormFields.find(f => f.field_name === 'comment_box')?.is_required ? '*' : '(Recommended)'}
+                </label>
+                <textarea
+                  name="comment_box"
+                  value={formData.comment_box}
+                  onChange={handleChange}
+                  rows="4"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  required={customerFormFields.find(f => f.field_name === 'comment_box')?.is_required}
+                />
+              </div>
+            )}
           </>
         );
       case 2:

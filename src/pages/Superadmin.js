@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { getAgents, getSubadmins, getCAs, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent } from '../api/superadmin';
+import { getAgents, getSubadmins, getCAs, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions } from '../api/superadmin';
 import { getSentMessages, getRecipients, sendMessage } from '../api/messages';
 
 const Superadmin = () => {
@@ -16,7 +16,7 @@ const Superadmin = () => {
   const [customers, setCustomers] = useState([]);
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [dashboardStats, setDashboardStats] = useState({ agents: 0, subadmins: 0, cas: 0, customers: 0, totalRevenue: 0 });
+  const [dashboardStats, setDashboardStats] = useState({ agents: 0, subadmins: 0, cas: 0, customers: 0, totalRevenue: 0, itrpending: 0, itrcompleted: 0 });
   const [walletAmount, setWalletAmount] = useState({});
   const [showSubadminModal, setShowSubadminModal] = useState(false);
   const [editingSubadmin, setEditingSubadmin] = useState(null);
@@ -40,6 +40,29 @@ const Superadmin = () => {
   const [showAgentModal, setShowAgentModal] = useState(false);
   const [showAgentViewModal, setShowAgentViewModal] = useState(false);
   const [selectedAgent, setSelectedAgent] = useState(null);
+  const [customerFormFields, setCustomerFormFields] = useState([]);
+  const [showCustomerFormFieldsModal, setShowCustomerFormFieldsModal] = useState(false);
+  const [selectedCustomerFormField, setSelectedCustomerFormField] = useState(null);
+  const [customerFormFieldForm, setCustomerFormFieldForm] = useState({ label: '', type: 'text', required: false });
+  const [showDuplicateModal, setShowDuplicateModal] = useState(false);
+  const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
+  const [showViewPasswordModal, setShowViewPasswordModal] = useState(false);
+  const [duplicateForm, setDuplicateForm] = useState({ username: '', password: '' });
+  const [changePasswordForm, setChangePasswordForm] = useState({ password: '' });
+  const [viewPasswordData, setViewPasswordData] = useState({ username: '', password: '' });
+  const [itrs, setItrs] = useState([]);
+  const [showCustomerAllotModal, setShowCustomerAllotModal] = useState(false);
+  const [selectedSubadminForAllot, setSelectedSubadminForAllot] = useState(null);
+  const [selectedCustomers, setSelectedCustomers] = useState([]);
+  const [dropdownSubadminId, setDropdownSubadminId] = useState(null);
+  const [dropdownCAId, setDropdownCAId] = useState(null);
+  const [showCAPermissionsModal, setShowCAPermissionsModal] = useState(false);
+  const [selectedCA, setSelectedCA] = useState(null);
+  const [caPermissionsForm, setCaPermissionsForm] = useState([]);
+  const [showCACustomerAllotModal, setShowCACustomerAllotModal] = useState(false);
+  const [selectedCAForAllot, setSelectedCAForAllot] = useState(null);
+  const [selectedCustomersForCA, setSelectedCustomersForCA] = useState([]);
+  const [customersForCA, setCustomersForCA] = useState([]);
 
   useEffect(() => {
     const path = location.pathname;
@@ -51,6 +74,8 @@ const Superadmin = () => {
     else if (path === '/superadmin/payments') setActiveSection('payments');
     else if (path === '/superadmin/reports') setActiveSection('reports');
     else if (path === '/superadmin/messages') setActiveSection('messages');
+    else if (path === '/superadmin/customer-form-fields') setActiveSection('customer-form-fields');
+    else if (path === '/superadmin/ITR') setActiveSection('itr');
   }, [location.pathname]);
 
   useEffect(() => {
@@ -59,13 +84,15 @@ const Superadmin = () => {
 
       setLoading(true);
       try {
-        const [agentsData, subadminsData, casData, customersData, paymentsData, statsData] = await Promise.all([
+        const [agentsData, subadminsData, casData, customersData, paymentsData, statsData, customerFormFieldsData, itrsData] = await Promise.all([
           getAgents(),
           getSubadmins(),
           getCAs(),
           getCustomers(),
           getPayments(),
-          getDashboardStats()
+          getDashboardStats(),
+          getCustomerFormFields(),
+          getITRs()
         ]);
         setAgents(agentsData);
         setSubadmins(subadminsData);
@@ -73,6 +100,14 @@ const Superadmin = () => {
         setCustomers(customersData);
         setPayments(paymentsData);
         setDashboardStats(statsData);
+        // Convert boolean fields from numbers to actual booleans
+        const convertedCustomerFormFields = customerFormFieldsData.map(field => ({
+          ...field,
+          is_required: Boolean(field.is_required),
+          is_recommended: Boolean(field.is_recommended)
+        }));
+        setCustomerFormFields(convertedCustomerFormFields);
+        setItrs(itrsData);
       } catch (error) {
         console.error('Error fetching data:', error);
         // If we get a 401 error, the axios interceptor will handle logout
@@ -275,6 +310,75 @@ const Superadmin = () => {
     }
   };
 
+  const handleManageCAPermissions = async (ca) => {
+    setSelectedCA(ca);
+    try {
+      const permissions = await getCAPermissions(ca.id);
+      setCaPermissionsForm(permissions);
+    } catch (error) {
+      console.error('Error fetching CA permissions:', error);
+      setCaPermissionsForm([]);
+    }
+    setShowCAPermissionsModal(true);
+  };
+
+  const handleUpdateCAPermissions = async () => {
+    if (!selectedCA) return;
+    try {
+      await updateCAPermissions(selectedCA.id, caPermissionsForm);
+      // Refresh CAs list
+      const casData = await getCAs();
+      setCas(casData);
+      setShowCAPermissionsModal(false);
+      setSelectedCA(null);
+      setCaPermissionsForm([]);
+      alert('CA permissions updated successfully');
+    } catch (error) {
+      console.error('Error updating CA permissions:', error);
+      alert('Failed to update CA permissions');
+    }
+  };
+
+  const handleDuplicateSubadmin = async () => {
+    if (!selectedSubadmin || !duplicateForm.username || !duplicateForm.password) {
+      alert('Please fill in all fields');
+      return;
+    }
+    try {
+      await duplicateSubadmin(selectedSubadmin.id, duplicateForm.username, duplicateForm.password);
+      // Refresh subadmins list
+      const subadminsData = await getSubadmins();
+      setSubadmins(subadminsData);
+      setShowDuplicateModal(false);
+      setSelectedSubadmin(null);
+      setDuplicateForm({ username: '', password: '' });
+      alert('Subadmin duplicated successfully');
+    } catch (error) {
+      console.error('Error duplicating subadmin:', error);
+      alert('Failed to duplicate subadmin');
+    }
+  };
+
+  const handleChangePassword = async () => {
+    if (!selectedSubadmin || !changePasswordForm.password) {
+      alert('Please enter a new password');
+      return;
+    }
+    try {
+      await updateSubadmin(selectedSubadmin.id, selectedSubadmin.username, changePasswordForm.password);
+      // Refresh subadmins list
+      const subadminsData = await getSubadmins();
+      setSubadmins(subadminsData);
+      setShowChangePasswordModal(false);
+      setSelectedSubadmin(null);
+      setChangePasswordForm({ password: '' });
+      alert('Password changed successfully');
+    } catch (error) {
+      console.error('Error changing password:', error);
+      alert('Failed to change password');
+    }
+  };
+
   const openCreateModal = () => {
     setEditingSubadmin(null);
     setSubadminForm({ username: '', password: '' });
@@ -470,6 +574,153 @@ const Superadmin = () => {
                 >
                   View Messages
                 </button>
+                <button
+                  onClick={() => handleSectionChange('itr')}
+                  className="w-full bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                >
+                  View ITRs
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Recent Reports Data */}
+        <div className="mt-8 space-y-6">
+          {/* Recent Agents */}
+          <div className="bg-white shadow rounded-lg">
+            <div className="px-4 py-5 sm:p-6">
+              <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Recent Agents</h3>
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mobile</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Wallet Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {agents.slice(0, 5).map((agent) => (
+                      <tr key={agent.id}>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{agent.name}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mobile_no}</td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                            agent.isagent === 'verified' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                          }`}>
+                            {agent.isagent}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{agent.wbalance}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          {/* Recent Subadmins */}
+          <div className="bg-white shadow rounded-lg">
+            <div className="px-4 py-5 sm:p-6">
+              <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Recent Subadmins</h3>
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Username</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Permissions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {subadmins.slice(0, 5).map((subadmin) => (
+                      <tr key={subadmin.id}>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{subadmin.username}</td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
+                            {subadmin.issubadmin ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                          {subadmin.permissions && subadmin.permissions.length > 0 ? subadmin.permissions.join(', ') : 'No permissions'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          {/* Recent CAs */}
+          <div className="bg-white shadow rounded-lg">
+            <div className="px-4 py-5 sm:p-6">
+              <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Recent CAs</h3>
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Username</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {cas.slice(0, 5).map((ca) => (
+                      <tr key={ca.id}>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{ca.name}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.username}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.email}</td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
+                            {ca.isca ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          {/* Recent ITRs */}
+          <div className="bg-white shadow rounded-lg">
+            <div className="px-4 py-5 sm:p-6">
+              <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Recent ITRs</h3>
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer Name</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Agent ID</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created At</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {itrs.slice(0, 5).map((itr) => (
+                      <tr key={itr.id}>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{itr.id}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.customer_name || 'N/A'}</td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                            itr.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                          }`}>
+                            {itr.status || 'Pending'}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.agent_id || 'N/A'}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(itr.created_at).toLocaleDateString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
@@ -595,9 +846,24 @@ const Superadmin = () => {
                       <tr key={subadmin.id}>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{subadmin.username}</td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
-                            Active
-                          </span>
+                          <button
+                            onClick={async () => {
+                              try {
+                                await toggleSubadminStatus(subadmin.id);
+                                // Refresh subadmins list
+                                const subadminsData = await getSubadmins();
+                                setSubadmins(subadminsData);
+                              } catch (error) {
+                                console.error('Error toggling subadmin status:', error);
+                                alert('Failed to toggle subadmin status');
+                              }
+                            }}
+                            className={`px-2 py-1 text-xs leading-5 font-semibold rounded-full ${
+                              subadmin.issubadmin ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-800 hover:bg-red-200'
+                            }`}
+                          >
+                            {subadmin.issubadmin ? 'Active' : 'Inactive'}
+                          </button>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                           {subadmin.permissions && subadmin.permissions.length > 0 ? subadmin.permissions.join(', ') : 'No permissions'}
@@ -609,11 +875,72 @@ const Superadmin = () => {
                           >
                             Edit
                           </button>
+                          <div className="relative inline-block mr-4">
+                            <button
+                              onClick={() => setDropdownSubadminId(dropdownSubadminId === subadmin.id ? null : subadmin.id)}
+                              className="text-blue-600 hover:text-blue-900"
+                            >
+                              Permissions ▼
+                            </button>
+                            {dropdownSubadminId === subadmin.id && (
+                              <div className="absolute z-10 mt-1 w-48 bg-white border border-gray-300 rounded-md shadow-lg">
+                                <button
+                                  onClick={() => {
+                                    handleManagePermissions(subadmin);
+                                    setDropdownSubadminId(null);
+                                  }}
+                                  className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                >
+                                  Nav Permissions
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setSelectedSubadminForAllot(subadmin);
+                                    setShowCustomerAllotModal(true);
+                                    setDropdownSubadminId(null);
+                                  }}
+                                  className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                >
+                                  Customer Allot
+                                </button>
+                              </div>
+                            )}
+                          </div>
                           <button
-                            onClick={() => handleManagePermissions(subadmin)}
+                            onClick={() => {
+                              setSelectedSubadmin(subadmin);
+                              setDuplicateForm({ username: '', password: '' });
+                              setShowDuplicateModal(true);
+                            }}
+                            className="text-green-600 hover:text-green-900 mr-4"
+                          >
+                            Duplicate
+                          </button>
+                          <button
+                            onClick={async () => {
+                              try {
+                                const passwordData = await getSubadminPassword(subadmin.id);
+                                setSelectedSubadmin(subadmin);
+                                setViewPasswordData({ username: passwordData.username, password: passwordData.password });
+                                setShowViewPasswordModal(true);
+                              } catch (error) {
+                                console.error('Error fetching password:', error);
+                                alert('Failed to fetch password');
+                              }
+                            }}
                             className="text-blue-600 hover:text-blue-900 mr-4"
                           >
-                            Permissions
+                            View Password
+                          </button>
+                          <button
+                            onClick={() => {
+                              setSelectedSubadmin(subadmin);
+                              setChangePasswordForm({ password: '' });
+                              setShowChangePasswordModal(true);
+                            }}
+                            className="text-purple-600 hover:text-purple-900 mr-4"
+                          >
+                            Change Password
                           </button>
                           <button
                             onClick={() => handleDeleteSubadmin(subadmin.id)}
@@ -682,6 +1009,37 @@ const Superadmin = () => {
                           >
                             Edit
                           </button>
+                          <div className="relative inline-block mr-4">
+                            <button
+                              onClick={() => setDropdownCAId(dropdownCAId === ca.id ? null : ca.id)}
+                              className="text-blue-600 hover:text-blue-900"
+                            >
+                              Permissions ▼
+                            </button>
+                            {dropdownCAId === ca.id && (
+                              <div className="absolute z-10 mt-1 w-48 bg-white border border-gray-300 rounded-md shadow-lg">
+                                <button
+                                  onClick={() => {
+                                    handleManageCAPermissions(ca);
+                                    setDropdownCAId(null);
+                                  }}
+                                  className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                >
+                                  Manage Permissions
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setSelectedCAForAllot(ca);
+                                    setShowCACustomerAllotModal(true);
+                                    setDropdownCAId(null);
+                                  }}
+                                  className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                >
+                                  Assign Customers
+                                </button>
+                              </div>
+                            )}
+                          </div>
                           <button
                             onClick={() => handleToggleCAStatus(ca.id)}
                             className="text-yellow-600 hover:text-yellow-900 mr-4"
@@ -858,8 +1216,12 @@ const Superadmin = () => {
                 <p className="text-2xl font-bold text-indigo-600">₹{dashboardStats.totalRevenue}</p>
               </div>
               <div className="bg-teal-50 p-4 rounded-lg">
-                <h4 className="text-sm font-medium text-teal-900">Active Users</h4>
-                <p className="text-2xl font-bold text-teal-600">{agents.length + subadmins.length + cas.length}</p>
+                <h4 className="text-sm font-medium text-teal-900">ITR Pending</h4>
+                <p className="text-2xl font-bold text-teal-600">{dashboardStats.itrpending}</p>
+              </div>
+              <div className="bg-teal-50 p-4 rounded-lg">
+                <h4 className="text-sm font-medium text-teal-900">ITR Completed</h4>
+                <p className="text-2xl font-bold text-teal-600">{dashboardStats.itrcompleted}</p>
               </div>
             </div>
           </div>
@@ -1106,6 +1468,142 @@ const Superadmin = () => {
     }
   };
 
+  const handleUpdateCustomerFormField = async (fieldId, settings) => {
+    try {
+      // Ensure boolean values are sent as booleans
+      const booleanSettings = {
+        is_required: Boolean(settings.is_required),
+        is_recommended: Boolean(settings.is_recommended)
+      };
+      await updateCustomerFormField(fieldId, booleanSettings);
+      // Refresh customer form fields
+      const customerFormFieldsData = await getCustomerFormFields();
+      setCustomerFormFields(customerFormFieldsData);
+      alert('Field settings updated successfully');
+    } catch (error) {
+      console.error('Error updating customer form field:', error);
+      alert('Failed to update field settings');
+    }
+  };
+
+  const renderCustomerFormFields = () => (
+    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+      <div className="px-4 py-6 sm:px-0">
+        <div className="bg-white shadow rounded-lg">
+          <div className="px-4 py-5 sm:p-6">
+            <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Customer Form Fields</h3>
+            {loading ? (
+              <p>Loading customer form fields...</p>
+            ) : customerFormFields.length === 0 ? (
+              <p>No customer form fields found.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Label</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Required</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Recommended</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {customerFormFields.map((field) => (
+                      <tr key={field.id}>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{field.field_label}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{field.field_type}</td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <input
+                            type="checkbox"
+                            checked={field.is_required}
+                            onChange={(e) => handleUpdateCustomerFormField(field.id, { is_required: e.target.checked, is_recommended: field.is_recommended })}
+                            className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                          />
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <input
+                            type="checkbox"
+                            checked={field.is_recommended}
+                            onChange={(e) => handleUpdateCustomerFormField(field.id, { is_required: field.is_required, is_recommended: e.target.checked })}
+                            className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                          />
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                          <span className="text-gray-500">Order: {field.display_order}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderITR = () => (
+    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+      <div className="px-4 py-6 sm:px-0">
+        <div className="bg-white shadow rounded-lg">
+          <div className="px-4 py-5 sm:p-6">
+            <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All ITRs</h3>
+            {loading ? (
+              <p>Loading ITRs...</p>
+            ) : itrs.length === 0 ? (
+              <p>No ITRs found.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer Name</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Agent ID</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created At</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {itrs.map((itr) => (
+                      <tr key={itr.id}>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{itr.id}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.customer_name || 'N/A'}</td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                            itr.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                          }`}>
+                            {itr.status || 'Pending'}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.agent_id || 'N/A'}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(itr.created_at).toLocaleDateString()}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                          <button
+                            onClick={() => {
+                              // Add view details functionality if needed
+                              alert('View ITR details functionality can be added here');
+                            }}
+                            className="text-indigo-600 hover:text-indigo-900"
+                          >
+                            View
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
   const renderContent = () => {
     switch (activeSection) {
       case 'dashboard':
@@ -1124,6 +1622,10 @@ const Superadmin = () => {
         return renderReports();
       case 'messages':
         return renderMessages();
+      case 'customer-form-fields':
+        return renderCustomerFormFields();
+      case 'itr':
+        return renderITR();
       default:
         return renderDashboard();
     }
@@ -1138,7 +1640,7 @@ const Superadmin = () => {
               <h1 className="text-2xl font-bold text-gray-900">
                 {activeSection.charAt(0).toUpperCase() + activeSection.slice(1)}
               </h1>
-            </div>
+            </div>  
           </div>
         </div>
       </div>
@@ -1793,6 +2295,479 @@ const Superadmin = () => {
                   onClick={() => {
                     setShowAgentViewModal(false);
                     setSelectedAgent(null);
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Duplicate Subadmin Modal */}
+      {showDuplicateModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">
+                Duplicate Subadmin: {selectedSubadmin?.username}
+              </h3>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">New Username</label>
+                  <input
+                    type="text"
+                    value={duplicateForm.username}
+                    onChange={(e) => setDuplicateForm({ ...duplicateForm, username: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter new username"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">New Password</label>
+                  <input
+                    type="password"
+                    value={duplicateForm.password}
+                    onChange={(e) => setDuplicateForm({ ...duplicateForm, password: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter new password"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowDuplicateModal(false);
+                    setSelectedSubadmin(null);
+                    setDuplicateForm({ username: '', password: '' });
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDuplicateSubadmin}
+                  className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700"
+                >
+                  Duplicate
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Change Password Modal */}
+      {showChangePasswordModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">
+                Change Password for {selectedSubadmin?.username}
+              </h3>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">New Password</label>
+                  <input
+                    type="password"
+                    value={changePasswordForm.password}
+                    onChange={(e) => setChangePasswordForm({ password: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter new password"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowChangePasswordModal(false);
+                    setSelectedSubadmin(null);
+                    setChangePasswordForm({ password: '' });
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleChangePassword}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700"
+                >
+                  Change Password
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* View Password Modal */}
+      {showViewPasswordModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">
+                Password for {viewPasswordData.username}
+              </h3>
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Username</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{viewPasswordData.username}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Password</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{viewPasswordData.password}</p>
+                </div>
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowViewPasswordModal(false);
+                    setViewPasswordData({ username: '', password: '' });
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Customer Allot Modal */}
+      {showCustomerAllotModal && selectedSubadminForAllot && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">
+                Customer Allot for {selectedSubadminForAllot.username}
+              </h3>
+              <div className="space-y-4">
+                {customers.length === 0 ? (
+                  <p className="text-sm text-gray-600">No customers available for allotment.</p>
+                ) : (
+                  <div className="max-h-96 overflow-auto">
+                    <table className="min-w-full divide-y divide-gray-200">
+                      <thead className="bg-gray-50 sticky top-0">
+                        <tr>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Select</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Father's Name</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">DOB</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mobile</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">PAN</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Aadhaar</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Account Number</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Bank Name</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">IFSC</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">TDS Amount</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ITR Password</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Assessment Year</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Income Type</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Filing Type</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Last AY Income</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer Type</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Agent ID</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {customers.map((customer) => (
+                          <tr key={customer.id}>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              {customer.assignedSubadminId ? (
+                                <input
+                                  type="checkbox"
+                                  checked={true}
+                                  onChange={async (e) => {
+                                    if (!e.target.checked) {
+                                      try {
+                                        await removeCustomerAllotment(customer.assignedSubadminId, customer.id);
+                                        // Refresh customers list
+                                        const customersData = await getCustomers();
+                                        setCustomers(customersData);
+                                        setSelectedCustomers(selectedCustomers.filter(id => id !== customer.id));
+                                      } catch (error) {
+                                        console.error('Error removing customer allotment:', error);
+                                        alert('Failed to remove customer allotment');
+                                      }
+                                    }
+                                  }}
+                                  className="h-4 w-4 text-green-600 focus:ring-green-500 border-green-300 rounded"
+                                />
+                              ) : (
+                                <input
+                                  type="checkbox"
+                                  checked={selectedCustomers.includes(customer.id)}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelectedCustomers([...selectedCustomers, customer.id]);
+                                    } else {
+                                      setSelectedCustomers(selectedCustomers.filter(id => id !== customer.id));
+                                    }
+                                  }}
+                                  className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                                />
+                              )}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{customer.name}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.father_name}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.dob}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mobile_no}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mail_id}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.pan_number}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.adhar_number}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.account_number}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.bank_name}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.ifsc_code}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.tds_amount}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.itr_password}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.asst_year_3yr}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.income_type}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.filling_type}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.last_ay_income}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.customer_type}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.agent_id}</td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                                customer.assignedSubadminId ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+                              }`}>
+                                {customer.assignedSubadminId ? 'Assigned' : 'Unassigned'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                {selectedCustomers.length > 0 && (
+                  <button
+                    onClick={async () => {
+                      try {
+                        await allotCustomersToSubadmin(selectedSubadminForAllot.id, selectedCustomers);
+                        setShowCustomerAllotModal(false);
+                        setSelectedSubadminForAllot(null);
+                        setSelectedCustomers([]);
+                        alert('Customers allotted successfully');
+                      } catch (error) {
+                        console.error('Error allotting customers:', error);
+                        alert('Failed to allot customers');
+                      }
+                    }}
+                    className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700"
+                  >
+                    Send ({selectedCustomers.length})
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    setShowCustomerAllotModal(false);
+                    setSelectedSubadminForAllot(null);
+                    setSelectedCustomers([]);
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CA Permissions Modal */}
+      {showCAPermissionsModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">
+                Manage Permissions for {selectedCA?.name}
+              </h3>
+              <div className="space-y-4">
+                {['manage_agents', 'manage_subadmins', 'view_reports', 'manage_customers', 'manage_payments'].map((permission) => (
+                  <div key={permission} className="flex items-center">
+                    <input
+                      type="checkbox"
+                      id={`ca-${permission}`}
+                      checked={caPermissionsForm.includes(permission)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setCaPermissionsForm([...caPermissionsForm, permission]);
+                        } else {
+                          setCaPermissionsForm(caPermissionsForm.filter(p => p !== permission));
+                        }
+                      }}
+                      className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                    />
+                    <label htmlFor={`ca-${permission}`} className="ml-2 block text-sm text-gray-900 capitalize">
+                      {permission.replace('_', ' ')}
+                    </label>
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowCAPermissionsModal(false);
+                    setSelectedCA(null);
+                    setCaPermissionsForm([]);
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleUpdateCAPermissions}
+                  className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
+                >
+                  Update Permissions
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CA Customer Allot Modal */}
+      {showCACustomerAllotModal && selectedCAForAllot && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">
+                Customer Allot for {selectedCAForAllot.name}
+              </h3>
+              <div className="space-y-4">
+                {customers.length === 0 ? (
+                  <p className="text-sm text-gray-600">No customers available for allotment.</p>
+                ) : (
+                  <div className="max-h-96 overflow-auto">
+                    <table className="min-w-full divide-y divide-gray-200">
+                      <thead className="bg-gray-50 sticky top-0">
+                        <tr>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Select</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Father's Name</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">DOB</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mobile</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">PAN</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Aadhaar</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Account Number</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Bank Name</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">IFSC</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">TDS Amount</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ITR Password</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Assessment Year</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Income Type</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Filing Type</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Last AY Income</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer Type</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Agent ID</th>
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-200">
+                        {customers.map((customer) => (
+                          <tr key={customer.id}>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              {customer.assignedCAId ? (
+                                <input
+                                  type="checkbox"
+                                  checked={true}
+                                  onChange={async (e) => {
+                                    if (!e.target.checked) {
+                                      try {
+                                        await removeCustomerAllotment(customer.assignedCAId, customer.id);
+                                        // Refresh customers list
+                                        const customersData = await getCustomers();
+                                        setCustomers(customersData);
+                                        setSelectedCustomersForCA(selectedCustomersForCA.filter(id => id !== customer.id));
+                                      } catch (error) {
+                                        console.error('Error removing customer allotment:', error);
+                                        alert('Failed to remove customer allotment');
+                                      }
+                                    }
+                                  }}
+                                  className="h-4 w-4 text-green-600 focus:ring-green-500 border-green-300 rounded"
+                                />
+                              ) : (
+                                <input
+                                  type="checkbox"
+                                  checked={selectedCustomersForCA.includes(customer.id)}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelectedCustomersForCA([...selectedCustomersForCA, customer.id]);
+                                    } else {
+                                      setSelectedCustomersForCA(selectedCustomersForCA.filter(id => id !== customer.id));
+                                    }
+                                  }}
+                                  className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                                />
+                              )}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{customer.name}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.father_name}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.dob}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mobile_no}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mail_id}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.pan_number}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.adhar_number}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.account_number}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.bank_name}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.ifsc_code}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.tds_amount}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.itr_password}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.asst_year_3yr}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.income_type}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.filling_type}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.last_ay_income}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.customer_type}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.agent_id}</td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                                customer.assignedCAId ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+                              }`}>
+                                {customer.assignedCAId ? 'Assigned' : 'Unassigned'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                {selectedCustomersForCA.length > 0 && (
+                  <button
+                    onClick={async () => {
+                      try {
+                        await allotCustomersToCA(selectedCAForAllot.id, selectedCustomersForCA);
+                        setShowCACustomerAllotModal(false);
+                        setSelectedCAForAllot(null);
+                        setSelectedCustomersForCA([]);
+                        alert('Customers allotted successfully');
+                      } catch (error) {
+                        console.error('Error allotting customers:', error);
+                        alert('Failed to allot customers');
+                      }
+                    }}
+                    className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700"
+                  >
+                    Send ({selectedCustomersForCA.length})
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    setShowCACustomerAllotModal(false);
+                    setSelectedCAForAllot(null);
+                    setSelectedCustomersForCA([]);
                   }}
                   className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
                 >
