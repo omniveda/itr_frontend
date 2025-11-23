@@ -2,6 +2,7 @@ import React, { useContext, useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getSubadminPermissions } from '../api/subadmin';
+import { getAgentPermissions } from '../api/agent';
 import logo from '../Assets/jba-logo.png';
 
 const Navbar = () => {
@@ -12,9 +13,12 @@ const Navbar = () => {
   const activeNav = location.pathname === '/' ? 'dashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : location.pathname === '/itr' ? 'itr-form' : location.pathname === '/customer-form' ? 'customer-form' : location.pathname === '/itr-history' ? 'itr-history' : 'dashboard';
 
   const [subadminPermissions, setSubadminPermissions] = useState([]);
+  const [agentPermissions, setAgentPermissions] = useState([]);
 
   useEffect(() => {
     const isSubadmin = user && (user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
+    const isAgent = user && (user.isagent === 'verified' || user.isagent === true || user.isagent === 'true');
+
     if (isSubadmin) {
       const fetchPermissions = () => {
         getSubadminPermissions()
@@ -41,6 +45,35 @@ const Navbar = () => {
       // Refresh every 15 minutes
       const interval = setInterval(() => {
         fetchPermissions();
+      }, fifteenMinutes);
+
+      return () => clearInterval(interval);
+    } else if (isAgent) {
+      const fetchAgentPermissions = () => {
+        getAgentPermissions()
+          .then(permissions => {
+            setAgentPermissions(permissions);
+            localStorage.setItem('agentPermissions', JSON.stringify(permissions));
+            localStorage.setItem('agentPermissionsTimestamp', Date.now().toString());
+          })
+          .catch(error => console.error('Failed to fetch agent permissions:', error));
+      };
+
+      // Check cache for agent permissions
+      const cachedAgentPermissions = localStorage.getItem('agentPermissions');
+      const cachedAgentTimestamp = localStorage.getItem('agentPermissionsTimestamp');
+      const now = Date.now();
+      const fifteenMinutes = 15 * 60 * 60  * 1000 * 1000;
+
+      if (cachedAgentPermissions && cachedAgentTimestamp && (now - parseInt(cachedAgentTimestamp)) < fifteenMinutes) {
+        setAgentPermissions(JSON.parse(cachedAgentPermissions));
+      } else {
+        fetchAgentPermissions();
+      }
+
+      // Refresh every 15 minutes
+      const interval = setInterval(() => {
+        fetchAgentPermissions();
       }, fifteenMinutes);
 
       return () => clearInterval(interval);
@@ -263,24 +296,6 @@ const Navbar = () => {
                 <i className="fas fa-file-alt"></i>
                 Customer History
               </button>
-              {/* <button
-                onClick={() => navigate('/customer')}
-                className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
-                  activeNav === 'customer' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
-                }`}
-              >
-                <i className="fas fa-users"></i>
-                Customer
-              </button>
-              <button
-                onClick={() => navigate('/itr')}
-                className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
-                  activeNav === 'itr-form' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
-                }`}
-              >
-                <i className="fas fa-file-signature"></i>
-                ITR Form Filling
-              </button> */}
               <button
                 onClick={() => navigate('/customer-form')}
                 className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${

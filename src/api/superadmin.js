@@ -171,3 +171,27 @@ export const updateCAPermissions = async (caId, permissions) => {
   const response = await axios.put(`/superadmin/cas/${caId}/permissions`, { permissions });
   return response.data;
 };
+
+// Get agent permissions
+export const getAgentPermissions = async (agentId) => {
+  const response = await axios.get(`/superadmin/agents/${agentId}/permissions`);
+  return response.data;
+};
+
+// Update agent permissions
+export const updateAgentPermissions = async (agentId, permissions) => {
+  const response = await axios.put(`/superadmin/agents/${agentId}/permissions`, { permissions });
+  return response.data;
+};
+
+// Get subadmin agent permissions
+export const getSubadminAgentPermissions = async (subadminId) => {
+  const response = await axios.get(`/superadmin/subadmins/${subadminId}/agent-permissions`);
+  return response.data;
+};
+
+// Update subadmin agent permissions
+export const updateSubadminAgentPermissions = async (subadminId, permissions) => {
+  const response = await axios.put(`/superadmin/subadmins/${subadminId}/agent-permissions`, permissions);
+  return response.data;
+};

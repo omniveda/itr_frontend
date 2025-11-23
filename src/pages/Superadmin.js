@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { getAgents, getSubadmins, getCAs, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions } from '../api/superadmin';
+import { getAgents, getSubadmins, getCAs, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions } from '../api/superadmin';
 import { getSentMessages, getRecipients, sendMessage } from '../api/messages';
 
 const Superadmin = () => {
@@ -63,6 +63,11 @@ const Superadmin = () => {
   const [selectedCAForAllot, setSelectedCAForAllot] = useState(null);
   const [selectedCustomersForCA, setSelectedCustomersForCA] = useState([]);
   const [customersForCA, setCustomersForCA] = useState([]);
+  const [showAgentPermissionsModal, setShowAgentPermissionsModal] = useState(false);
+  const [selectedAgentForPermissions, setSelectedAgentForPermissions] = useState(null);
+  const [agentPermissionsForm, setAgentPermissionsForm] = useState([]);
+  const [showSubadminAgentPermissionsModal, setShowSubadminAgentPermissionsModal] = useState(false);
+  const [subadminAgentPermissionsForm, setSubadminAgentPermissionsForm] = useState({});
 
   useEffect(() => {
     const path = location.pathname;
@@ -293,6 +298,32 @@ const Superadmin = () => {
     setShowPermissionsModal(true);
   };
 
+  const handleManageSubadminAgentPermissions = async (subadmin) => {
+    setSelectedSubadmin(subadmin);
+    try {
+      const permissions = await getSubadminAgentPermissions(subadmin.id);
+      setSubadminAgentPermissionsForm(permissions);
+    } catch (error) {
+      console.error('Error fetching subadmin agent permissions:', error);
+      setSubadminAgentPermissionsForm({ name: 0, father_name: 0, mobile_no: 0, mail_id: 0, address: 0, profile_photo: 0, alternate_mobile_no: 0, password: 0, wbalance: 0 });
+    }
+    setShowSubadminAgentPermissionsModal(true);
+  };
+
+  const handleUpdateSubadminAgentPermissions = async () => {
+    if (!selectedSubadmin) return;
+    try {
+      await updateSubadminAgentPermissions(selectedSubadmin.id, subadminAgentPermissionsForm);
+      setShowSubadminAgentPermissionsModal(false);
+      setSelectedSubadmin(null);
+      setSubadminAgentPermissionsForm({});
+      alert('Subadmin agent permissions updated successfully');
+    } catch (error) {
+      console.error('Error updating subadmin agent permissions:', error);
+      alert('Failed to update subadmin agent permissions');
+    }
+  };
+
   const handleUpdatePermissions = async () => {
     if (!selectedSubadmin) return;
     try {
@@ -336,6 +367,35 @@ const Superadmin = () => {
     } catch (error) {
       console.error('Error updating CA permissions:', error);
       alert('Failed to update CA permissions');
+    }
+  };
+
+  const handleManageAgentPermissions = async (agent) => {
+    setSelectedAgentForPermissions(agent);
+    try {
+      const permissions = await getAgentPermissions(agent.id);
+      setAgentPermissionsForm(permissions);
+    } catch (error) {
+      console.error('Error fetching agent permissions:', error);
+      setAgentPermissionsForm([]);
+    }
+    setShowAgentPermissionsModal(true);
+  };
+
+  const handleUpdateAgentPermissions = async () => {
+    if (!selectedAgentForPermissions) return;
+    try {
+      await updateAgentPermissions(selectedAgentForPermissions.id, agentPermissionsForm);
+      // Refresh agents list
+      const agentsData = await getAgents();
+      setAgents(agentsData);
+      setShowAgentPermissionsModal(false);
+      setSelectedAgentForPermissions(null);
+      setAgentPermissionsForm([]);
+      alert('Agent permissions updated successfully');
+    } catch (error) {
+      console.error('Error updating agent permissions:', error);
+      alert('Failed to update agent permissions');
     }
   };
 
@@ -645,7 +705,16 @@ const Superadmin = () => {
                           </span>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          {subadmin.permissions && subadmin.permissions.length > 0 ? subadmin.permissions.join(', ') : 'No permissions'}
+                          {subadmin.permissions && subadmin.permissions.includes('manage_agents') ? (
+                            <button
+                              onClick={() => handleManageSubadminAgentPermissions(subadmin)}
+                              className="text-blue-600 hover:text-blue-900 underline"
+                            >
+                              {subadmin.permissions.join(', ')}
+                            </button>
+                          ) : (
+                            subadmin.permissions && subadmin.permissions.length > 0 ? subadmin.permissions.join(', ') : 'No permissions'
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -749,6 +818,7 @@ const Superadmin = () => {
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Wallet Balance</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Permissions</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
@@ -795,9 +865,15 @@ const Superadmin = () => {
                           </button>
                           <button
                             onClick={() => handleEditAgent(agent)}
-                            className="text-indigo-600 hover:text-indigo-900"
+                            className="text-indigo-600 hover:text-indigo-900 mr-4"
                           >
                             Edit
+                          </button>
+                          <button
+                            onClick={() => handleManageAgentPermissions(agent)}
+                            className="text-green-600 hover:text-green-900"
+                          >
+                            Permissions
                           </button>
                         </td>
                       </tr>
@@ -866,7 +942,16 @@ const Superadmin = () => {
                           </button>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          {subadmin.permissions && subadmin.permissions.length > 0 ? subadmin.permissions.join(', ') : 'No permissions'}
+                          {subadmin.permissions && subadmin.permissions.includes('manage_agents') ? (
+                            <button
+                              onClick={() => handleManageSubadminAgentPermissions(subadmin)}
+                              className="text-blue-600 hover:text-blue-900 underline"
+                            >
+                              {subadmin.permissions.join(', ')}
+                            </button>
+                          ) : (
+                            subadmin.permissions && subadmin.permissions.length > 0 ? subadmin.permissions.join(', ') : 'No permissions'
+                          )}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                           <button
@@ -893,6 +978,7 @@ const Superadmin = () => {
                                 >
                                   Nav Permissions
                                 </button>
+                                
                                 <button
                                   onClick={() => {
                                     setSelectedSubadminForAllot(subadmin);
@@ -1708,7 +1794,7 @@ const Superadmin = () => {
                 Manage Permissions for {selectedSubadmin?.username}
               </h3>
               <div className="space-y-4">
-                {['manage_agents', 'manage_subadmins', 'view_reports', 'manage_customers', 'manage_payments'].map((permission) => (
+                {['manage_agents', 'view_reports', 'manage_customers', 'manage_payments', 'manage_itr'].map((permission) => (
                   <div key={permission} className="flex items-center">
                     <input
                       type="checkbox"
@@ -2590,7 +2676,7 @@ const Superadmin = () => {
                 Manage Permissions for {selectedCA?.name}
               </h3>
               <div className="space-y-4">
-                {['manage_agents', 'manage_subadmins', 'view_reports', 'manage_customers', 'manage_payments'].map((permission) => (
+                {[ 'manage_customers', 'manage_itr'].map((permission) => (
                   <div key={permission} className="flex items-center">
                     <input
                       type="checkbox"
@@ -2772,6 +2858,111 @@ const Superadmin = () => {
                   className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
                 >
                   Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Agent Permissions Modal */}
+      {showAgentPermissionsModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">
+                Manage Permissions for {selectedAgentForPermissions?.name}
+              </h3>
+              <div className="space-y-4">
+                {['manage_dashboard', 'manage_customer_history', 'manage_add_new_itr', 'manage_itr_history'].map((permission) => (
+                  <div key={permission} className="flex items-center">
+                    <input
+                      type="checkbox"
+                      id={`agent-${permission}`}
+                      checked={agentPermissionsForm.includes(permission)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setAgentPermissionsForm([...agentPermissionsForm, permission]);
+                        } else {
+                          setAgentPermissionsForm(agentPermissionsForm.filter(p => p !== permission));
+                        }
+                      }}
+                      className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                    />
+                    <label htmlFor={`agent-${permission}`} className="ml-2 block text-sm text-gray-900 capitalize">
+                      {permission.replace('_', ' ')}
+                    </label>
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowAgentPermissionsModal(false);
+                    setSelectedAgentForPermissions(null);
+                    setAgentPermissionsForm([]);
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleUpdateAgentPermissions}
+                  className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
+                >
+                  Update Permissions
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Subadmin Agent Permissions Modal */}
+      {showSubadminAgentPermissionsModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">
+                Manage Agent Permissions for {selectedSubadmin?.username}
+              </h3>
+              <div className="space-y-4">
+                {['name', 'father_name', 'mobile_no', 'mail_id', 'address', 'profile_photo', 'alternate_mobile_no', 'password', 'wbalance'].map((field) => (
+                  <div key={field} className="flex items-center">
+                    <input
+                      type="checkbox"
+                      id={`subadmin-agent-${field}`}
+                      checked={subadminAgentPermissionsForm[field] === 1}
+                      onChange={(e) => {
+                        setSubadminAgentPermissionsForm({
+                          ...subadminAgentPermissionsForm,
+                          [field]: e.target.checked ? 1 : 0
+                        });
+                      }}
+                      className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                    />
+                    <label htmlFor={`subadmin-agent-${field}`} className="ml-2 block text-sm text-gray-900 capitalize">
+                      {field.replace('_', ' ')}
+                    </label>
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowSubadminAgentPermissionsModal(false);
+                    setSelectedSubadmin(null);
+                    setSubadminAgentPermissionsForm({});
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleUpdateSubadminAgentPermissions}
+                  className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
+                >
+                  Update
                 </button>
               </div>
             </div>
