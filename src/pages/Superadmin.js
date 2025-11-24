@@ -72,6 +72,8 @@ const Superadmin = () => {
   const [subadminCustomerPermissionsForm, setSubadminCustomerPermissionsForm] = useState({});
   const [showCACustomerPermissionsModal, setShowCACustomerPermissionsModal] = useState(false);
   const [caCustomerPermissionsForm, setCaCustomerPermissionsForm] = useState({});
+  const [showITRModal, setShowITRModal] = useState(false);
+  const [selectedITR, setSelectedITR] = useState(null);
 
   useEffect(() => {
     const path = location.pathname;
@@ -1762,12 +1764,21 @@ const Superadmin = () => {
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                           <button
                             onClick={() => {
-                              // Add view details functionality if needed
-                              alert('View ITR details functionality can be added here');
+                              setSelectedITR(itr);
+                              setShowITRModal(true);
                             }}
                             className="text-indigo-600 hover:text-indigo-900"
                           >
                             View
+                          </button>
+                          <button
+                            onClick={() => {
+                              // Add view details functionality if needed
+                              alert('Flow ITR details functionality can be added here');
+                            }}
+                            className="text-indigo-600 hover:text-indigo-900"
+                          >
+                            Flow
                           </button>
                         </td>
                       </tr>
@@ -3167,6 +3178,132 @@ const Superadmin = () => {
                   className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
                 >
                   Update
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ITR Modal */}
+      {showITRModal && selectedITR && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">ITR Details</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">ID</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.id}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Customer Name</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.customer_name || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Status</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
+                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                      selectedITR.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                    }`}>
+                      {selectedITR.status || 'Pending'}
+                    </span>
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Agent ID</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.agent_id || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Created At</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{new Date(selectedITR.created_at).toLocaleString()}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Updated At</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.updated_at ? new Date(selectedITR.updated_at).toLocaleString() : 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Name</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.name || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Father's Name</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.father_name || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Date of Birth</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.dob || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">PAN Number</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.pan_number || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Aadhaar Number</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.adhar_number || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Account Number</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.account_number || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Bank Name</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.bank_name || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">IFSC Code</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.ifsc_code || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">TDS Details</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.tds_details || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">ITR Password</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.itr_password || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Assessment Year</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.asst_year || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Mobile (Aadhaar Registered)</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.mobile_no_adhar_registered || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Email</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.mail_id || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Income Slab</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.income_slab || 'N/A'}</p>
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700">Comment Box</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.comment_box || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Attachments</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.attachments || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Customer ID</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.customer_id || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">CA Upload</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.ca_upload || 'N/A'}</p>
+                </div>
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowITRModal(false);
+                    setSelectedITR(null);
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Close
                 </button>
               </div>
             </div>
