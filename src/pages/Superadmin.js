@@ -1323,6 +1323,7 @@ const Superadmin = () => {
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                      <th className='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>Method</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
@@ -1339,6 +1340,7 @@ const Superadmin = () => {
                           </span>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(payment.created_at).toLocaleDateString()}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{payment.payment_method}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                           <button
                             onClick={() => handleViewPayment(payment)}
@@ -2167,6 +2169,10 @@ const Superadmin = () => {
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Amount</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">₹{selectedPayment.amount}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Method</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50 uppercase">{selectedPayment.payment_method}</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Status</label>

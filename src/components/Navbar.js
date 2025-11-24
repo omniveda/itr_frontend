@@ -34,18 +34,18 @@ const Navbar = () => {
       const cachedPermissions = localStorage.getItem('subadminPermissions');
       const cachedTimestamp = localStorage.getItem('permissionsTimestamp');
       const now = Date.now();
-      const fifteenMinutes = 15 * 60 * 60  * 1000 * 1000;
+      const thirtyMinutes = 30 * 60 * 1000;
 
-      if (cachedPermissions && cachedTimestamp && (now - parseInt(cachedTimestamp)) < fifteenMinutes) {
+      if (cachedPermissions && cachedTimestamp && (now - parseInt(cachedTimestamp)) < thirtyMinutes) {
         setSubadminPermissions(JSON.parse(cachedPermissions));
       } else {
         fetchPermissions();
       }
 
-      // Refresh every 15 minutes
+      // Refresh every 30 minutes
       const interval = setInterval(() => {
         fetchPermissions();
-      }, fifteenMinutes);
+      }, thirtyMinutes);
 
       return () => clearInterval(interval);
     } else if (isAgent) {
@@ -63,18 +63,18 @@ const Navbar = () => {
       const cachedAgentPermissions = localStorage.getItem('agentPermissions');
       const cachedAgentTimestamp = localStorage.getItem('agentPermissionsTimestamp');
       const now = Date.now();
-      const fifteenMinutes = 15 * 60 * 60  * 1000 * 1000;
+      const thirtyMinutes = 30 * 60 * 1000;
 
-      if (cachedAgentPermissions && cachedAgentTimestamp && (now - parseInt(cachedAgentTimestamp)) < fifteenMinutes) {
+      if (cachedAgentPermissions && cachedAgentTimestamp && (now - parseInt(cachedAgentTimestamp)) < thirtyMinutes) {
         setAgentPermissions(JSON.parse(cachedAgentPermissions));
       } else {
         fetchAgentPermissions();
       }
 
-      // Refresh every 15 minutes
+      // Refresh every 30 minutes
       const interval = setInterval(() => {
         fetchAgentPermissions();
-      }, fifteenMinutes);
+      }, thirtyMinutes);
 
       return () => clearInterval(interval);
     }
