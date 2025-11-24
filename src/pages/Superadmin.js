@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { getAgents, getSubadmins, getCAs, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions } from '../api/superadmin';
+import { getAgents, getSubadmins, getCAs, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions } from '../api/superadmin';
 import { getSentMessages, getRecipients, sendMessage } from '../api/messages';
 
 const Superadmin = () => {
@@ -68,6 +68,10 @@ const Superadmin = () => {
   const [agentPermissionsForm, setAgentPermissionsForm] = useState([]);
   const [showSubadminAgentPermissionsModal, setShowSubadminAgentPermissionsModal] = useState(false);
   const [subadminAgentPermissionsForm, setSubadminAgentPermissionsForm] = useState({});
+  const [showSubadminCustomerPermissionsModal, setShowSubadminCustomerPermissionsModal] = useState(false);
+  const [subadminCustomerPermissionsForm, setSubadminCustomerPermissionsForm] = useState({});
+  const [showCACustomerPermissionsModal, setShowCACustomerPermissionsModal] = useState(false);
+  const [caCustomerPermissionsForm, setCaCustomerPermissionsForm] = useState({});
 
   useEffect(() => {
     const path = location.pathname;
@@ -321,6 +325,58 @@ const Superadmin = () => {
     } catch (error) {
       console.error('Error updating subadmin agent permissions:', error);
       alert('Failed to update subadmin agent permissions');
+    }
+  };
+
+  const handleManageSubadminCustomerPermissions = async (subadmin) => {
+    setSelectedSubadmin(subadmin);
+    try {
+      const permissions = await getSubadminCustomerPermissions(subadmin.id);
+      setSubadminCustomerPermissionsForm(permissions);
+    } catch (error) {
+      console.error('Error fetching subadmin customer permissions:', error);
+      setSubadminCustomerPermissionsForm({ name: 0, father_name: 0, dob: 0, pan_number: 0, adhar_number: 0, account_number: 0, bank_name: 0, ifsc_code: 0, tds_amount: 0, itr_password: 0, asst_year_3yr: 0, income_type: 0, mobile_no: 0, mail_id: 0, filling_type: 0, last_ay_income: 0, profile_photo: 0, user_id: 0, password: 0, attachments_1: 0, attachments_2: 0, attachments_3: 0, attachments_4: 0, attachments_5: 0, file_charge: 0, apply_date: 0, updated_date: 0, income_slab: 0, comment_box: 0, customer_type: 0 });
+    }
+    setShowSubadminCustomerPermissionsModal(true);
+  };
+
+  const handleUpdateSubadminCustomerPermissions = async () => {
+    if (!selectedSubadmin) return;
+    try {
+      await updateSubadminCustomerPermissions(selectedSubadmin.id, subadminCustomerPermissionsForm);
+      setShowSubadminCustomerPermissionsModal(false);
+      setSelectedSubadmin(null);
+      setSubadminCustomerPermissionsForm({});
+      alert('Subadmin customer permissions updated successfully');
+    } catch (error) {
+      console.error('Error updating subadmin customer permissions:', error);
+      alert('Failed to update subadmin customer permissions');
+    }
+  };
+
+  const handleManageCACustomerPermissions = async (ca) => {
+    setSelectedCA(ca);
+    try {
+      const permissions = await getCACustomerPermissions(ca.id);
+      setCaCustomerPermissionsForm(permissions);
+    } catch (error) {
+      console.error('Error fetching CA customer permissions:', error);
+      setCaCustomerPermissionsForm({ name: 0, father_name: 0, dob: 0, pan_number: 0, adhar_number: 0, account_number: 0, bank_name: 0, ifsc_code: 0, tds_amount: 0, itr_password: 0, asst_year_3yr: 0, income_type: 0, mobile_no: 0, mail_id: 0, filling_type: 0, last_ay_income: 0, profile_photo: 0, user_id: 0, password: 0, attachments_1: 0, attachments_2: 0, attachments_3: 0, attachments_4: 0, attachments_5: 0, file_charge: 0, apply_date: 0, updated_date: 0, income_slab: 0, comment_box: 0, customer_type: 0 });
+    }
+    setShowCACustomerPermissionsModal(true);
+  };
+
+  const handleUpdateCACustomerPermissions = async () => {
+    if (!selectedCA) return;
+    try {
+      await updateCACustomerPermissions(selectedCA.id, caCustomerPermissionsForm);
+      setShowCACustomerPermissionsModal(false);
+      setSelectedCA(null);
+      setCaCustomerPermissionsForm({});
+      alert('CA customer permissions updated successfully');
+    } catch (error) {
+      console.error('Error updating CA customer permissions:', error);
+      alert('Failed to update CA customer permissions');
     }
   };
 
@@ -707,7 +763,7 @@ const Superadmin = () => {
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                           {subadmin.permissions && subadmin.permissions.includes('manage_agents') ? (
                             <button
-                              onClick={() => handleManageSubadminAgentPermissions(subadmin)}
+                              onClick={() => handleManageSubadminCustomerPermissions(subadmin)}
                               className="text-blue-600 hover:text-blue-900 underline"
                             >
                               {subadmin.permissions.join(', ')}
@@ -942,16 +998,37 @@ const Superadmin = () => {
                           </button>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          {subadmin.permissions && subadmin.permissions.includes('manage_agents') ? (
-                            <button
-                              onClick={() => handleManageSubadminAgentPermissions(subadmin)}
-                              className="text-blue-600 hover:text-blue-900 underline"
-                            >
-                              {subadmin.permissions.join(', ')}
-                            </button>
-                          ) : (
-                            subadmin.permissions && subadmin.permissions.length > 0 ? subadmin.permissions.join(', ') : 'No permissions'
-                          )}
+                          {subadmin.permissions && subadmin.permissions.length > 0 ? (
+                            <div className="flex flex-col space-y-1">
+                              {subadmin.permissions.map(perm => {
+                                if (perm === 'manage_agents') {
+                                  return (
+                                    <button
+                                      key={perm}
+                                      onClick={() => handleManageSubadminAgentPermissions(subadmin)}
+                                      className="text-white hover:text-blue-900 bg-green-600 rounded-xl px-2 py-2 "
+                                    >
+                                      {perm}
+                                    </button>
+                                  );
+                                } else if (perm === 'manage_itr') {
+                                  return (
+                                    <button
+                                      key={perm}
+                                      onClick={() => handleManageSubadminCustomerPermissions(subadmin)}
+                                      className="text-white hover:text-blue-900 underline bg-blue-600 px-2 py-2 rounded-xl"
+                                    >
+                                      {perm}
+                                    </button>
+                                  );
+                                } else {
+                                  return (
+                                    <span key={perm} className="text-gray-500">{perm}</span>
+                                  );
+                                }
+                              })}
+                            </div>
+                          ) : 'No permissions'}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                           <button
@@ -979,7 +1056,7 @@ const Superadmin = () => {
                                   Nav Permissions
                                 </button>
                                 
-                                <button
+                                {/* <button
                                   onClick={() => {
                                     setSelectedSubadminForAllot(subadmin);
                                     setShowCustomerAllotModal(true);
@@ -988,7 +1065,7 @@ const Superadmin = () => {
                                   className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
                                 >
                                   Customer Allot
-                                </button>
+                                </button> */}
                               </div>
                             )}
                           </div>
@@ -1050,12 +1127,13 @@ const Superadmin = () => {
   const renderCas = () => (
     <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
       <div className="px-4 py-6 sm:px-0">
-        <div className="bg-white shadow rounded-lg">
+        <div className="bg-white shadow h-[100%] rounded-lg">
           <div className="px-4 py-5 sm:p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg leading-6 font-medium text-gray-900">All CAs</h3>
               <button
-                onClick={openCreateCAModal}
+              
+              
                 className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-md text-sm font-medium"
               >
                 Create CA
@@ -1072,7 +1150,7 @@ const Superadmin = () => {
                     <tr>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Username</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Permissions</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
@@ -1082,7 +1160,17 @@ const Superadmin = () => {
                       <tr key={ca.id}>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{ca.name}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.username}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.email}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                          <button className='bg-green-600 p-2 text-white rounded-xl hover:text-blue-300 mr-2'>{ca.permissions}</button>
+                          {ca.permissions && ca.permissions.includes('manage_itr') && (
+                            <button
+                              onClick={() => handleManageCACustomerPermissions(ca)}
+                              className="bg-blue-600 p-2 text-white rounded-xl hover:bg-blue-700"
+                            >
+                              Customer Permissions
+                            </button>
+                          )}
+                        </td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
                             {ca.isca ? 'Active' : 'Inactive'}
@@ -1794,7 +1882,7 @@ const Superadmin = () => {
                 Manage Permissions for {selectedSubadmin?.username}
               </h3>
               <div className="space-y-4">
-                {['manage_agents', 'view_reports', 'manage_customers', 'manage_payments', 'manage_itr'].map((permission) => (
+                {['manage_agents', 'view_reports', 'manage_payments', 'manage_itr'].map((permission) => (
                   <div key={permission} className="flex items-center">
                     <input
                       type="checkbox"
@@ -2676,7 +2764,7 @@ const Superadmin = () => {
                 Manage Permissions for {selectedCA?.name}
               </h3>
               <div className="space-y-4">
-                {[ 'manage_customers', 'manage_itr'].map((permission) => (
+                {['manage_itr'].map((permission) => (
                   <div key={permission} className="flex items-center">
                     <input
                       type="checkbox"
@@ -2960,6 +3048,114 @@ const Superadmin = () => {
                 </button>
                 <button
                   onClick={handleUpdateSubadminAgentPermissions}
+                  className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
+                >
+                  Update
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Subadmin Customer Permissions Modal */}
+      {showSubadminCustomerPermissionsModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">
+                Manage Customer Permissions for {selectedSubadmin?.username}
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[
+                  'name', 'father_name', 'dob', 'pan_number', 'adhar_number', 'account_number', 'bank_name', 'ifsc_code', 'tds_amount', 'itr_password', 'asst_year_3yr', 'income_type', 'mobile_no', 'mail_id', 'filling_type', 'last_ay_income', 'profile_photo', 'user_id', 'password', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'file_charge', 'apply_date', 'updated_date', 'income_slab', 'comment_box', 'customer_type'
+                ].map((field) => (
+                  <div key={field} className="flex items-center">
+                    <input
+                      type="checkbox"
+                      id={`subadmin-customer-${field}`}
+                      checked={subadminCustomerPermissionsForm[field] === 1}
+                      onChange={(e) => {
+                        setSubadminCustomerPermissionsForm({
+                          ...subadminCustomerPermissionsForm,
+                          [field]: e.target.checked ? 1 : 0
+                        });
+                      }}
+                      className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                    />
+                    <label htmlFor={`subadmin-customer-${field}`} className="ml-2 block text-sm text-gray-900 capitalize">
+                      {field.replace('_', ' ')}
+                    </label>
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowSubadminCustomerPermissionsModal(false);
+                    setSelectedSubadmin(null);
+                    setSubadminCustomerPermissionsForm({});
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleUpdateSubadminCustomerPermissions}
+                  className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
+                >
+                  Update
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CA Customer Permissions Modal */}
+      {showCACustomerPermissionsModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">
+                Manage Customer Permissions for {selectedCA?.name}
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[
+                  'name', 'father_name', 'dob', 'pan_number', 'adhar_number', 'account_number', 'bank_name', 'ifsc_code', 'tds_amount', 'itr_password', 'asst_year_3yr', 'income_type', 'mobile_no', 'mail_id', 'filling_type', 'last_ay_income', 'profile_photo', 'user_id', 'password', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'file_charge', 'apply_date', 'updated_date', 'income_slab', 'comment_box', 'customer_type'
+                ].map((field) => (
+                  <div key={field} className="flex items-center">
+                    <input
+                      type="checkbox"
+                      id={`ca-customer-${field}`}
+                      checked={caCustomerPermissionsForm[field] === 1}
+                      onChange={(e) => {
+                        setCaCustomerPermissionsForm({
+                          ...caCustomerPermissionsForm,
+                          [field]: e.target.checked ? 1 : 0
+                        });
+                      }}
+                      className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                    />
+                    <label htmlFor={`ca-customer-${field}`} className="ml-2 block text-sm text-gray-900 capitalize">
+                      {field.replace('_', ' ')}
+                    </label>
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowCACustomerPermissionsModal(false);
+                    setSelectedCA(null);
+                    setCaCustomerPermissionsForm({});
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleUpdateCACustomerPermissions}
                   className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
                 >
                   Update
