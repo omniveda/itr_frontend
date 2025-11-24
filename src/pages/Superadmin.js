@@ -1016,7 +1016,7 @@ const Superadmin = () => {
                                     <button
                                       key={perm}
                                       onClick={() => handleManageSubadminCustomerPermissions(subadmin)}
-                                      className="text-white hover:text-blue-900 underline bg-blue-600 px-2 py-2 rounded-xl"
+                                      className="text-white hover:text-blue-900  bg-blue-600 px-2 py-2 rounded-xl"
                                     >
                                       {perm}
                                     </button>
@@ -1161,10 +1161,12 @@ const Superadmin = () => {
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{ca.name}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.username}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          <button className='bg-green-600 p-2 text-white rounded-xl hover:text-blue-300 mr-2'>{ca.permissions}</button>
+                          <button className='bg-green-600 p-2 text-white rounded-xl hover:text-blue-300 mr-2' onClick={() => handleManageCACustomerPermissions(ca)}>{ca.permissions}</button>
                           {ca.permissions && ca.permissions.includes('manage_itr') && (
                             <button
-                              onClick={() => handleManageCACustomerPermissions(ca)}
+                              onClick={() => {
+                                    setSelectedCAForAllot(ca);
+                                    setShowCACustomerAllotModal(true);}}
                               className="bg-blue-600 p-2 text-white rounded-xl hover:bg-blue-700"
                             >
                               Customer Permissions
