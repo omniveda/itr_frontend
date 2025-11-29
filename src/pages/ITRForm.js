@@ -214,7 +214,7 @@ export default function ITRForm() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Assessment Year</label>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Assessment Year 2</label>
             <input
               type="text"
               name="asst_year"

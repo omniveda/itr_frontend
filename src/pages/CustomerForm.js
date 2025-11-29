@@ -46,7 +46,14 @@ export default function CustomerForm() {
   const [previewFile, setPreviewFile] = useState('');
   const [previewType, setPreviewType] = useState('');
   const [customerFormFields, setCustomerFormFields] = useState([]);
+  const [agentinfo,setAgentInfo] = useState({});
   const navigate = useNavigate();
+
+  useEffect(()=>{
+    const response = localStorage.getItem('user');
+    setAgentInfo(JSON.parse(response));
+  })
+
 
   useEffect(() => {
     // Load Razorpay script
@@ -61,6 +68,7 @@ export default function CustomerForm() {
       setWalletBalance(user.wbalance);
     }
 
+    
     // Fetch customer form fields settings
     const fetchFormFields = async () => {
       try {
@@ -393,13 +401,26 @@ export default function CustomerForm() {
                 {formData[`attachments_${num}`] && (
                   <div className="mt-1 flex items-center space-x-2">
                     <p className="text-sm text-green-600">Selected: {formData[`attachments_${num}`].name}</p>
-                    <button
-                      type="button"
-                      onClick={() => handleView(formData[`attachments_${num}`], num)}
-                      className="bg-blue-500 text-white px-3 py-1 rounded-md text-xs hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    >
-                      View
-                    </button>
+                    {formData[`attachments_${num}`].type.startsWith('image/') ? (
+                      <img
+                        src={URL.createObjectURL(formData[`attachments_${num}`])}
+                        alt={formData[`attachments_${num}`].name}
+                        className="w-16 h-16 object-cover cursor-pointer"
+                        onClick={() => handleView(formData[`attachments_${num}`], num)}
+                      />
+                    ) : (
+                      <div
+                        className="cursor-pointer"
+                        onClick={() => handleView(formData[`attachments_${num}`], num)}
+                      >
+                        <p className='text-blue-600'>View</p>
+                        <iframe
+                          src={URL.createObjectURL(formData[`attachments_${num}`])}
+                          className="w-32 h-32 border"
+                          title="PDF Preview"
+                        ></iframe>
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleCancel(num)}
@@ -420,7 +441,7 @@ export default function CustomerForm() {
             <div className="md:col-span-2">
               <h2 className="text-xl font-semibold text-gray-800 mb-4">Payment</h2>
               <div className="bg-gray-50 p-4 rounded-md mb-4">
-                <p className="text-lg font-medium">Total Amount: ₹{formData.file_charge || 0}</p>
+                <p className="text-lg font-medium">Total Amount: ₹{agentinfo.file_charge || 0}</p>
                 <p className="text-sm text-gray-600 mt-2">Choose your payment method below.</p>
               </div>
 
@@ -435,7 +456,7 @@ export default function CustomerForm() {
                   <option value="wallet">Wallet Balance (₹{walletBalance.toFixed(2)})</option>
                   <option value="razorpay">Razorpay (Online Payment)</option>
                 </select>
-                {paymentMethod === 'wallet' && walletBalance < parseFloat(formData.file_charge || 0) && (
+                {paymentMethod === 'wallet' && walletBalance < parseFloat(agentinfo.file_charge || 0) && (
                   <p className="text-red-600 text-sm mt-1">Insufficient wallet balance</p>
                 )}
               </div>
