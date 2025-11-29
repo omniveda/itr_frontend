@@ -47,11 +47,14 @@ export default function CustomerForm() {
   const [previewType, setPreviewType] = useState('');
   const [customerFormFields, setCustomerFormFields] = useState([]);
   const [agentinfo,setAgentInfo] = useState({});
+  const [asst_year_3yr,setAsst_year_3yr] = useState('');
   const navigate = useNavigate();
 
   useEffect(()=>{
     const response = localStorage.getItem('user');
-    setAgentInfo(JSON.parse(response));
+    const user = JSON.parse(response);
+    setAgentInfo(user);
+    setFormData(prev => ({ ...prev, file_charge: user.file_charge || 0 }));
   })
 
 
@@ -360,6 +363,19 @@ export default function CustomerForm() {
 
             {/* Render fields dynamically based on settings */}
             {customerFormFields.map(field => renderField(field))}
+
+            {/* File Charge - readonly */}
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-gray-700 mb-2">File Charge</label>
+              <input
+                type="number"
+                name="file_charge"
+                value={formData.file_charge || ''}
+                readOnly
+                className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100 focus:outline-none"
+                step="0.01"
+              />
+            </div>
 
             {/* Comments - always show if recommended or required */}
             {customerFormFields.find(f => f.field_name === 'comment_box' && (f.is_required || f.is_recommended)) && (
