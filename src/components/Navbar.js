@@ -211,11 +211,11 @@ const Navbar = () => {
         // Subadmin left-nav: show subadmin specific links based on permissions
         <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col p-6 space-y-4 z-40">
           <h3 className="text-gray-700 font-semibold text-lg">Subadmin Panel</h3>
-          {subadminPermissions.includes('manage_itrs') && (
+          {subadminPermissions.includes('manage_itr') && (
             <button
-              onClick={() => navigate('/subadmin')}
+              onClick={() => navigate('/subadmin/customers')}
               className={`text-left px-4 py-3 rounded-md transition ${
-                activeNav === 'dashboard' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+                activeNav === 'dashboard' ? 'hover:bg-purple-800 hover:text-white' : 'hover:bg-purple-800 hover:text-white'
               }`}
             >
               <i className="fas fa-cogs mr-3"></i>

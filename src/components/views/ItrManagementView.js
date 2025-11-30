@@ -1,4 +1,4 @@
-import React from 'react';
+    import {React,useState,useEffect} from 'react';
 
 const ItrManagementView = ({
     customers,
@@ -14,6 +14,23 @@ const ItrManagementView = ({
     customerPaymentStatuses,
     handleSendToSubadmin
 }) => {
+    const [itrsData, setItrsData] = useState({});
+    useEffect(() => {
+        setItrsData(itrs.length > 0 ? itrs[0] : {});
+    }, [itrs]);
+    console.log(itrsData);
+    console.log('itrs',itrs);
+    console.log('customers',customers);
+
+        const handlesubadminsend = (id) => {
+            return itrs.some(itr => itr.customer_id === id);
+        };
+
+        const handleAgentEditPermission = (customerId) => {
+            const itr = itrs.find(itr => itr.customer_id === customerId);
+            return itr ? itr.agentedit : false;
+        }
+
     return (
         <div className="bg-white p-6 rounded-xl shadow-lg mb-8">
             <div className="text-xl text-gray-900 mb-5 flex items-center gap-3">
@@ -51,7 +68,7 @@ const ItrManagementView = ({
                     {customers.map((customer) => (
                         <tr key={customer.id}>
                             <td className="px-4 py-3 text-left border-b border-gray-300">
-                                {customer.subadmin_send ? (
+                                {(handlesubadminsend(customer.id)) ? (
                                     <span className="text-green-600">✓ Done</span>
                                 ) : (
                                     <input
@@ -80,7 +97,7 @@ const ItrManagementView = ({
                                 >
                                     View Details
                                 </button>
-                                {customer.edit ? <button
+                                {(handleAgentEditPermission(customer.id)) ? <button
                                     onClick={() => openEditModal(customer)}
                                     className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm mr-2"
                                 >

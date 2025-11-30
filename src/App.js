@@ -12,6 +12,12 @@ const ITRHistory = lazy(() => import("./pages/ITRHistory"));
 const Subadmin = lazy(() => import("./pages/Subadmin"));
 const Ca = lazy(() => import("./pages/Ca"));
 const Superadmin = lazy(() => import("./pages/Superadmin"));
+const SubadminDashboard = lazy(()=>import("./pages/SubadminDashboard"));
+const SubadminCustomers = lazy(()=>import("./pages/SubadminCustomers"));
+const SubadminAgents = lazy(()=>import("./pages/SubadminAgents"));
+// const SubadminSettings = lazy(()=>import("./pages/SubadminSettings"));
+const SubadminReports = lazy(()=>import("./pages/SubadminReports"));
+
 
 function App() {
   const location = useLocation();
@@ -76,11 +82,11 @@ function App() {
           </>
         ) : user.issubadmin ? (
           <>
-            <Route path="/subadmin" element={<Subadmin />} />
-            <Route path="/subadmin/customers" element={<Subadmin />} />
-            <Route path="/subadmin/agents" element={<Subadmin />} />
-            <Route path="/subadmin/settings" element={<Subadmin />} />
-            <Route path="/subadmin/reports" element={<Subadmin />} />
+            <Route path="/subadmin" element={<SubadminDashboard />} />
+            <Route path="/subadmin/customers" element={<SubadminCustomers />} />
+            <Route path="/subadmin/agents" element={<SubadminAgents />} />
+            {/* <Route path="/subadmin/settings" element={<SubadminSettings />} /> */}
+            <Route path="/subadmin/reports" element={<SubadminReports />} />
             <Route path="*" element={<Navigate to="/subadmin" replace />} />
           </>
         ) : user.isCA ? (
