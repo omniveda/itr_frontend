@@ -213,6 +213,17 @@ const Navbar = () => {
           <h3 className="text-gray-700 font-semibold text-lg">Subadmin Panel</h3>
           {subadminPermissions.includes('manage_itr') && (
             <button
+              onClick={() => navigate('/subadmin')}
+              className={`text-left px-4 py-3 rounded-md transition ${
+                activeNav === 'dashboard' ? 'hover:bg-purple-800 hover:text-white' : 'hover:bg-purple-800 hover:text-white'
+              }`}
+            >
+              <i className="fas fa-cogs mr-3"></i>
+              Dashboard
+            </button>
+          )}
+          {subadminPermissions.includes('manage_itr') && (
+            <button
               onClick={() => navigate('/subadmin/customers')}
               className={`text-left px-4 py-3 rounded-md transition ${
                 activeNav === 'dashboard' ? 'hover:bg-purple-800 hover:text-white' : 'hover:bg-purple-800 hover:text-white'

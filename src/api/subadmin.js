@@ -55,3 +55,21 @@ export const getSubadminPermissions = async () => {
     throw (error.response?.data?.message) || 'Failed to fetch subadmin permissions';
   }
 };
+
+export const getCustomersITR = async () => {
+  try {
+    const response = await API.get('/subadmin/customers-itr');
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to fetch customers ITR';
+  }
+};
+
+export const toggleAgentEdit = async (itrId) => {
+  try {
+    const response = await API.put(`/subadmin/toggle-agentedit/${itrId}`);
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to toggle agent edit';
+  }
+};

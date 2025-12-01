@@ -1,6 +1,54 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+
+import ViewCustomerModal from '../components/modals/ViewCustomerModal';
+import { getCustomersITR, toggleAgentEdit } from '../api/subadmin';
+import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
 
 export default function SubadminCustomers() {
+  const [data, setData] = useState([]);
+  const [permissions, setPermissions] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+  const [showModal, setShowModal] = useState(false);
+  const [previewFile, setPreviewFile] = useState('');
+  const [previewType, setPreviewType] = useState('');
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const result = await getCustomersITR();
+        setData(result.data);
+        setPermissions(result.permissions);
+      } catch (err) {
+        setError(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, []);
+
+  console.log('Fetched customers ITR data:', data);
+
+  if (loading) return <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16 p-5">Loading...</div>;
+  if (error) return <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16 p-5">Error: {error}</div>;
+
+  // Define all possible customer fields
+  const customerFields = [
+    'name', 'father_name', 'dob', 'pan_number', 'adhar_number', 'account_number', 'bank_name', 'ifsc_code',
+    'tds_amount', 'itr_password', 'asst_year_3yr', 'income_type', 'mobile_no', 'mail_id', 'filling_type',
+    'last_ay_income', 'profile_photo', 'user_id', 'password', 'attachments_1', 'attachments_2', 'attachments_3',
+    'attachments_4', 'attachments_5', 'file_charge', 'apply_date', 'updated_date', 'income_slab', 'comment_box', 'customer_type'
+  ];
+
+  // Filter fields based on permissions
+  const allowedCustomerFields = customerFields.filter(field => permissions[field] === 1);
+
+  // ITR fields (assuming all are shown)
+  const itrFields = [ 'asst_year', 'agent_id', 'agentedit', 'status'];
+
   return (
     <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16">
       <div className="max-w-7xl mx-auto p-5">
@@ -9,9 +57,79 @@ export default function SubadminCustomers() {
             <i className="fas fa-users"></i>
             ITR Management
           </div>
-          <p>ITR management content goes here.</p>
+          <div className="overflow-x-auto">
+            <table className="min-w-full bg-white border border-gray-300">
+              <thead>
+                <tr className="bg-gray-100">
+                  {itrFields.map(field => (
+                    <th key={field} className="py-2 px-4 border-b text-left">ITR {field}</th>
+                  ))}
+                  {/* {allowedCustomerFields.map(field => (
+                    <th key={field} className="py-2 px-4 border-b text-left">{field.replace('_', ' ')}</th>
+                  ))} */}
+                  <th className="py-2 px-4 border-b text-left">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.map((row, index) => (
+                  <tr key={index} className="hover:bg-gray-50">
+                    {itrFields.map(field => (
+                      <td key={field} className="py-2 px-4 border-b">{row[field]}</td>
+                    ))}
+                    {/* {allowedCustomerFields.map(field => (
+                      <td key={field} className="py-2 px-4 border-b">{row[field]}</td>
+                    ))} */}
+                    <td className="py-2 px-4 border-b flex gap-2">
+                      <button
+                        onClick={() => {
+                          setSelectedCustomer(row);
+                          setIsViewModalOpen(true);
+                        }}
+                        className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded text-sm"
+                      >
+                        View
+                      </button>
+                      <button
+                        onClick={async () => {
+                          try {
+                            await toggleAgentEdit(row.id);
+                            // Refresh data
+                            const result = await getCustomersITR();
+                            setData(result.data);
+                          } catch (err) {
+                            console.error('Error toggling agent edit:', err);
+                          }
+                        }}
+                        className={`px-3 py-1 rounded text-sm text-white ${row.agentedit ? 'bg-red-500 hover:bg-red-600' : 'bg-green-500 hover:bg-green-600'}`}
+                      >
+                        {row.agentedit ? 'Disable Edit' : 'Enable Edit'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
+      {selectedCustomer && (
+        <ViewCustomerModal
+          isOpen={isViewModalOpen}
+          onClose={() => setIsViewModalOpen(false)}
+          customerViewData={selectedCustomer}
+          openEditModal={() => {}}
+          closeCustomerViewModal={() => setIsViewModalOpen(false)}
+          setPreviewFile={setPreviewFile}
+          setPreviewType={setPreviewType}
+          setShowModal={setShowModal}
+        />
+      )}
+      <DocumentPreviewModal
+                        isOpen={showModal}
+                        onClose={() => setShowModal(false)}
+                        previewFile={previewFile}
+                        previewType={previewType}
+                    />
     </div>
   );
 }
