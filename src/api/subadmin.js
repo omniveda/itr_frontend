@@ -73,3 +73,12 @@ export const toggleAgentEdit = async (itrId) => {
     throw (error.response?.data?.message) || 'Failed to toggle agent edit';
   }
 };
+
+export const assignCAtoITR = async (customerId, caId) => {
+  try {
+    const response = await API.put(`/subadmin/assign-ca/${customerId}`, { caId });
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to assign CA to ITR';
+  }
+};

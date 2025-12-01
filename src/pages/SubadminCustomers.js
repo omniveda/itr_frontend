@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 
 import ViewCustomerModal from '../components/modals/ViewCustomerModal';
-import { getCustomersITR, toggleAgentEdit } from '../api/subadmin';
+import { getCustomersITR, toggleAgentEdit, getAllCAs, assignCAtoITR } from '../api/subadmin';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
 
 export default function SubadminCustomers() {
@@ -11,6 +11,7 @@ export default function SubadminCustomers() {
   const [error, setError] = useState(null);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+  const [caList, setCaList] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [previewFile, setPreviewFile] = useState('');
   const [previewType, setPreviewType] = useState('');
@@ -18,9 +19,13 @@ export default function SubadminCustomers() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const result = await getCustomersITR();
-        setData(result.data);
-        setPermissions(result.permissions);
+        const [itrResult, caResult] = await Promise.all([
+          getCustomersITR(),
+          getAllCAs()
+        ]);
+        setData(itrResult.data);
+        setPermissions(itrResult.permissions);
+        setCaList(caResult);
       } catch (err) {
         setError(err);
       } finally {
@@ -67,6 +72,7 @@ export default function SubadminCustomers() {
                   {/* {allowedCustomerFields.map(field => (
                     <th key={field} className="py-2 px-4 border-b text-left">{field.replace('_', ' ')}</th>
                   ))} */}
+                  <th className="py-2 px-4 border-b text-left">Assign CA</th>
                   <th className="py-2 px-4 border-b text-left">Actions</th>
                 </tr>
               </thead>
@@ -79,6 +85,30 @@ export default function SubadminCustomers() {
                     {/* {allowedCustomerFields.map(field => (
                       <td key={field} className="py-2 px-4 border-b">{row[field]}</td>
                     ))} */}
+                    <td className="py-2 px-4 border-b">
+                      <select
+                        value={row.ca_id || ''}
+                        onChange={async (e) => {
+                          const caId = e.target.value;
+                          if (caId) {
+                            try {
+                              await assignCAtoITR(row.id, caId);
+                              // Refresh data
+                              const result = await getCustomersITR();
+                              setData(result.data);
+                            } catch (err) {
+                              console.error('Error assigning CA:', err);
+                            }
+                          }
+                        }}
+                        className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
+                      >
+                        <option value="">Select CA</option>
+                        {caList.map(ca => (
+                          <option key={ca.id} value={ca.id}>{ca.name}</option>
+                        ))}
+                      </select>
+                    </td>
                     <td className="py-2 px-4 border-b flex gap-2">
                       <button
                         onClick={() => {

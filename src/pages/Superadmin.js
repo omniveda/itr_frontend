@@ -1134,8 +1134,7 @@ const Superadmin = () => {
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg leading-6 font-medium text-gray-900">All CAs</h3>
               <button
-              
-              
+                onClick={openCreateCAModal}
                 className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-md text-sm font-medium"
               >
                 Create CA
