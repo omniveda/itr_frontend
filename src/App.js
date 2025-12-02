@@ -89,7 +89,7 @@ function App() {
             <Route path="/subadmin/reports" element={<SubadminReports />} />
             <Route path="*" element={<Navigate to="/subadmin" replace />} />
           </>
-        ) : user.isCA ? (
+        ) : user.isca ? (
           <>
             <Route path="/ca" element={<Ca />} />
             <Route path="*" element={<Navigate to="/ca" replace />} />

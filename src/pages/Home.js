@@ -87,7 +87,7 @@ export default function Home(){
         setUnpaidCustomers,
         currentPaymentIds,
         handlePaymentSubmit
-    } = usePayment(walletBalance, setWalletBalance, refreshPaymentStatuses, sendCustomers, user);
+    } = usePayment(walletBalance, setWalletBalance, refreshPaymentStatuses, sendCustomers, user, navigate);
 
 
 

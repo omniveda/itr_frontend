@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { processPayment, completeRazorpayPayment } from '../api/payment';
 
-export const usePayment = (walletBalance, setWalletBalance,getWalletBalance,setSelectedCustomers,user, refreshPaymentStatuses, sendCustomers) => {
+export const usePayment = (walletBalance,getWalletBalance, setWalletBalance, setSelectedCustomers, user, refreshPaymentStatuses, sendCustomers, navigate) => {
     const [paymentAmount] = useState(1500);
     const [paymentMethod, setPaymentMethod] = useState('wallet');
     const [currentPaymentCustomer, setCurrentPaymentCustomer] = useState(null);
@@ -28,6 +28,7 @@ export const usePayment = (walletBalance, setWalletBalance,getWalletBalance,setS
                 setCurrentPaymentCustomer(null);
                 setUnpaidCustomers([]);
                 setCurrentPaymentIds([]);
+                navigate('/itr-application');
             } catch (error) {
                 console.error("Error processing wallet payment:", error);
                 alert('Payment failed.');
@@ -69,6 +70,7 @@ export const usePayment = (walletBalance, setWalletBalance,getWalletBalance,setS
                             setCurrentPaymentCustomer(null);
                             setUnpaidCustomers([]);
                             setCurrentPaymentIds([]);
+                            navigate('/itr-application');
                         } catch (error) {
                             console.error("Error completing Razorpay payment:", error);
                             alert('Payment verification failed.');

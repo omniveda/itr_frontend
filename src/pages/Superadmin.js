@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { getAgents, getSubadmins, getCAs, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions } from '../api/superadmin';
+import { getAgents, getSubadmins, getCAs,updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions } from '../api/superadmin';
 import { getSentMessages, getRecipients, sendMessage } from '../api/messages';
 
 const Superadmin = () => {
@@ -74,6 +74,8 @@ const Superadmin = () => {
   const [caCustomerPermissionsForm, setCaCustomerPermissionsForm] = useState({});
   const [showITRModal, setShowITRModal] = useState(false);
   const [selectedITR, setSelectedITR] = useState(null);
+  const [showITRFlowModal, setShowITRFlowModal] = useState(false);
+  const [selectedITRFlow, setSelectedITRFlow] = useState(null);
 
   useEffect(() => {
     const path = location.pathname;
@@ -1753,7 +1755,7 @@ const Superadmin = () => {
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.customer_name || 'N/A'}</td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                            itr.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                            itr.status === 'Completed' ? 'bg-green-100 p-2 text-green-800' : 'bg-yellow-100 p-2 text-yellow-800'
                           }`}>
                             {itr.status || 'Pending'}
                           </span>
@@ -1766,19 +1768,24 @@ const Superadmin = () => {
                               setSelectedITR(itr);
                               setShowITRModal(true);
                             }}
-                            className="text-indigo-600 hover:text-indigo-900"
+                            className="m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A]"
                           >
                             View
                           </button>
                           <button
                             onClick={() => {
-                              // Add view details functionality if needed
-                              alert('Flow ITR details functionality can be added here');
+                              setSelectedITRFlow(itr);
+                              setShowITRFlowModal(true);
                             }}
-                            className="text-indigo-600 hover:text-indigo-900"
+                            className="m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A]"
                           >
                             Flow
                           </button>
+                          <button onClick={() => {
+                            if (window.confirm('Does the OTP check done?')) {
+                              updateITRstatusAndOtp(itr.id);
+                            }
+                          }} className='m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A]'>OTP check</button>
                         </td>
                       </tr>
                     ))}
@@ -3299,6 +3306,106 @@ const Superadmin = () => {
                   onClick={() => {
                     setShowITRModal(false);
                     setSelectedITR(null);
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ITR Flow Modal */}
+      {showITRFlowModal && selectedITRFlow && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">ITR Flow Details</h3>
+              <div className="space-y-4">
+                <div className="bg-gray-50 p-4 rounded-lg">
+                  <h4 className="text-md font-semibold text-gray-800 mb-2">ITR Information</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">ITR ID</label>
+                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">{selectedITRFlow.id}</p>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">Customer Name</label>
+                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">{selectedITRFlow.customer_name || 'N/A'}</p>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">Status</label>
+                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
+                        <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                          selectedITRFlow.status === 'Completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                        }`}>
+                          {selectedITRFlow.status || 'Pending'}
+                        </span>
+                      </p>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">Agent ID</label>
+                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">{selectedITRFlow.agent_id || 'N/A'}</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-blue-50 p-4 rounded-lg">
+                  <h4 className="text-md font-semibold text-blue-800 mb-2">ITR Processing Flow</h4>
+                  <div className="space-y-3">
+                    <div className="flex items-center">
+                      <div className={`w-4 h-4 rounded-full ${selectedITRFlow.status === 'Completed' ? 'bg-green-500' : 'bg-gray-300'} mr-3`}></div>
+                      <span className="text-sm font-medium">ITR Created</span>
+                      <span className="text-xs text-gray-500 ml-2">{new Date(selectedITRFlow.created_at).toLocaleDateString()}</span>
+                    </div>
+                    <div className="flex items-center">
+                      <div className={`w-4 h-4 rounded-full ${selectedITRFlow.status === 'Completed' ? 'bg-green-500' : 'bg-gray-300'} mr-3`}></div>
+                      <span className="text-sm font-medium">Documents Submitted</span>
+                    </div>
+                    <div className="flex items-center">
+                      <div className={`w-4 h-4 rounded-full ${selectedITRFlow.status === 'Completed' ? 'bg-green-500' : 'bg-gray-300'} mr-3`}></div>
+                      <span className="text-sm font-medium">OTP Verification</span>
+                    </div>
+                    <div className="flex items-center">
+                      <div className={`w-4 h-4 rounded-full ${selectedITRFlow.status === 'Completed' ? 'bg-green-500' : 'bg-gray-300'} mr-3`}></div>
+                      <span className="text-sm font-medium">ITR Filed</span>
+                    </div>
+                    <div className="flex items-center">
+                      <div className={`w-4 h-4 rounded-full ${selectedITRFlow.status === 'Completed' ? 'bg-green-500' : 'bg-gray-300'} mr-3`}></div>
+                      <span className="text-sm font-medium">Processing Complete</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-green-50 p-4 rounded-lg">
+                  <h4 className="text-md font-semibold text-green-800 mb-2">Key Details</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">PAN Number</label>
+                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">{selectedITRFlow.pan_number || 'N/A'}</p>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">Assessment Year</label>
+                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">{selectedITRFlow.asst_year || 'N/A'}</p>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">Filing Type</label>
+                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">{selectedITRFlow.filling_type || 'N/A'}</p>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">Income Type</label>
+                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">{selectedITRFlow.income_type || 'N/A'}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowITRFlowModal(false);
+                    setSelectedITRFlow(null);
                   }}
                   className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
                 >

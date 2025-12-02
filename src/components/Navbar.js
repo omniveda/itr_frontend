@@ -98,7 +98,7 @@ const Navbar = () => {
   // agent verification: isagent can be 'verified' or 'unverified'
   const isAgentVerified = user && (user.isagent === 'verified' || user.isagent === true || user.isagent === 'true');
   // CA role check: isca true/1/'true'
-  const isCA = user && user.isCA;
+  const isCA = user && user.isca;
   // Superadmin role check
   const isSuperadmin = user && user.issuperadmin;
 
@@ -112,7 +112,7 @@ const Navbar = () => {
         </div>
         <div className="flex items-center gap-6">
           <span className="text-gray-700 font-medium">Welcome, {user.name || user.username}</span>
-          {!isSubadmin && !isSuperadmin && <span className="text-gray-700 font-medium">Wallet Balance: <span className="text-green-600 font-bold">₹ {user.wbalance}</span></span>}
+          {isAgentVerified && isAgentVerified && <span className="text-gray-700 font-medium">Wallet Balance: <span className="text-green-600 font-bold">₹ {user.wbalance}</span></span>}
           <button
             onClick={logout}
             className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md font-medium transition duration-300 ease-in-out"

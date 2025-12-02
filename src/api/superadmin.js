@@ -219,3 +219,9 @@ export const updateCACustomerPermissions = async (caId, permissions) => {
   const response = await axios.put(`/superadmin/cas/${caId}/customer-permissions`, permissions);
   return response.data;
 };
+
+//ITR status and OTp Update
+export const updateITRstatusAndOtp = async (itrId) => {
+  const response = await axios.put(`/superadmin/otp-check/${itrId}`);
+  return response.data;
+};
