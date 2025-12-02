@@ -46,7 +46,7 @@ const Login = ({ onLogin }) => {
         navigate('/ca');
       } else {
         onLogin(response.agent, response.token);
-        navigate('/');
+        navigate('/itr-application');
       }
     } catch (error) {
       setMessage(error.message || error);

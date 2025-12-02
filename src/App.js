@@ -97,13 +97,13 @@ function App() {
         ) : (
             <>
             <Route path="/ca" element={<Ca />} />
-            <Route path="/" element={<Home />} />
+            {/* <Route path="/" element={<Home />} /> */}
             <Route path="/itr-application" element={<Home />} />
             <Route path="/customer" element={<Home />} />
             <Route path="/customer-form" element={<CustomerForm />} />
               <Route path="/itr" element={<ITRForm />} />
               <Route path="/itr-history" element={<ITRHistory />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            {/* <Route path="*" element={<Navigate to="/" replace />} /> */}
           </>
         )}
       </Routes>

@@ -1,4 +1,5 @@
     import {React,useState,useEffect} from 'react';
+    import { FaSearch } from "react-icons/fa";
 
 const ItrManagementView = ({
     customers,
@@ -15,12 +16,19 @@ const ItrManagementView = ({
     handleSendToSubadmin
 }) => {
     const [itrsData, setItrsData] = useState({});
+    const [searchQuery, setSearchQuery] = useState('');
     useEffect(() => {
         setItrsData(itrs.length > 0 ? itrs[0] : {});
     }, [itrs]);
     console.log(itrsData);
     console.log('itrs',itrs);
     console.log('customers',customers);
+
+    const filteredCustomers = customers.filter(customer =>
+        customer.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (customer.pan_number && customer.pan_number.toLowerCase().includes(searchQuery.toLowerCase())) ||
+        (customer.mobile && customer.mobile.includes(searchQuery))
+    );
 
         const handlesubadminsend = (id) => {
             return itrs.some(itr => itr.customer_id === id);
@@ -38,8 +46,15 @@ const ItrManagementView = ({
                 Customer Management
             </div>
             <div className="flex gap-3 mb-5">
-                <input type="text" className="flex-1 px-4 py-3 border border-gray-300 rounded-lg text-sm" placeholder="Search by PAN, Mobile, Name..." />
-                <button className="bg-gradient-to-br from-blue-500 to-purple-600 text-white px-5 py-3 rounded-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-lg"><i className="fas fa-search"></i></button>
+                <input
+                    type="text"
+                    className="flex-1 px-4 py-3 border border-gray-300 rounded-lg text-sm"
+                    placeholder="Search by PAN, Mobile, Name..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                />
+                <button className="bg-[#7A306D] text-white px-5 py-3 rounded-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-lg"><FaSearch />
+</button>
             </div>
             <table className="w-full border-collapse mt-4">
                 <thead>
@@ -48,14 +63,14 @@ const ItrManagementView = ({
                             <input
                                 type="checkbox"
                                 onChange={(e) => {
-                                    const selectableCustomers = customers.filter(c => !c.subadmin_send);
+                                    const selectableFilteredCustomers = filteredCustomers.filter(c => !c.subadmin_send);
                                     if (e.target.checked) {
-                                        setSelectedCustomers(selectableCustomers.map(c => c.id));
+                                        setSelectedCustomers(prev => [...new Set([...prev, ...selectableFilteredCustomers.map(c => c.id)])]);
                                     } else {
-                                        setSelectedCustomers([]);
+                                        setSelectedCustomers(prev => prev.filter(id => !selectableFilteredCustomers.some(c => c.id === id)));
                                     }
                                 }}
-                                checked={selectedCustomers.length === customers.filter(c => !c.subadmin_send).length && customers.filter(c => !c.subadmin_send).length > 0}
+                                checked={filteredCustomers.filter(c => !c.subadmin_send).every(c => selectedCustomers.includes(c.id)) && filteredCustomers.filter(c => !c.subadmin_send).length > 0}
                             />
                         </th>
                         <th className="px-4 py-3 text-left border-b border-gray-300 bg-gray-100 text-gray-900 font-semibold">Customer Name</th>
@@ -65,7 +80,7 @@ const ItrManagementView = ({
                     </tr>
                 </thead>
                 <tbody>
-                    {customers.map((customer) => (
+                    {filteredCustomers.map((customer) => (
                         <tr key={customer.id}>
                             <td className="px-4 py-3 text-left border-b border-gray-300">
                                 {(handlesubadminsend(customer.id)) ? (

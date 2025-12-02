@@ -4,6 +4,7 @@ import { AuthContext } from '../context/AuthContext';
 import { getSubadminPermissions } from '../api/subadmin';
 import { getAgentPermissions } from '../api/agent';
 import logo from '../Assets/jba-logo.png';
+import { CiWallet } from "react-icons/ci";
 
 const Navbar = () => {
   const { logout } = useContext(AuthContext);
@@ -86,7 +87,7 @@ const Navbar = () => {
       <nav className="fixed top-0 left-0 right-0 bg-white shadow-md py-4 px-8 flex justify-between items-center z-50">
         <div className="flex items-center gap-3">
           <img src={logo} alt="Logo" className="w-12 h-12" />
-          <span className="ml-3 font-bold text-xl text-purple-700">JAIN BANDHU ASSOCIATE</span>
+          <span className="ml-1 font-bold text-[20px] text-purple-700">JAIN BANDHU ASSOCIATE</span>
         </div>
       </nav>
     );
@@ -105,14 +106,14 @@ const Navbar = () => {
   return (
     <div>
       {/* Top Navbar */}
-      <nav className="fixed top-0 left-0 right-0 bg-white py-4 px-8 flex justify-between items-center z-50">
+      <nav className="fixed top-0 left-0 border-b right-0 bg-white py-4 px-8 flex justify-between items-center z-50">
         <div className="flex items-center gap-3">
           <img src={logo} alt="Logo" className="w-10 h-10" />
-          <span className="ml-3 font-bold text-xl text-purple-700">JAIN BANDHU ASSOCIATE</span>
+          <span className="ml-0 font-semibold text-[14px] text-[#7A306D]">JAIN BANDHU ASSOCIATE</span>
         </div>
         <div className="flex items-center gap-6">
           <span className="text-gray-700 font-medium">Welcome, {user.name || user.username}</span>
-          {isAgentVerified && isAgentVerified && <span className="text-gray-700 font-medium">Wallet Balance: <span className="text-green-600 font-bold">₹ {user.wbalance}</span></span>}
+          {isAgentVerified && isAgentVerified && <span className="text-gray-700 font-medium flex items-center bg-gray-300 px-2 py-1 rounded-xl"><CiWallet className='text-white h-[25px] w-[25px]'/> <span className="text-white font-bold">₹ {user.wbalance}</span></span>}
           <button
             onClick={logout}
             className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md font-medium transition duration-300 ease-in-out"
@@ -130,7 +131,7 @@ const Navbar = () => {
           <button
             onClick={() => navigate('/superadmin')}
             className={`text-left px-4 py-3 rounded-md transition ${
-              activeNav === 'superadmin' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+              activeNav === 'superadmin' ? 'bg-[#7A306D] text-white' : 'hover:bg-[#7A306D] hover:text-white'
             }`}
           >
             <i className="fas fa-tachometer-alt mr-3"></i>
@@ -281,7 +282,7 @@ const Navbar = () => {
         </aside>
       ) : (
         // Agent left-nav: show full nav only if agent is verified
-        <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col p-6 space-y-6 z-40">
+        <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col py-6 space-y-2 z-40">
           {!isAgentVerified ? (
             <div className="text-center text-gray-600 p-4">
               <p className="font-semibold">Account Pending</p>
@@ -289,37 +290,39 @@ const Navbar = () => {
             </div>
           ) : (
             <>
-              <button
-                onClick={() => navigate('/')}
+              {/* <button
+                onClick={() => window.location.href = '/'}
                 className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
                   activeNav === 'dashboard' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
                 }`}
               >
                 <i className="fas fa-tachometer-alt"></i>
                 Dashboard
-              </button>
+              </button> */}
               <button
-                onClick={() => navigate('/itr-application')}
-                className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
-                  activeNav === 'itr' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+                onClick={() => window.location.href = '/itr-application'}
+                className={`flex items-center gap-3 px-4 py-3 mx-2 rounded-md transition ${
+                  activeNav === 'itr' ? 'bg-[#7A306D] text-white' : 'hover:bg-[#7A306D] hover:text-white'
                 }`}
               >
                 <i className="fas fa-file-alt"></i>
-                Customer History
+                Customer
               </button>
+              <p className='border'/>
               <button
                 onClick={() => navigate('/customer-form')}
-                className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
-                  activeNav === 'customer-form' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+                className={`flex items-center gap-3 px-4 mx-2 py-3 rounded-md transition ${
+                  activeNav === 'customer-form' ? 'bg-[#7A306D] text-white' : 'hover:bg-[#7A306D] hover:text-white'
                 }`}
               >
                 <i className="fas fa-user-edit"></i>
                 Add new ITR/Customer
               </button>
+              <p className='border'/>
               <button
-                onClick={() => navigate('/itr-history')}
-                className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
-                  activeNav === 'itr-history' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+                onClick={() => window.location.href = '/itr-history'}
+                className={`flex items-center gap-3 px-4 py-3 mx-2 rounded-md transition ${
+                  activeNav === 'itr-history' ? 'bg-[#7A306D] text-white' : 'hover:bg-[#7A306D] hover:text-white'
                 }`}
               >
                 <i className="fas fa-history"></i>

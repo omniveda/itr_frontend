@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createCustomer, createCustomerWithPayment, sendCustomersToSubadmin } from '../api/customer';
 import { processPayment, completeRazorpayPayment, getWalletBalance } from '../api/payment';
@@ -49,6 +49,29 @@ export default function CustomerForm() {
   const [agentinfo,setAgentInfo] = useState({});
   const [asst_year_3yr,setAsst_year_3yr] = useState('');
   const navigate = useNavigate();
+
+  // Memoize blob URLs for attachments to prevent repeated creation
+  const attachmentUrls = useMemo(() => {
+    const urls = {};
+    for (let i = 1; i <= 5; i++) {
+      const file = formData[`attachments_${i}`];
+      if (file) {
+        urls[`attachments_${i}`] = URL.createObjectURL(file);
+      } else {
+        urls[`attachments_${i}`] = null;
+      }
+    }
+    return urls;
+  }, [formData.attachments_1, formData.attachments_2, formData.attachments_3, formData.attachments_4, formData.attachments_5]);
+
+  // Cleanup blob URLs on unmount
+  useEffect(() => {
+    return () => {
+      Object.values(attachmentUrls).forEach(url => {
+        if (url) URL.revokeObjectURL(url);
+      });
+    };
+  }, [attachmentUrls]);
 
   useEffect(()=>{
     const response = localStorage.getItem('user');
@@ -172,7 +195,7 @@ export default function CustomerForm() {
         setMessage('Customer added successfully via wallet payment!');
         alert('Customer added successfully!');
         setTimeout(() => {
-          navigate('/');
+          window.location.href = '/'
         }, 3000);
       } catch (error) {
         console.error('Payment processing failed:', error);
@@ -264,7 +287,7 @@ export default function CustomerForm() {
               name={fieldName}
               value={formData[fieldName] || ''}
               onChange={handleChange}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               required={required}
               step={type === 'number' ? '0.01' : undefined}
             />
@@ -277,7 +300,7 @@ export default function CustomerForm() {
               name={fieldName}
               value={formData[fieldName] || ''}
               onChange={handleChange}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 bg-gray-200 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               required={required}
             />
           );
@@ -317,7 +340,7 @@ export default function CustomerForm() {
               name={fieldName}
               value={formData[fieldName] || ''}
               onChange={handleChange}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               required={required}
             >
               {options.map(option => (
@@ -333,7 +356,7 @@ export default function CustomerForm() {
               value={formData[fieldName] || ''}
               onChange={handleChange}
               rows="4"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               required={required}
             />
           );
@@ -388,7 +411,7 @@ export default function CustomerForm() {
                   value={formData.comment_box}
                   onChange={handleChange}
                   rows="4"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                   required={customerFormFields.find(f => f.field_name === 'comment_box')?.is_required}
                 />
               </div>
@@ -416,25 +439,24 @@ export default function CustomerForm() {
                 />
                 {formData[`attachments_${num}`] && (
                   <div className="mt-1 flex items-center space-x-2">
-                    <p className="text-sm text-green-600">Selected: {formData[`attachments_${num}`].name}</p>
                     {formData[`attachments_${num}`].type.startsWith('image/') ? (
                       <img
-                        src={URL.createObjectURL(formData[`attachments_${num}`])}
+                        src={attachmentUrls[`attachments_${num}`]}
                         alt={formData[`attachments_${num}`].name}
-                        className="w-16 h-16 object-cover cursor-pointer"
+                        className="w-32 h-32 object-cover cursor-pointer shadow-md border border-gray-300 rounded"
                         onClick={() => handleView(formData[`attachments_${num}`], num)}
                       />
                     ) : (
                       <div
-                        className="cursor-pointer"
-                        onClick={() => handleView(formData[`attachments_${num}`], num)}
-                      >
-                        <p className='text-blue-600'>View</p>
+                      onClick={() => handleView(formData[`attachments_${num}`], num)}
+                        className="cursor-pointer flex items-center space-x-2"
+                        >
                         <iframe
-                          src={URL.createObjectURL(formData[`attachments_${num}`])}
-                          className="w-32 h-32 border"
+                          src={attachmentUrls[`attachments_${num}`]}
+                          className="w-32 h-32 shadow-md border border-gray-300 rounded"
                           title="PDF Preview"
                         ></iframe>
+                        <p className='text-white rounded-md text-xs hover:bg-blue-800 px-3 py-1  bg-blue-500'>View</p>
                       </div>
                     )}
                     <button
@@ -486,7 +508,7 @@ export default function CustomerForm() {
 
   return (
     <div className="bg-purple-100 min-h-screen p-5">
-      <div className="max-w-4xl mx-auto bg-white p-8 rounded-xl shadow-lg">
+      <div className="max-w-7xl ml-64 mx-auto bg-white p-8 rounded-xl shadow-lg">
         <div className="flex justify-between items-center mb-6">
           <h1 className="text-3xl font-bold text-gray-900">Add New Customer</h1>
           <button
@@ -536,7 +558,7 @@ export default function CustomerForm() {
           </div>
         )}
 
-        <form className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <form className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {renderStepContent()}
 
           <div className="md:col-span-2 flex justify-between">
