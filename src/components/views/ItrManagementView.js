@@ -28,7 +28,7 @@ const ItrManagementView = ({
         customer.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (customer.pan_number && customer.pan_number.toLowerCase().includes(searchQuery.toLowerCase())) ||
         (customer.mobile && customer.mobile.includes(searchQuery))
-    );
+    ).sort((a, b) => b.id - a.id);
 
         const handlesubadminsend = (id) => {
             return itrs.some(itr => itr.customer_id === id);

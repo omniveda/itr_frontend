@@ -225,3 +225,8 @@ export const updateITRstatusAndOtp = async (itrId) => {
   const response = await axios.put(`/superadmin/otp-check/${itrId}`);
   return response.data;
 };
+
+export const updatefileCharge = async (agentId, fileCharge) =>{
+  const response = await axios.put(`/superadmin/agents/${agentId}/file-charge`,  {fileCharge} );
+  return response.data;
+}

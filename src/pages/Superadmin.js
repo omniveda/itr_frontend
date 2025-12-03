@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { getAgents, getSubadmins, getCAs,updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions } from '../api/superadmin';
+import { getAgents, getSubadmins, getCAs,updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions, updatefileCharge } from '../api/superadmin';
 import { getSentMessages, getRecipients, sendMessage } from '../api/messages';
 
 const Superadmin = () => {
@@ -76,6 +76,25 @@ const Superadmin = () => {
   const [selectedITR, setSelectedITR] = useState(null);
   const [showITRFlowModal, setShowITRFlowModal] = useState(false);
   const [selectedITRFlow, setSelectedITRFlow] = useState(null);
+  const [newFileCharge, setNewFileCharge] = useState('');
+
+  const handleUpdateFileCharge = async () => {
+    if (!newFileCharge || isNaN(newFileCharge)) {
+      alert('Please enter a valid file charge');
+      return;
+    }
+    try {
+      await updatefileCharge(selectedAgent.id, parseFloat(newFileCharge));
+      // Refresh agents list
+      const agentsData = await getAgents();
+      setAgents(agentsData);
+      setNewFileCharge('');
+      alert('File charge updated successfully');
+    } catch (error) {
+      console.error('Error updating file charge:', error);
+      alert('Failed to update file charge');
+    }
+  };
 
   useEffect(() => {
     const path = location.pathname;
@@ -167,6 +186,7 @@ const Superadmin = () => {
       // Refresh agents list
       const agentsData = await getAgents();
       setAgents(agentsData);
+      window.alert("Status of Agent is updated.");
     } catch (error) {
       console.error('Error toggling verification:', error);
       alert('Failed to toggle verification status');
@@ -206,6 +226,7 @@ const Superadmin = () => {
       wbalance: agent.wbalance
     });
     setShowAgentModal(true);
+    setShowAgentViewModal(false);
   };
 
   const handleUpdateAgent = async () => {
@@ -876,7 +897,6 @@ const Superadmin = () => {
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mobile</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Wallet Balance</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Permissions</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
@@ -889,14 +909,7 @@ const Superadmin = () => {
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mobile_no}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mail_id}</td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <button
-                            onClick={() => handleToggleVerification(agent.id)}
-                            className={`px-2 py-1 text-xs leading-5 font-semibold rounded-full ${
-                              agent.isagent === 'verified' ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-800 hover:bg-red-200'
-                            }`}
-                          >
-                            {agent.isagent}
-                          </button>
+                          
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                           <div className="flex items-center space-x-2">
@@ -923,12 +936,7 @@ const Superadmin = () => {
                           >
                             View
                           </button>
-                          <button
-                            onClick={() => handleEditAgent(agent)}
-                            className="text-indigo-600 hover:text-indigo-900 mr-4"
-                          >
-                            Edit
-                          </button>
+                          
                           <button
                             onClick={() => handleManageAgentPermissions(agent)}
                             className="text-green-600 hover:text-green-900"
@@ -2310,12 +2318,12 @@ const Superadmin = () => {
       {/* Agent Modal */}
       {showAgentModal && (
         <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+          <div className="relative top-20 mx-auto p-5 border w-[50%] shadow-lg rounded-md bg-white">
             <div className="mt-3">
               <h3 className="text-lg font-medium text-gray-900 mb-4">
                 Edit Agent
               </h3>
-              <div className="space-y-4">
+        <div className="space-y-0 grid grid-cols-1 gap-2">
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Name</label>
                   <input
@@ -2376,25 +2384,35 @@ const Superadmin = () => {
                     placeholder="Enter address"
                   />
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Profile Photo</label>
-                  {agentForm.profile_photo && (
-                    <div className="mt-2 mb-2">
-                      <img
-                        src={agentForm.profile_photo}
-                        alt="Profile"
-                        className="w-24 h-24 object-cover rounded border"
-                        onError={() => setAgentForm({ ...agentForm, profile_photo: '' })}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">Wallet Balance</label>
+                      <input
+                        type="number"
+                        value={agentForm.wbalance}
+                        onChange={(e) => setAgentForm({ ...agentForm, wbalance: e.target.value })}
+                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                        placeholder="Enter wallet balance"
                       />
                     </div>
-                  )}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Profile Photo</label>
                   <input
                     type="text"
                     value={agentForm.profile_photo}
                     onChange={(e) => setAgentForm({ ...agentForm, profile_photo: e.target.value })}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
                     placeholder="Enter profile photo URL"
-                  />
+                    />
+                    {agentForm.profile_photo && (
+                      <div className="mt-2 mb-2">
+                        <img
+                          src={agentForm.profile_photo}
+                          alt="Profile"
+                          className="w-24 h-24 object-cover rounded border"
+                          onError={() => setAgentForm({ ...agentForm, profile_photo: '' })}
+                        />
+                      </div>
+                    )}
                   {agentForm.profile_photo && (
                     <button
                       type="button"
@@ -2404,16 +2422,6 @@ const Superadmin = () => {
                       Remove Photo
                     </button>
                   )}
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Wallet Balance</label>
-                  <input
-                    type="number"
-                    value={agentForm.wbalance}
-                    onChange={(e) => setAgentForm({ ...agentForm, wbalance: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter wallet balance"
-                  />
                 </div>
               </div>
               <div className="flex justify-end space-x-3 mt-6">
@@ -2471,12 +2479,21 @@ const Superadmin = () => {
                       {selectedAgent.isagent}
                     </span>
                   </p>
+                    <button
+                            onClick={() => handleToggleVerification(selectedAgent.id)}
+                            className={`px-2 py-1 mt-[4px] text-xs items-right leading-5 font-semibold rounded-[10px] ${
+                              selectedAgent.isagent === 'verified' ? 'bg-green-600 text-white hover:bg-green-200' : 'bg-red-700 text-white hover:bg-red-200'
+                            }`}
+                          >
+                            Change Status {selectedAgent.isagent}
+                          </button>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Wallet Balance</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">₹{selectedAgent.wbalance}</p>
                 </div>
-                <div className="md:col-span-2">
+                
+                <div>
                   <label className="block text-sm font-medium text-gray-700">Profile Photo</label>
                   {selectedAgent.profile_photo ? (
                     <img
@@ -2488,8 +2505,31 @@ const Superadmin = () => {
                     <p className="mt-1 text-sm text-gray-500">No profile photo</p>
                   )}
                 </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Per File Charge</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">₹{selectedAgent.file_charge}</p>
+                  <input
+                    type="number"
+                    value={newFileCharge}
+                    onChange={(e) => setNewFileCharge(e.target.value)}
+                    className="mt-2 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter new file charge"
+                  />
+                  <button
+                    onClick={handleUpdateFileCharge}
+                    className="mt-2 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
+                  >
+                    Update File Charge
+                  </button>
+                </div>
               </div>
-              <div className="flex justify-end space-x-3 mt-6">
+              <div className="flex justify-end space-x-1 mt-6">
+                <button
+                            onClick={() => handleEditAgent(selectedAgent)}
+                            className="text-white bg-[#7A306D] rounded-md py-2 px-5 hover:bg-purple-800 mr-4"
+                          >
+                            Edit
+                          </button>
                 <button
                   onClick={() => {
                     setShowAgentViewModal(false);

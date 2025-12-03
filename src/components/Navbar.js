@@ -51,7 +51,7 @@ const Navbar = () => {
       return () => clearInterval(interval);
     } else if (isAgent) {
       const fetchAgentPermissions = () => {
-        getAgentPermissions()
+        getAgentPermissions(user.id)
           .then(permissions => {
             setAgentPermissions(permissions);
             localStorage.setItem('agentPermissions', JSON.stringify(permissions));

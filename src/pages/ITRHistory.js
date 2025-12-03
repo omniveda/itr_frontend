@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { getITRs } from '../api/itr';
 import { FaFileDownload } from "react-icons/fa";
+import { CiFilter } from "react-icons/ci"
 
 export default function ITRHistory() {
   const [itrs, setItrs] = useState([]);
@@ -9,6 +10,18 @@ export default function ITRHistory() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedITR, setSelectedITR] = useState(null);
   const [showModal, setShowModal] = useState(false);
+  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [filters, setFilters] = useState({
+    customerName: '',
+    panNumber: '',
+    assessmentYear: '',
+    mobileNo: '',
+    status: '',
+    createdFrom: '',
+    createdTo: '',
+    updatedFrom: '',
+    updatedTo: ''
+  });
 
   useEffect(() => {
     const fetchITRs = async () => {
@@ -55,10 +68,21 @@ export default function ITRHistory() {
     );
   }
 
-  // Filter ITRs based on search term (PAN number)
-  const filteredItrs = itrs.filter(itr =>
-    itr.customer_pan && itr.customer_pan.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Filter ITRs based on search term (PAN number) and filters
+  const filteredItrs = itrs.filter(itr => {
+    const matchesSearch = !searchTerm || (itr.customer_pan && itr.customer_pan.toLowerCase().includes(searchTerm.toLowerCase()));
+    const matchesCustomerName = !filters.customerName || (itr.customer_name && itr.customer_name.toLowerCase().includes(filters.customerName.toLowerCase()));
+    const matchesPanNumber = !filters.panNumber || (itr.customer_pan && itr.customer_pan.toLowerCase().includes(filters.panNumber.toLowerCase()));
+    const matchesAssessmentYear = !filters.assessmentYear || (itr.asst_year && itr.asst_year.toString().includes(filters.assessmentYear));
+    const matchesMobileNo = !filters.mobileNo || (itr.customer_mobile_no && itr.customer_mobile_no.includes(filters.mobileNo));
+    const matchesStatus = !filters.status || itr.status === filters.status;
+    const matchesCreatedFrom = !filters.createdFrom || new Date(itr.created_at) >= new Date(filters.createdFrom);
+    const matchesCreatedTo = !filters.createdTo || new Date(itr.created_at) <= new Date(filters.createdTo);
+    const matchesUpdatedFrom = !filters.updatedFrom || (itr.updated_at && new Date(itr.updated_at) >= new Date(filters.updatedFrom));
+    const matchesUpdatedTo = !filters.updatedTo || (itr.updated_at && new Date(itr.updated_at) <= new Date(filters.updatedTo));
+
+    return matchesSearch && matchesCustomerName && matchesPanNumber && matchesAssessmentYear && matchesMobileNo && matchesStatus && matchesCreatedFrom && matchesCreatedTo && matchesUpdatedFrom && matchesUpdatedTo;
+  });
 
   return (
     <div className="flex-1 ml-64 bg-purple-100 min-h-screen p-5">
@@ -67,7 +91,8 @@ export default function ITRHistory() {
           <h1 className="text-3xl font-bold text-gray-900 mb-6">ITR History</h1>
 
           {/* Search Box */}
-          <div className="mb-6">
+          <div className="mb-6 flex justify-between">
+            <div>
             <label htmlFor="pan-search" className="block text-sm font-medium text-gray-700 mb-2">
               Search by PAN Number
             </label>
@@ -78,7 +103,11 @@ export default function ITRHistory() {
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Enter PAN number..."
               className="w-full max-w-md px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
-            />
+            /></div>
+            <div className=''>
+          <label className='block text-sm font-medium text-gray-700 mb-2'>Filter</label>
+          <CiFilter onClick={() => setShowFilterModal(true)} className='w-[40px] h-[40px] p-2 bg-gray-200 rounded-xl cursor-pointer hover:bg-gray-400 hover:text-white'/>
+          </div>
           </div>
 
           {filteredItrs.length === 0 ? (
@@ -202,6 +231,136 @@ export default function ITRHistory() {
                   className="bg-gray-500 hover:bg-gray-700 text-white px-4 py-2 rounded-md text-sm font-medium transition duration-150 ease-in-out"
                 >
                   Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Filter Modal */}
+      {showFilterModal && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-11/12 max-w-4xl shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <div className='flex justify-between'>
+              <h3 className="text-lg font-medium text-gray-900 mb-4">Filter ITRs</h3>
+              <h3 className='text-lg font-bold text-gray-900 cursor-pointer' onClick={()=>{setShowFilterModal(false)}}>✕</h3>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Customer Name</label>
+                  <input
+                    type="text"
+                    value={filters.customerName}
+                    onChange={(e) => setFilters({ ...filters, customerName: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
+                    placeholder="Enter customer name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">PAN Number</label>
+                  <input
+                    type="text"
+                    value={filters.panNumber}
+                    onChange={(e) => setFilters({ ...filters, panNumber: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
+                    placeholder="Enter PAN number"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Assessment Year</label>
+                  <input
+                    type="text"
+                    value={filters.assessmentYear}
+                    onChange={(e) => setFilters({ ...filters, assessmentYear: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
+                    placeholder="Enter assessment year"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Mobile No.</label>
+                  <input
+                    type="text"
+                    value={filters.mobileNo}
+                    onChange={(e) => setFilters({ ...filters, mobileNo: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
+                    placeholder="Enter mobile number"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Status</label>
+                  <select
+                    value={filters.status}
+                    onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Completed">Completed</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Created From</label>
+                  <input
+                    type="date"
+                    value={filters.createdFrom}
+                    onChange={(e) => setFilters({ ...filters, createdFrom: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Created To</label>
+                  <input
+                    type="date"
+                    value={filters.createdTo}
+                    onChange={(e) => setFilters({ ...filters, createdTo: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Updated From</label>
+                  <input
+                    type="date"
+                    value={filters.updatedFrom}
+                    onChange={(e) => setFilters({ ...filters, updatedFrom: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Updated To</label>
+                  <input
+                    type="date"
+                    value={filters.updatedTo}
+                    onChange={(e) => setFilters({ ...filters, updatedTo: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setFilters({
+                      customerName: '',
+                      panNumber: '',
+                      assessmentYear: '',
+                      mobileNo: '',
+                      status: '',
+                      createdFrom: '',
+                      createdTo: '',
+                      updatedFrom: '',
+                      updatedTo: ''
+                    });
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Clear Filters
+                </button>
+                <button
+                  onClick={() => setShowFilterModal(false)}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700"
+                >
+                  Apply Filters
                 </button>
               </div>
             </div>

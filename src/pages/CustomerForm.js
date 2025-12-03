@@ -47,7 +47,6 @@ export default function CustomerForm() {
   const [previewType, setPreviewType] = useState('');
   const [customerFormFields, setCustomerFormFields] = useState([]);
   const [agentinfo,setAgentInfo] = useState({});
-  const [asst_year_3yr,setAsst_year_3yr] = useState('');
   const navigate = useNavigate();
 
   // Memoize blob URLs for attachments to prevent repeated creation
