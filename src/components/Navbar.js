@@ -1,4 +1,4 @@
-import React, { useContext, useState, useEffect } from 'react';
+import React, { useContext, useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getSubadminPermissions } from '../api/subadmin';
@@ -11,8 +11,10 @@ const Navbar = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const user = JSON.parse(localStorage.getItem('user'));
-  const activeNav = location.pathname === '/' ? 'dashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : location.pathname === '/itr' ? 'itr-form' : location.pathname === '/customer-form' ? 'customer-form' : location.pathname === '/itr-history' ? 'itr-history' : 'dashboard';
-
+  const activeNav = useMemo(() => location.pathname === '/' ? 'dashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : location.pathname === '/itr' ? 'itr-form' : location.pathname === '/customer-form' ? 'customer-form' : location.pathname === '/itr-history' ? 'itr-history' : 'dashboard', [location.pathname]);
+  // console.log(location.pathname);
+  const activeNav2 = useMemo(() => location.pathname === '/subadmin' ? 'subdashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : location.pathname === '/itr' ? 'itr-form' : location.pathname === '/customer-form' ? 'customer-form' : location.pathname === '/itr-history' ? 'itr-history' : 'dashboard', [location.pathname]);
+  // console.log(activeNav2);
   const [subadminPermissions, setSubadminPermissions] = useState([]);
   const [agentPermissions, setAgentPermissions] = useState([]);
 
@@ -139,35 +141,35 @@ const Navbar = () => {
           </button>
           <button
             onClick={() => navigate('/superadmin/agents')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
           >
             <i className="fas fa-user-tie mr-3"></i>
             Agents
           </button>
           <button
             onClick={() => navigate('/superadmin/subadmins')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
           >
             <i className="fas fa-users-cog mr-3"></i>
             Subadmins
           </button>
           <button
             onClick={() => navigate('/superadmin/cas')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
           >
             <i className="fas fa-user-graduate mr-3"></i>
             CAs
           </button>
           <button
             onClick={() => navigate('/superadmin/customers')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
           >
             <i className="fas fa-users mr-3"></i>
             Customers
           </button>
           <button
             onClick={() => navigate('/superadmin/payments')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+            className={`text-left px-4 py-3 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
           >
             <i className="fas fa-credit-card mr-3"></i>
             Payments
@@ -210,73 +212,88 @@ const Navbar = () => {
         </aside>
       ) : isSubadmin ? (
         // Subadmin left-nav: show subadmin specific links based on permissions
-        <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col p-6 space-y-4 z-40">
-          <h3 className="text-gray-700 font-semibold text-lg">Subadmin Panel</h3>
-          {subadminPermissions.includes('manage_itr') && (
+        <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col pt-6 space-y-4 z-40">
+          {/* {subadminPermissions.includes('manage_itr') && (
             <button
-              onClick={() => navigate('/subadmin')}
-              className={`text-left px-4 py-3 rounded-md transition ${
-                activeNav === 'dashboard' ? 'hover:bg-purple-800 hover:text-white' : 'hover:bg-purple-800 hover:text-white'
+              onClick={() => window.location.href='/subadmin'}
+              className={`text-left px-4 mx-2 py-3 rounded-md transition ${
+                activeNav2 === 'subdashboard' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
               }`}
             >
               <i className="fas fa-cogs mr-3"></i>
               Dashboard
             </button>
-          )}
+          )} */}
+          {/* <p className='border'/> */}
           {subadminPermissions.includes('manage_itr') && (
             <button
-              onClick={() => navigate('/subadmin/customers')}
-              className={`text-left px-4 py-3 rounded-md transition ${
-                activeNav === 'dashboard' ? 'hover:bg-purple-800 hover:text-white' : 'hover:bg-purple-800 hover:text-white'
+              onClick={()=>window.location.href ="/subadmin/customers"}
+              className={`text-left px-4 mx-2 py-3 rounded-md transition ${
+                activeNav2 === 'manage-itr' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
               }`}
             >
               <i className="fas fa-cogs mr-3"></i>
               Manage ITRs
             </button>
           )}
+          <p className='border'/>
           {subadminPermissions.includes('manage_customers') && (
             <button
-              onClick={() => navigate('/subadmin/customers')}
-              className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+              onClick={() => window.location.href=('/subadmin/customers')}
+              className={`text-left px-4 py-3 rounded-md transition ${
+                activeNav2 === 'manage-customer' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
+              }`}
             >
               <i className="fas fa-users mr-3"></i>
               Customers
             </button>
           )}
+          {/* <p className='border'/> */}
           {subadminPermissions.includes('manage_agents') && (
             <button
-              onClick={() => navigate('/subadmin/agents')}
-              className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+              onClick={() => window.location.href=('/subadmin/agents')}
+              className={`text-left px-4 mx-2 py-3 rounded-md transition ${
+                activeNav2 === 'manage-agent' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
+              }`}
             >
               <i className="fas fa-user-tie mr-3"></i>
               Agents
             </button>
           )}
+          {/* <p className='border'/> */}
           {subadminPermissions.includes('manage_settings') && (
             <button
-              onClick={() => navigate('/subadmin/settings')}
-              className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+              onClick={() => window.location.href=('/subadmin/settings')}
+              className={`text-left px-4 py-3 rounded-md transition ${
+                activeNav2 === 'manage-settings' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
+              }`}
             >
               <i className="fas fa-sliders-h mr-3"></i>
               Settings
             </button>
           )}
+          {/* <p className='border'/> */}
           {subadminPermissions.includes('manage_reports') && (
             <button
-              onClick={() => navigate('/subadmin/reports')}
-              className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+              onClick={() => window.location.href=('/subadmin/reports')}
+              className={`text-left px-4 py-3 rounded-md transition ${
+                activeNav2 === 'manage-reports' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
+              }`}
             >
               <i className="fas fa-chart-bar mr-3"></i>
               Reports
             </button>
           )}
+          {/* <p className='border'/> */}
           {subadminPermissions.includes('manage_payments') && (
             <button
-              onClick={() => navigate('/subadmin/payments')}
-              className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+              onClick={() => window.location.href=('/subadmin/payments')}
+              className={`text-left px-4 py-3 rounded-md transition ${
+                activeNav2 === 'manage-payment' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
+              }`}
             >
               <i className="fas fa-chart-bar mr-3"></i>
-              Reports
+              Payments
             </button>
           )}
         </aside>
@@ -293,7 +310,7 @@ const Navbar = () => {
               {/* <button
                 onClick={() => window.location.href = '/'}
                 className={`flex items-center gap-3 px-4 py-3 rounded-md transition ${
-                  activeNav === 'dashboard' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+                  activeNav === 'dashboard' ? 'bg-purple-900 text-white' : 'hover:bg-[#7A306D] hover:text-white'
                 }`}
               >
                 <i className="fas fa-tachometer-alt"></i>

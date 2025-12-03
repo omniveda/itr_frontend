@@ -1789,11 +1789,11 @@ const Superadmin = () => {
                           >
                             Flow
                           </button>
-                          <button onClick={() => {
+                          {(itr.status === "In Progress") && <button onClick={() => {
                             if (window.confirm('Does the OTP check done?')) {
                               updateITRstatusAndOtp(itr.id);
                             }
-                          }} className='m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A]'>OTP check</button>
+                          }} className='m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A]'>OTP check</button>}
                         </td>
                       </tr>
                     ))}

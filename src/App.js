@@ -82,12 +82,12 @@ function App() {
           </>
         ) : user.issubadmin ? (
           <>
-            <Route path="/subadmin" element={<SubadminDashboard />} />
+            {/* <Route path="/subadmin" element={<SubadminDashboard />} /> */}
             <Route path="/subadmin/customers" element={<SubadminCustomers />} />
             <Route path="/subadmin/agents" element={<SubadminAgents />} />
             {/* <Route path="/subadmin/settings" element={<SubadminSettings />} /> */}
             <Route path="/subadmin/reports" element={<SubadminReports />} />
-            <Route path="*" element={<Navigate to="/subadmin" replace />} />
+            <Route path="*" element={()=>window.location.href ="/subadmin/customers"} />
           </>
         ) : user.isca ? (
           <>

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { createCustomer, createCustomerWithPayment, sendCustomersToSubadmin } from '../api/customer';
 import { processPayment, completeRazorpayPayment, getWalletBalance } from '../api/payment';
 import { getCustomerFormFieldsPublic } from '../api/superadmin';
+import { ImBin } from "react-icons/im";
 
 const initialFormState = {
   name: '',
@@ -194,7 +195,7 @@ export default function CustomerForm() {
         setMessage('Customer added successfully via wallet payment!');
         alert('Customer added successfully!');
         setTimeout(() => {
-          window.location.href = '/'
+          window.location.href = '/itr-application'
         }, 3000);
       } catch (error) {
         console.error('Payment processing failed:', error);
@@ -421,7 +422,7 @@ export default function CustomerForm() {
         return (
           <>
             {/* Attachments */}
-            <div className="md:col-span-2">
+            <div className="md:col-span-3">
               <h2 className="text-xl font-semibold text-gray-800 mb-4">Document Attachments</h2>
               <p className="text-sm text-gray-600 mb-4">Please upload at least one document. Supported formats: PDF, JPG, PNG (Max 5MB each)</p>
             </div>
@@ -463,7 +464,7 @@ export default function CustomerForm() {
                       onClick={() => handleCancel(num)}
                       className="bg-red-500 text-white px-3 py-1 rounded-md text-xs hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-red-500"
                     >
-                      Cancel
+                      <ImBin className='w-[20px] h-[20px]' />
                     </button>
                   </div>
                 )}

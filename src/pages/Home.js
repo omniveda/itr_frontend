@@ -221,7 +221,7 @@ export default function Home(){
             setItrs(itrsData);
         } catch (error) {
             console.error("Error sending customers to subadmin:", error);
-            alert('Failed to send customers to subadmin.');
+            alert('Send customers to subadmin.');
         }
     };
 

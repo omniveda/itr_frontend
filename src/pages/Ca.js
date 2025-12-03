@@ -78,6 +78,7 @@ export default function Ca() {
                 <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Customer Name</th>
                 <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">PAN Number</th>
                 <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Assessment Year</th>
+                <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Status</th>
                 <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Details</th>
                 <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Filled</th>
                 {/* <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Status</th> */}
@@ -89,6 +90,7 @@ export default function Ca() {
                   <td className="p-3 text-left border-b border-gray-200">{item.customer_name}</td>
                   <td className="p-3 text-left border-b border-gray-200">{item.customer_pan_number}</td>
                   <td className="p-3 text-left border-b border-gray-200">{item.itr_asst_year}</td>
+                  <td className="p-3 text-left border-b border-gray-200">{item.itr_status}</td>
                   <td className="p-3 text-left border-b border-gray-200">
                     <button
                       className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 text-xs"
@@ -140,6 +142,8 @@ export default function Ca() {
                 {selectedCustomer.customer_account_number && <div className="mb-2"><b>Account Number:</b> {selectedCustomer.customer_account_number}</div>}
                 {selectedCustomer.customer_bank_name && <div className="mb-2"><b>Bank Name:</b> {selectedCustomer.customer_bank_name}</div>}
                 {selectedCustomer.customer_ifsc_code && <div className="mb-2"><b>IFSC Code:</b> {selectedCustomer.customer_ifsc_code}</div>}
+                {selectedCustomer.customer_tds_amount && <div className="mb-2"><b>TDS Amount:</b> {selectedCustomer.customer_tds_amount}</div>}
+                {selectedCustomer.customer_last_ay_income && <div className="mb-2"><b>Lasy Ay Income:</b> {selectedCustomer.customer_last_ay_incomecustomer_last_ay_income}</div>}
                 <div className='mb-2'><b>Assessment Year:</b> {selectedCustomer.itr_asst_year}</div>
                 {selectedCustomer.customer_attachment_1 && <div className="mb-2"><b>Attachment 1:</b> <button onClick={() => handlePreview(selectedCustomer.customer_attachment_1)} className="text-blue-600 underline">View</button></div>}
                 <div className="mt-4 text-right">

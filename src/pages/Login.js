@@ -40,7 +40,7 @@ const Login = ({ onLogin }) => {
         navigate('/superadmin');
       } else if (isSubadmin) {
         onLogin(response.subadmin, response.token);
-        navigate('/subadmin');
+        navigate('/subadmin/customers');
       } else if (isCA) {
         onLogin(response.ca, response.token);
         navigate('/ca');
