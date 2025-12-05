@@ -128,73 +128,82 @@ const Navbar = () => {
       {/* Vertical Sidebar */}
       {isSuperadmin ? (
         // Superadmin left-nav: show superadmin specific links
-        <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col p-6 space-y-4 z-40">
+        <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col pt-6 space-y-1 z-40 border-r">
          
-          <button
+          {/* <button
             onClick={() => navigate('/superadmin')}
-            className={`text-left px-4 py-3 rounded-md transition ${
+            className={`text-left px-4 py-3 mx-2 rounded-md transition ${
               activeNav === 'superadmin' ? 'bg-[#7A306D] text-white' : 'hover:bg-[#7A306D] hover:text-white'
             }`}
           >
             <i className="fas fa-tachometer-alt mr-3"></i>
             Dashboard
+          </button> */}
+          <button
+            onClick={() => navigate('/superadmin/reports')}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+          >
+            <i className="fas fa-chart-bar mr-3"></i>
+            Dashboard
           </button>
+          <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/agents')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
           >
             <i className="fas fa-user-tie mr-3"></i>
             Agents
           </button>
+          <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/subadmins')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
           >
             <i className="fas fa-users-cog mr-3"></i>
             Subadmins
           </button>
+          <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/cas')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
           >
             <i className="fas fa-user-graduate mr-3"></i>
             CAs
           </button>
+          <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/customers')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
           >
             <i className="fas fa-users mr-3"></i>
             Customers
           </button>
+          <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/payments')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
           >
             <i className="fas fa-credit-card mr-3"></i>
             Payments
           </button>
-          <button
-            onClick={() => navigate('/superadmin/reports')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
-          >
-            <i className="fas fa-chart-bar mr-3"></i>
-            Reports
-          </button>
+          
+          <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/customer-form-fields')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
           >
             <i className="fas fa-list-alt mr-3"></i>
             Customer Form Fields
           </button>
+          <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/ITR')}
-            className={`text-left px-4 py-3 rounded-md transition hover:bg-purple-800 hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
           >
             <i className="fas fa-list-alt mr-3"></i>
             ITR
           </button>
+          <p className='border'></p>
         </aside>
       ) : isCA ? (
         // CA left-nav: only show ITRs Assigned
@@ -203,7 +212,7 @@ const Navbar = () => {
           <button
             onClick={() => navigate('/ca')}
             className={`text-left px-4 py-3 rounded-md transition ${
-              activeNav === 'ca' ? 'bg-purple-900 text-white' : 'hover:bg-purple-800 hover:text-white'
+              activeNav === 'ca' ? 'bg-purple-900 text-white' : 'hover:bg-[#7A306D] hover:text-white'
             }`}
           >
             <i className="fas fa-file-alt mr-3"></i>

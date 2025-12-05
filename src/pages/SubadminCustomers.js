@@ -65,22 +65,27 @@ export default function SubadminCustomers() {
                      <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
                     <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
                     <div className="text-white text-sm">Total ITR</div>
-                    <div className="text-3xl font-bold text-white mb-1">2</div>
+                    <div className="text-3xl font-bold text-white mb-1">{data.length}</div>
                 </div>
                      <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
                     <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
                     <div className="text-white text-sm">Pending</div>
-                    <div className="text-3xl font-bold text-white mb-1">2</div>
+                    <div className="text-3xl font-bold text-white mb-1">1</div>
                 </div>
                     <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
                     <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
                     <div className="text-white text-sm">In Progress</div>
-                    <div className="text-3xl font-bold text-white mb-1">2</div>
+                    <div className="text-3xl font-bold text-white mb-1">1 </div>
                 </div>
                      <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
                     <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
                     <div className="text-white text-sm">Completed	</div>
                     <div className="text-3xl font-bold text-white mb-1">2</div>
+                </div>
+                <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                    <div className="text-white text-sm">Total CA</div>
+                    <div className="text-3xl font-bold text-white mb-1">{caList.length}</div>
                 </div>
           </div>
           <div className="overflow-x-auto">

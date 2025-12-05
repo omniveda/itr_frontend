@@ -30,6 +30,7 @@ const initialFormState = {
   attachments_3: null,
   attachments_4: null,
   attachments_5: null,
+  attachments_6: null,
   file_charge: '',
   income_slab: '',
   comment_box: '',
@@ -427,7 +428,7 @@ export default function CustomerForm() {
               <p className="text-sm text-gray-600 mb-4">Please upload at least one document. Supported formats: PDF, JPG, PNG (Max 5MB each)</p>
             </div>
 
-            {[1, 2, 3, 4, 5].map(num => (
+            {[1, 2, 3, 4, 5, 6].map(num => (
               <div key={num}>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Attachment {num}</label>
                 <input
@@ -456,7 +457,7 @@ export default function CustomerForm() {
                           className="w-32 h-32 shadow-md border border-gray-300 rounded"
                           title="PDF Preview"
                         ></iframe>
-                        <p className='text-white rounded-md text-xs hover:bg-blue-800 px-3 py-1  bg-blue-500'>View</p>
+                        <p className='text-white rounded-md text-xs hover:bg-blue-800 px-3 py-1  bg-blue-500'>PDF</p>
                       </div>
                     )}
                     <button

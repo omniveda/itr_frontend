@@ -68,9 +68,12 @@ export default function ITRHistory() {
     );
   }
 
-  // Filter ITRs based on search term (PAN number) and filters
+  // Filter ITRs based on search term (PAN, Name, Mobile) and filters
   const filteredItrs = itrs.filter(itr => {
-    const matchesSearch = !searchTerm || (itr.customer_pan && itr.customer_pan.toLowerCase().includes(searchTerm.toLowerCase()));
+    const matchesSearch = !searchTerm ||
+      (itr.customer_pan && itr.customer_pan.toLowerCase().includes(searchTerm.toLowerCase())) ||
+      (itr.customer_name && itr.customer_name.toLowerCase().includes(searchTerm.toLowerCase())) ||
+      (itr.customer_mobile_no && itr.customer_mobile_no.includes(searchTerm));
     const matchesCustomerName = !filters.customerName || (itr.customer_name && itr.customer_name.toLowerCase().includes(filters.customerName.toLowerCase()));
     const matchesPanNumber = !filters.panNumber || (itr.customer_pan && itr.customer_pan.toLowerCase().includes(filters.panNumber.toLowerCase()));
     const matchesAssessmentYear = !filters.assessmentYear || (itr.asst_year && itr.asst_year.toString().includes(filters.assessmentYear));
@@ -94,15 +97,15 @@ export default function ITRHistory() {
           <div className="mb-6 flex justify-between">
             <div>
             <label htmlFor="pan-search" className="block text-sm font-medium text-gray-700 mb-2">
-              Search by PAN Number
+              Search by PAN, Name, or Mobile
             </label>
             <input
               type="text"
               id="pan-search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Enter PAN number..."
-              className="w-full max-w-md px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
+              placeholder="Enter PAN, Name, or Mobile..."
+              className="w-full max-w-xl px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
             /></div>
             <div className=''>
           <label className='block text-sm font-medium text-gray-700 mb-2'>Filter</label>
@@ -239,6 +242,7 @@ export default function ITRHistory() {
       )}
 
       {/* Filter Modal */}
+      
       {showFilterModal && (
         <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
           <div className="relative top-20 mx-auto p-5 border w-11/12 max-w-4xl shadow-lg rounded-md bg-white">
@@ -247,46 +251,19 @@ export default function ITRHistory() {
               <h3 className="text-lg font-medium text-gray-900 mb-4">Filter ITRs</h3>
               <h3 className='text-lg font-bold text-gray-900 cursor-pointer' onClick={()=>{setShowFilterModal(false)}}>✕</h3>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Customer Name</label>
-                  <input
-                    type="text"
-                    value={filters.customerName}
-                    onChange={(e) => setFilters({ ...filters, customerName: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
-                    placeholder="Enter customer name"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">PAN Number</label>
-                  <input
-                    type="text"
-                    value={filters.panNumber}
-                    onChange={(e) => setFilters({ ...filters, panNumber: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
-                    placeholder="Enter PAN number"
-                  />
-                </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">          
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Assessment Year</label>
-                  <input
-                    type="text"
+                  <select
                     value={filters.assessmentYear}
                     onChange={(e) => setFilters({ ...filters, assessmentYear: e.target.value })}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
-                    placeholder="Enter assessment year"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Mobile No.</label>
-                  <input
-                    type="text"
-                    value={filters.mobileNo}
-                    onChange={(e) => setFilters({ ...filters, mobileNo: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
-                    placeholder="Enter mobile number"
-                  />
+                  >
+                    <option value="">Select assessment year</option>
+                    {Array.from({ length: 16 }, (_, i) => 2010 + i).map(year => (
+                      <option key={year} value={year}>{year}</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Status</label>
@@ -298,6 +275,8 @@ export default function ITRHistory() {
                     <option value="">All Statuses</option>
                     <option value="Pending">Pending</option>
                     <option value="Completed">Completed</option>
+                    <option value="E-verify">E-Verify</option>
+                    <option value="Rejected">Rejected</option>
                   </select>
                 </div>
                 <div>

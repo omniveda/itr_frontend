@@ -84,7 +84,7 @@ const ItrManagementView = ({
                         <tr key={customer.id}>
                             <td className="px-4 py-3 text-left border-b border-gray-300">
                                 {(handlesubadminsend(customer.id)) ? (
-                                    <span className="text-green-600">✓ Done</span>
+                                    <span className="text-green-600">✓ Send</span>
                                 ) : (
                                     <input
                                         type="checkbox"

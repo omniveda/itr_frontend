@@ -884,7 +884,24 @@ const Superadmin = () => {
       <div className="px-4 py-6 sm:px-0">
         <div className="bg-white shadow rounded-lg">
           <div className="px-4 py-5 sm:p-6">
+            <div className='flex items-center gap-3 mb-2'>
             <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All Agents</h3>
+            <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                    <div className="text-white text-sm">Total Agents</div>
+                    <div className="text-3xl font-bold text-white mb-1">{agents.length}</div>
+                </div>
+                <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                    <div className="text-white text-sm">Verified Agents</div>
+                    <div className="text-3xl font-bold text-white mb-1">1</div>
+                </div>
+                <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                    <div className="text-white text-sm">Unverified Agents</div>
+                    <div className="text-3xl font-bold text-white mb-1">1</div>
+                </div>
+                </div>
             {loading ? (
               <p>Loading agents...</p>
             ) : agents.length === 0 ? (
@@ -899,7 +916,6 @@ const Superadmin = () => {
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Wallet Balance</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Permissions</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
@@ -908,9 +924,6 @@ const Superadmin = () => {
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{agent.name}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mobile_no}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mail_id}</td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          
-                        </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                           <div className="flex items-center space-x-2">
                             <span>₹{agent.wbalance}</span>
@@ -1374,10 +1387,10 @@ const Superadmin = () => {
 
   const renderReports = () => (
     <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-      <div className="px-4 py-6 sm:px-0">
+      <div className="px-1 py-2 sm:px-0">
         {/* Analytics Section */}
         <div className="bg-white shadow rounded-lg mb-6">
-          <div className="px-4 py-5 sm:p-6">
+          <div className="px-2 py-1 sm:p-6">
             <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Analytics</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
               <div className="bg-blue-50 p-4 rounded-lg">
@@ -1419,7 +1432,7 @@ const Superadmin = () => {
         {/* Reports Section */}
         <div className="bg-white shadow rounded-lg">
           <div className="px-4 py-5 sm:p-6">
-            <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Reports</h3>
+            <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Dashboard</h3>
             <div className="space-y-6">
               {/* Agents Report */}
               <div>
@@ -1738,7 +1751,29 @@ const Superadmin = () => {
       <div className="px-4 py-6 sm:px-0">
         <div className="bg-white shadow rounded-lg">
           <div className="px-4 py-5 sm:p-6">
+            <div className='flex mb-2 gap-2 item-center'>
             <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All ITRs</h3>
+            <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                    <div className="text-white text-sm">Total ITR</div>
+                    <div className="text-3xl font-bold text-white mb-1">{itrs.length}</div>
+                </div>
+                <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                    <div className="text-white text-sm">Completed</div>
+                    <div className="text-3xl font-bold text-white mb-1">2</div>
+                </div>
+                <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                    <div className="text-white text-sm">In Progress</div>
+                    <div className="text-3xl font-bold text-white mb-1">1</div>
+                </div>
+                <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                    <div className="text-white text-sm">Pending</div>
+                    <div className="text-3xl font-bold text-white mb-1">1</div>
+                </div>
+            </div>
             {loading ? (
               <p>Loading ITRs...</p>
             ) : itrs.length === 0 ? (
@@ -1809,8 +1844,8 @@ const Superadmin = () => {
 
   const renderContent = () => {
     switch (activeSection) {
-      case 'dashboard':
-        return renderDashboard();
+      // case 'dashboard':
+      //   return renderDashboard();
       case 'agents':
         return renderAgents();
       case 'subadmins':
@@ -1835,7 +1870,7 @@ const Superadmin = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 ml-64 mt-16">
+    <div className="min-h-screen bg-gray-100 ml-64">
       <div className="bg-white shadow">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center py-6">
