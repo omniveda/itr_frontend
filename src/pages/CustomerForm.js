@@ -54,7 +54,7 @@ export default function CustomerForm() {
   // Memoize blob URLs for attachments to prevent repeated creation
   const attachmentUrls = useMemo(() => {
     const urls = {};
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 6; i++) {
       const file = formData[`attachments_${i}`];
       if (file) {
         urls[`attachments_${i}`] = URL.createObjectURL(file);
@@ -63,7 +63,7 @@ export default function CustomerForm() {
       }
     }
     return urls;
-  }, [formData.attachments_1, formData.attachments_2, formData.attachments_3, formData.attachments_4, formData.attachments_5]);
+  }, [formData.attachments_1, formData.attachments_2, formData.attachments_3, formData.attachments_4, formData.attachments_5, formData.attachments_6]);
 
   // Cleanup blob URLs on unmount
   useEffect(() => {
@@ -428,9 +428,16 @@ export default function CustomerForm() {
               <p className="text-sm text-gray-600 mb-4">Please upload at least one document. Supported formats: PDF, JPG, PNG (Max 5MB each)</p>
             </div>
 
-            {[1, 2, 3, 4, 5, 6].map(num => (
-              <div key={num}>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Attachment {num}</label>
+            {[1, 2, 3, 4, 5, 6].map(num => {
+              const labels = {
+                1: 'PAN card',
+                2: 'Aadhar card',
+                3: 'passbook'
+              };
+              const label = labels[num] || `Attachment ${num}`;
+              return (
+                <div key={num}>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">{label}</label>
                 <input
                   type="file"
                   name={`attachments_${num}`}
@@ -444,7 +451,7 @@ export default function CustomerForm() {
                       <img
                         src={attachmentUrls[`attachments_${num}`]}
                         alt={formData[`attachments_${num}`].name}
-                        className="w-32 h-32 object-cover cursor-pointer shadow-md border border-gray-300 rounded"
+                        className="w-[235px] h-[235px] object-cover cursor-pointer shadow-md border border-gray-300 rounded"
                         onClick={() => handleView(formData[`attachments_${num}`], num)}
                       />
                     ) : (
@@ -454,7 +461,7 @@ export default function CustomerForm() {
                         >
                         <iframe
                           src={attachmentUrls[`attachments_${num}`]}
-                          className="w-32 h-32 shadow-md border border-gray-300 rounded"
+                          className="w-[240px] h-[235px] shadow-md border border-gray-300 rounded"
                           title="PDF Preview"
                         ></iframe>
                         <p className='text-white rounded-md text-xs hover:bg-blue-800 px-3 py-1  bg-blue-500'>PDF</p>
@@ -470,7 +477,8 @@ export default function CustomerForm() {
                   </div>
                 )}
               </div>
-            ))}
+            );
+            })}
           </>
         );
       case 3:

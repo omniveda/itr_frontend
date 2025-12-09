@@ -107,6 +107,7 @@ export default function ITRHistory() {
               placeholder="Enter PAN, Name, or Mobile..."
               className="w-full max-w-xl px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
             /></div>
+            
             <div className=''>
           <label className='block text-sm font-medium text-gray-700 mb-2'>Filter</label>
           <CiFilter onClick={() => setShowFilterModal(true)} className='w-[40px] h-[40px] p-2 bg-gray-200 rounded-xl cursor-pointer hover:bg-gray-400 hover:text-white'/>

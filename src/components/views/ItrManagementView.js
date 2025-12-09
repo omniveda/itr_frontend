@@ -17,6 +17,7 @@ const ItrManagementView = ({
 }) => {
     const [itrsData, setItrsData] = useState({});
     const [searchQuery, setSearchQuery] = useState('');
+    const [filterType, setFilterType] = useState('all');
     useEffect(() => {
         setItrsData(itrs.length > 0 ? itrs[0] : {});
     }, [itrs]);
@@ -24,11 +25,26 @@ const ItrManagementView = ({
     console.log('itrs',itrs);
     console.log('customers',customers);
 
-    const filteredCustomers = customers.filter(customer =>
-        customer.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (customer.pan_number && customer.pan_number.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (customer.mobile && customer.mobile.includes(searchQuery))
-    ).sort((a, b) => b.id - a.id);
+    const filteredCustomers = customers.filter(customer => {
+        // First apply search filter
+        const matchesSearch = customer.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (customer.pan_number && customer.pan_number.toLowerCase().includes(searchQuery.toLowerCase())) ||
+            (customer.mobile && customer.mobile.includes(searchQuery));
+
+        if (!matchesSearch) return false;
+
+        console.log("customers",customers);
+        console.log("itrs data",itrs);
+
+        // Then apply type filter
+        if (filterType === 'due') {
+            return !itrs.some(itr => itr.customer_id === customer.id);
+        } else if (filterType === 'filled') {
+            return itrs.some(itr => itr.customer_id === customer.id);
+        }
+        // 'all' or default: include all
+        return true;
+    }).sort((a, b) => b.id - a.id);
 
         const handlesubadminsend = (id) => {
             return itrs.some(itr => itr.customer_id === id);
@@ -44,6 +60,33 @@ const ItrManagementView = ({
             <div className="text-xl text-gray-900 mb-5 flex items-center gap-3">
                 <i className="fas fa-users"></i>
                 Customer Management
+                <div
+                    onClick={() => setFilterType('all')}
+                    className={`p-2 flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:translate-y-1 ${
+                        filterType === 'all' ? 'bg-[#AF83A7] ring-2 ring-white' : 'bg-[#7A306D] hover:bg-[#95598A]'
+                    }`}
+                >
+                    <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
+                    <div className="text-white text-sm">All Customers</div>
+                </div>
+                <div
+                    onClick={() => setFilterType('due')}
+                    className={`p-2 flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:translate-y-1 ${
+                        filterType === 'due' ? 'bg-[#AF83A7] ring-2 ring-white' : 'bg-[#7A306D] hover:bg-[#95598A]'
+                    }`}
+                >
+                    <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
+                    <div className="text-white text-sm">Due Customers</div>
+                </div>
+                <div
+                    onClick={() => setFilterType('filled')}
+                    className={`p-2 flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:translate-y-1 ${
+                        filterType === 'filled' ? 'bg-[#AF83A7] ring-2 ring-white' : 'bg-[#7A306D] hover:bg-[#95598A]'
+                    }`}
+                >
+                    <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
+                    <div className="text-white text-sm">Filled Customers</div>
+                </div>
             </div>
             <div className="flex gap-3 mb-5">
                 <input
