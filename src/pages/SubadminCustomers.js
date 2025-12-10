@@ -19,6 +19,7 @@ export default function SubadminCustomers() {
   const [previewType, setPreviewType] = useState('');
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editFormData, setEditFormData] = useState({});
+  const [selectedFilter, setSelectedFilter] = useState('All');
 
   useEffect(() => {
     const fetchData = async () => {
@@ -45,6 +46,7 @@ export default function SubadminCustomers() {
   }, []);
 
   console.log('Fetched customers ITR data:', data);
+  const filteredData = selectedFilter === 'All' ? data : data.filter(itr => itr.status === selectedFilter);
 
   if (loading) return <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16 p-5">Loading...</div>;
   if (error) return <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16 p-5">Error: {error}</div>;
@@ -105,27 +107,32 @@ export default function SubadminCustomers() {
             <i className="fas fa-users"></i>
             ITR Management
             
-                     <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+                     <div onClick={() => setSelectedFilter('All')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
                     <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
                     <div className="text-white text-sm">Total ITR</div>
                     <div className="text-3xl font-bold text-white mb-1">{data.length}</div>
                 </div>
-                     <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+                     <div onClick={() => setSelectedFilter('Pending')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
                     <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
                     <div className="text-white text-sm">Pending</div>
-                    <div className="text-3xl font-bold text-white mb-1">1</div>
+                    <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'Pending').length}</div>
                 </div>
-                    <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+                    <div onClick={() => setSelectedFilter('In Progress')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
                     <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
                     <div className="text-white text-sm">In Progress</div>
-                    <div className="text-3xl font-bold text-white mb-1">1 </div>
+                    <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'In Progress').length}</div>
                 </div>
-                     <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+                     <div onClick={() => setSelectedFilter('Completed')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
                     <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <div className="text-white text-sm">Completed	</div>
-                    <div className="text-3xl font-bold text-white mb-1">2</div>
+                    <div className="text-white text-sm">Completed</div>
+                    <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'Completed').length}</div>
                 </div>
-                <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+                <div onClick={() => setSelectedFilter('E-verification')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                    <div className="text-white text-sm">E-verification</div>
+                    <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'E-verification').length}</div>
+                </div>
+                <div onClick={() => setSelectedFilter('All')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
                     <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
                     <div className="text-white text-sm">Total CA</div>
                     <div className="text-3xl font-bold text-white mb-1">{caList.length}</div>
@@ -146,7 +153,7 @@ export default function SubadminCustomers() {
                 </tr>
               </thead>
               <tbody>
-                {data.map((row, index) => (
+                {filteredData.map((row, index) => (
                   <tr key={index} className="hover:bg-gray-50">
                     {itrFields.map(field => (
                       <td key={field} className="py-2 px-4 border-b">{row[field]}</td>

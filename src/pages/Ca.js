@@ -21,7 +21,7 @@ export default function Ca() {
   const [viewFile, setViewFile] = useState('');
   const [isCaDocsViewOpen, setIsCaDocsViewOpen] = useState(false);
   const [selectedCaDocs, setSelectedCaDocs] = useState(null);
-  const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'in-progress', 'filled'
+  const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'in-progress', 'filled', 'pending'
 
   useEffect(() => {
     // Fetch ITRs assigned to this CA
@@ -120,6 +120,11 @@ export default function Ca() {
                     <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
                     <div className="text-white text-sm">Filled</div>
                     <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'E-verification').length}</div>
+                </div>
+                <div className={`px-2 ${activeFilter === 'pending' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('pending')}>
+                    <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
+                    <div className="text-white text-sm">Pending</div>
+                    <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'Pending').length}</div>
                 </div>
           </div>
           <table className="w-full border-collapse mt-4">
