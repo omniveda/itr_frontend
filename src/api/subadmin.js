@@ -82,3 +82,33 @@ export const assignCAtoITR = async (customerId, caId) => {
     throw (error.response?.data?.message) || 'Failed to assign CA to ITR';
   }
 };
+
+export const updateCustomerBySubadmin = async (customerId, data)=>{
+  try {
+    // Check if any attachments are files
+    const hasFiles = Object.keys(data).some(key => key.startsWith('attachments_') && data[key] instanceof File);
+    console.log("update customer hasFiles", hasFiles);
+    if (hasFiles) {
+      // Use FormData for file uploads
+      const formData = new FormData();
+      Object.keys(data).forEach(key => {
+        if (data[key] !== null && data[key] !== undefined) {
+          formData.append(key, data[key]);
+        }
+      });
+
+      const response = await API.put(`/subadmin/update-customer/${customerId}`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+      return response.data;
+    } else {
+      // Use regular JSON for non-file data
+      const response = await API.put(`/subadmin/update-customer/${customerId}`, data);
+      return response.data;
+    }
+  } catch (error) {
+    throw error.response.data.message || "Failed to update customer";
+  }
+}

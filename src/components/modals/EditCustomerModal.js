@@ -9,25 +9,48 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
                 <h2 className="text-2xl font-semibold mb-4">Edit Customer</h2>
                 <form onSubmit={handleEditSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {Object.keys(editFormData).map((key) => {
-                        if (key === 'id' || key === 'agent_id' || key === 'created_at' || key === 'updated_at') return null;
+                        if (key === 'id' || key === 'agent_id' || key === 'created_at' || key === 'updated_at' || key === 'customer_id' || key === 'agentedit' || key === 'ca_upload' || key === 'subadmin_send' ||key === 'ca_send' || key=== 'ca_id' || key === 'superadmin_send' || key === 'otp_check' || key === 'Subadmin_doc1' || key === 'Subadmin_doc2' || key === 'status' || key === 'updated_date'
+                        ) return null;
                         if (key.startsWith('attachments_') && editFormData[key]) {
+                            const isPdf = editFormData[key].toLowerCase().endsWith('.pdf');
+                            const fileUrl = `http://localhost:3000/uploads/${editFormData[key]}`;
                             return (
                                 <div key={key}>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">{key.replace(/_/g, ' ')}</label>
-                                    <button
-                                        onClick={() => {
-                                            const fileType = editFormData[key].toLowerCase().includes('.pdf') ? 'pdf' : 'image';
-                                            setPreviewFile(editFormData[key]);
-                                            setPreviewType(fileType);
-                                            setShowModal(true);
-                                        }}
-                                        className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm"
-                                    >
-                                        View File
-                                    </button>
+                                    <div className="mt-1">
+                                        {isPdf ? (
+                                            <div
+                                                onClick={() => {
+                                                    setPreviewFile(fileUrl);
+                                                    setPreviewType('pdf');
+                                                    setShowModal(true);
+                                                }}
+                                                className="cursor-pointer inline-block border-gray-300 rounded shadow-sm hover:shadow-md transition-shadow"
+                                            >
+                                                <iframe
+                                                    src={fileUrl}
+                                                    className="w-[200px] h-[150px] rounded"
+                                                    title="PDF Preview"
+                                                ></iframe>
+                                                <p className='text-center text-xs bg-blue-500 text-white py-1 rounded-b'>PDF</p>
+                                            </div>
+                                        ) : (
+                                            <img
+                                                src={fileUrl}
+                                                alt={key}
+                                                className="w-[200px] h-[150px] object-cover cursor-pointer border border-gray-300 rounded shadow-sm hover:shadow-md transition-shadow"
+                                                onClick={() => {
+                                                    setPreviewFile(fileUrl);
+                                                    setPreviewType('image');
+                                                    setShowModal(true);
+                                                }}
+                                            />
+                                        )}
+                                    </div>
                                 </div>
                             );
                         }
+                        const isReadOnly = key === 'name' || key === 'pan_number' || key === 'dob' || key === 'asst_year' || key === 'mobile_no' || key === 'apply_date';
                         return (
                             <div key={key}>
                                 <label className="block text-sm font-medium text-gray-700 mb-2">{key.replace(/_/g, ' ')}</label>
@@ -36,7 +59,8 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
                                     name={key}
                                     value={editFormData[key] || ''}
                                     onChange={handleEditChange}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    disabled={isReadOnly}
+                                    className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${isReadOnly ? 'bg-gray-100 cursor-not-allowed' : ''}`}
                                 />
                             </div>
                         );

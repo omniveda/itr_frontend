@@ -74,7 +74,7 @@ export const updateCustomer = async (id, customerData) => {
   try {
     // Check if any attachments are files
     const hasFiles = Object.keys(customerData).some(key => key.startsWith('attachments_') && customerData[key] instanceof File);
-
+    console.log("update customer hasFiles", hasFiles);
     if (hasFiles) {
       // Use FormData for file uploads
       const formData = new FormData();

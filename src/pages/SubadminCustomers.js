@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 
 import ViewCustomerModal from '../components/modals/ViewCustomerModal';
-import { getCustomersITR, toggleAgentEdit, getAllCAs, assignCAtoITR } from '../api/subadmin';
+import EditCustomerModal from '../components/modals/EditCustomerModal';
+import { getCustomersITR, toggleAgentEdit, getAllCAs, assignCAtoITR, updateCustomerBySubadmin } from '../api/subadmin';
+import { updateCustomer } from '../api/customer';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
 
 export default function SubadminCustomers() {
@@ -15,6 +17,8 @@ export default function SubadminCustomers() {
   const [showModal, setShowModal] = useState(false);
   const [previewFile, setPreviewFile] = useState('');
   const [previewType, setPreviewType] = useState('');
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editFormData, setEditFormData] = useState({});
 
   useEffect(() => {
     const fetchData = async () => {
@@ -32,7 +36,12 @@ export default function SubadminCustomers() {
         setLoading(false);
       }
     };
-    fetchData();
+
+    fetchData(); // Initial call
+
+    const interval = setInterval(fetchData, 30000000); // Every 5 minutes
+
+    return () => clearInterval(interval); // Cleanup on unmount
   }, []);
 
   console.log('Fetched customers ITR data:', data);
@@ -53,6 +62,37 @@ export default function SubadminCustomers() {
 
   // ITR fields (assuming all are shown)
   const itrFields = [ 'asst_year', 'agent_id', 'agentedit', 'status'];
+
+  const openEditModal = (customerData) => {
+    setEditFormData({ ...customerData });
+    setIsEditModalOpen(true);
+    setIsViewModalOpen(false);
+  };
+
+  const handleEditChange = (e) => {
+    const { name, value } = e.target;
+    setEditFormData(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      // Call the update customer API for subadmin
+      await updateCustomerBySubadmin(editFormData.customer_id, editFormData);
+      console.log("under the update customer");
+      // Refresh data
+      const result = await getCustomersITR();
+      setData(result.data);
+      setIsEditModalOpen(false);
+      alert('Customer updated successfully!');
+    } catch (error) {
+      console.error('Error updating customer:', error);
+      alert('Failed to update customer.');
+    }
+  };
 
   return (
     <div className="block font-sans bg-purple-100 min-h-screen ml-64">
@@ -173,8 +213,20 @@ export default function SubadminCustomers() {
           isOpen={isViewModalOpen}
           onClose={() => setIsViewModalOpen(false)}
           customerViewData={selectedCustomer}
-          openEditModal={() => {}}
+          openEditModal={openEditModal}
           closeCustomerViewModal={() => setIsViewModalOpen(false)}
+          setPreviewFile={setPreviewFile}
+          setPreviewType={setPreviewType}
+          setShowModal={setShowModal}
+        />
+      )}
+      {isEditModalOpen && (
+        <EditCustomerModal
+          isOpen={isEditModalOpen}
+          onClose={() => setIsEditModalOpen(false)}
+          editFormData={editFormData}
+          handleEditChange={handleEditChange}
+          handleEditSubmit={handleEditSubmit}
           setPreviewFile={setPreviewFile}
           setPreviewType={setPreviewType}
           setShowModal={setShowModal}

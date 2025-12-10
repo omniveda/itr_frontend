@@ -18,7 +18,7 @@ const DocumentPreviewModal = ({ isOpen, onClose, previewFile, previewType }) => 
                 <div className="flex justify-center">
                     {previewType === 'pdf' ? (
                         <iframe
-                            src={`http://localhost:3000/uploads/${previewFile}`}
+                            src={previewFile.startsWith('http') ? previewFile : `http://localhost:3000/uploads/${previewFile}`}
                             width="100%"
                             height="600px"
                             title="PDF Preview"
@@ -26,7 +26,7 @@ const DocumentPreviewModal = ({ isOpen, onClose, previewFile, previewType }) => 
                         ></iframe>
                     ) : (
                         <img
-                            src={`http://localhost:3000/uploads/${previewFile}`}
+                            src={previewFile.startsWith('http') ? previewFile : `http://localhost:3000/uploads/${previewFile}`}
                             alt="Document Preview"
                             className="max-w-full max-h-96 object-contain"
                         />

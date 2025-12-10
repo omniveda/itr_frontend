@@ -1,6 +1,64 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
 
 const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, closeCustomerViewModal, setPreviewFile, setPreviewType, setShowModal }) => {
+    const [isSubadmin, setIsSubadmin] = useState(false);
+    const [uploading, setUploading] = useState(false);
+    const [selectedFiles, setSelectedFiles] = useState({});
+
+    useEffect(() => {
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        setIsSubadmin(user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
+    }, []);
+
+    const handleFileSelect = (e, docKey) => {
+        const file = e.target.files[0];
+        if (file) {
+            setSelectedFiles(prev => ({
+                ...prev,
+                [docKey]: file
+            }));
+        }
+    };
+
+    const handleFileUpload = async () => {
+        if (Object.keys(selectedFiles).length === 0) {
+            alert('Please select at least one document to upload.');
+            return;
+        }
+
+        setUploading(true);
+        const uploadPromises = Object.entries(selectedFiles).map(async ([docKey, file]) => {
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('docType', docKey);
+
+            const token = localStorage.getItem('token');
+            return axios.post(
+                `http://localhost:3000/subadmin/upload-subadmin-doc/${customerViewData.customer_id}`,
+                formData,
+                {
+                    headers: {
+                        'Content-Type': 'multipart/form-data',
+                        'Authorization': `Bearer ${token}`,
+                    },
+                }
+            );
+        });
+
+        try {
+            await Promise.all(uploadPromises);
+            alert('Documents uploaded successfully!');
+            setSelectedFiles({});
+            window.location.reload(); // Simple refresh to show updated data
+        } catch (error) {
+            console.error('Upload error:', error);
+            alert('Failed to upload one or more documents.');
+        } finally {
+            setUploading(false);
+        }
+    };
+
     if (!isOpen) return null;
 
     return (
@@ -9,7 +67,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                 <h2 className="text-2xl font-semibold mb-4">View Customer Details</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {Object.keys(customerViewData).map((key) => {
-                        if (key === 'id' || key === 'agent_id' || key === 'created_at' || key === 'updated_at' || key === 'customer_id' || key === 'otp_check' || key === 'ca_id' || key === 'ca_upload' || key === 'subadmin_send' || key === 'superadmin_send' || key === 'ca_send' || key === 'agentedit' ) return null;
+                        if (key === 'id' || key === 'agent_id' || key === 'created_at' || key === 'updated_at' || key === 'customer_id' || key === 'otp_check' || key === 'ca_id' || key === 'ca_upload' || key === 'subadmin_send' || key === 'superadmin_send' || key === 'ca_send' || key === 'agentedit' || key === 'Subadmin_doc1' || key === 'Subadmin_doc2' ) return null;
                         if (key.startsWith('attachments_') && customerViewData[key]) {
                             const isPdf = customerViewData[key].toLowerCase().endsWith('.pdf');
                             return (
@@ -19,14 +77,14 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                                         {isPdf ? (
                                             <div
                                                 onClick={() => {
-                                                    setPreviewFile(customerViewData[key]);
+                                                    setPreviewFile(`http://localhost:3000/uploads/${customerViewData[key]}`);
                                                     setPreviewType('pdf');
                                                     setShowModal(true);
                                                 }}
                                                 className="cursor-pointer flex items-center space-x-2"
                                             >
                                                 <iframe
-                                                    src={customerViewData[key]}
+                                                    src={`http://localhost:3000/uploads/${customerViewData[key]}`}
                                                     className="w-[240px] h-[235px] shadow-md border border-gray-300 rounded"
                                                     title="PDF Preview"
                                                 ></iframe>
@@ -34,11 +92,11 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                                             </div>
                                         ) : (
                                             <img
-                                                src={customerViewData[key]}
+                                                src={`http://localhost:3000/uploads/${customerViewData[key]}`}
                                                 alt={key}
                                                 className="w-[235px] h-[235px] object-cover cursor-pointer shadow-md border border-gray-300 rounded"
                                                 onClick={() => {
-                                                    setPreviewFile(customerViewData[key]);
+                                                    setPreviewFile(`http://localhost:3000/uploads/${customerViewData[key]}`);
                                                     setPreviewType('image');
                                                     setShowModal(true);
                                                 }}
@@ -61,6 +119,109 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                         );
                     })}
                 </div>
+                {isSubadmin && (
+                    <div className="mt-6 bg-gray-200 p-4">
+                        <h3 className="text-xl font-semibold mb-4">Subadmin Documents</h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {['Subadmin_doc1', 'Subadmin_doc2'].map((docKey) => {
+                                const docValue = customerViewData[docKey];
+                                if (docValue) {
+                                    const isPdf = docValue.toLowerCase().endsWith('.pdf');
+                                    return (
+                                        <div key={docKey} className="md:col-span-1">
+                                            <label className="block text-sm font-medium text-gray-700 mb-2">{docKey.replace(/_/g, ' ')}</label>
+                                            <div className="mt-1 flex items-center space-x-2">
+                                                {isPdf ? (
+                                                    <div
+                                                        onClick={() => {
+                                                            setPreviewFile(docValue);
+                                                            setPreviewType('pdf');
+                                                            setShowModal(true);
+                                                        }}
+                                                        className="cursor-pointer flex items-center space-x-2"
+                                                    >
+                                                        <iframe
+                                                        src={docValue}
+                                                            className="w-[240px] h-[235px] shadow-md border border-gray-300 rounded"
+                                                            title="PDF Preview"
+                                                        ></iframe>
+                                                        <p className='text-white rounded-md text-xs hover:bg-blue-800 px-3 py-1 bg-blue-500'>PDF</p>
+                                                    </div>
+                                                ) : (
+                                                    <img
+                                                        src={docValue}
+                                                        alt={docKey}
+                                                        className="w-[235px] h-[235px] object-cover cursor-pointer shadow-md border border-gray-300 rounded"
+                                                        onClick={() => {
+                                                            setPreviewFile(docValue);
+                                                            setPreviewType('image');
+                                                            setShowModal(true);
+                                                        }}
+                                                    />
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                } else {
+                                    const selectedFile = selectedFiles[docKey];
+                                    return (
+                                        <div key={docKey}>
+                                            <label className="block text-sm font-medium text-gray-700 mb-2">{docKey.replace(/_/g, ' ')}</label>
+                                            <input
+                                                type="file"
+                                                accept=".pdf,.jpg,.jpeg,.png"
+                                                onChange={(e) => handleFileSelect(e, docKey)}
+                                                className="w-full px-3 py-2 border border-gray-300 rounded-md"
+                                                disabled={uploading}
+                                            />
+                                            {selectedFile && (
+                                                <div className="mt-2">
+                                                    <label className="block text-sm font-medium text-gray-600 mb-2">Selected File Preview:</label>
+                                                    <div className="mt-1 flex items-center space-x-2">
+                                                        {selectedFile.type === 'application/pdf' ? (
+                                                            <div className="cursor-pointer flex items-center space-x-2">
+                                                                <iframe
+                                                                    src={URL.createObjectURL(selectedFile)}
+                                                                    className="w-[240px] h-[235px] shadow-md border border-gray-300 rounded"
+                                                                    title="PDF Preview"
+                                                                ></iframe>
+                                                                <p className='text-white rounded-md text-xs hover:bg-blue-800 px-3 py-1 bg-blue-500'>PDF</p>
+                                                            </div>
+                                                        ) : (
+                                                            <img
+                                                                src={URL.createObjectURL(selectedFile)}
+                                                                alt={`Selected ${docKey}`}
+                                                                className="w-[235px] h-[235px] object-cover cursor-pointer shadow-md border border-gray-300 rounded"
+                                                            />
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                }
+                            })}
+                        </div>
+                        <div className="mt-4 flex justify-end gap-4">
+                            <button
+                                type="button"
+                                onClick={() => setSelectedFiles({})}
+                                className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                                disabled={uploading}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleFileUpload}
+                                className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:bg-gray-400"
+                                disabled={uploading}
+                            >
+                                {uploading ? 'Uploading...' : 'Upload Documents'}
+                            </button>
+                        </div>
+                    </div>
+                )}
                 <div className="flex justify-end gap-4 mt-4">
                     <button
                         type="button"

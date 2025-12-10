@@ -1,4 +1,4 @@
-import React, { useContext, useState, useEffect, useMemo } from 'react';
+import React, { useContext, useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { getSubadminPermissions } from '../api/subadmin';
@@ -19,68 +19,78 @@ const Navbar = () => {
   const [agentPermissions, setAgentPermissions] = useState([]);
 
   useEffect(() => {
-    const isSubadmin = user && (user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
-    const isAgent = user && (user.isagent === 'verified' || user.isagent === true || user.isagent === 'true');
+    const timeout = setTimeout(() => {
+      const isSubadmin = user && (user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
+      const isAgent = user && (user.isagent === 'verified' || user.isagent === true || user.isagent === 'true');
 
-    if (isSubadmin) {
-      const fetchPermissions = () => {
-        getSubadminPermissions()
-          .then(permissions => {
-            setSubadminPermissions(permissions);
-            localStorage.setItem('subadminPermissions', JSON.stringify(permissions));
-            localStorage.setItem('permissionsTimestamp', Date.now().toString());
-          })
-          .catch(error => console.error('Failed to fetch subadmin permissions:', error));
-      };
+      if (isSubadmin) {
+        const fetchPermissions = () => {
+          getSubadminPermissions()
+            .then(permissions => {
+              setSubadminPermissions(permissions);
+              localStorage.setItem('subadminPermissions', JSON.stringify(permissions));
+              localStorage.setItem('permissionsTimestamp', Date.now().toString());
+            })
+            .catch(error => console.error('Failed to fetch subadmin permissions:', error));
+        };
 
-      // Check cache
-      const cachedPermissions = localStorage.getItem('subadminPermissions');
-      const cachedTimestamp = localStorage.getItem('permissionsTimestamp');
-      const now = Date.now();
-      const thirtyMinutes = 30 * 60 * 1000;
+        // Check cache
+        const cachedPermissions = localStorage.getItem('subadminPermissions');
+        const cachedTimestamp = localStorage.getItem('permissionsTimestamp');
+        const now = Date.now();
+        const thirtyMinutes = 30 * 60 * 1000;
 
-      if (cachedPermissions && cachedTimestamp && (now - parseInt(cachedTimestamp)) < thirtyMinutes) {
-        setSubadminPermissions(JSON.parse(cachedPermissions));
-      } else {
-        fetchPermissions();
+        if (cachedPermissions && cachedTimestamp && (now - parseInt(cachedTimestamp)) < thirtyMinutes) {
+          setSubadminPermissions(JSON.parse(cachedPermissions));
+        } else {
+          fetchPermissions();
+        }
+
+        // Refresh every 30 minutes
+        const interval = setInterval(() => {
+          fetchPermissions();
+        }, thirtyMinutes);
+
+        // Store interval for cleanup
+        window.subadminInterval = interval;
+      } else if (isAgent) {
+        const fetchAgentPermissions = () => {
+          getAgentPermissions(user.id)
+            .then(permissions => {
+              setAgentPermissions(permissions);
+              localStorage.setItem('agentPermissions', JSON.stringify(permissions));
+              localStorage.setItem('agentPermissionsTimestamp', Date.now().toString());
+            })
+            .catch(error => console.error('Failed to fetch agent permissions:', error));
+        };
+
+        // Check cache for agent permissions
+        const cachedAgentPermissions = localStorage.getItem('agentPermissions');
+        const cachedAgentTimestamp = localStorage.getItem('agentPermissionsTimestamp');
+        const now = Date.now();
+        const thirtyMinutes = 30 * 60 * 1000;
+
+        if (cachedAgentPermissions && cachedAgentTimestamp && (now - parseInt(cachedAgentTimestamp)) < thirtyMinutes) {
+          setAgentPermissions(JSON.parse(cachedAgentPermissions));
+        } else {
+          fetchAgentPermissions();
+        }
+
+        // Refresh every 30 minutes
+        const interval = setInterval(() => {
+          fetchAgentPermissions();
+        }, thirtyMinutes);
+
+        // Store interval for cleanup
+        window.agentInterval = interval;
       }
+    }, 500); // Debounce delay
 
-      // Refresh every 30 minutes
-      const interval = setInterval(() => {
-        fetchPermissions();
-      }, thirtyMinutes);
-
-      return () => clearInterval(interval);
-    } else if (isAgent) {
-      const fetchAgentPermissions = () => {
-        getAgentPermissions(user.id)
-          .then(permissions => {
-            setAgentPermissions(permissions);
-            localStorage.setItem('agentPermissions', JSON.stringify(permissions));
-            localStorage.setItem('agentPermissionsTimestamp', Date.now().toString());
-          })
-          .catch(error => console.error('Failed to fetch agent permissions:', error));
-      };
-
-      // Check cache for agent permissions
-      const cachedAgentPermissions = localStorage.getItem('agentPermissions');
-      const cachedAgentTimestamp = localStorage.getItem('agentPermissionsTimestamp');
-      const now = Date.now();
-      const thirtyMinutes = 30 * 60 * 1000;
-
-      if (cachedAgentPermissions && cachedAgentTimestamp && (now - parseInt(cachedAgentTimestamp)) < thirtyMinutes) {
-        setAgentPermissions(JSON.parse(cachedAgentPermissions));
-      } else {
-        fetchAgentPermissions();
-      }
-
-      // Refresh every 30 minutes
-      const interval = setInterval(() => {
-        fetchAgentPermissions();
-      }, thirtyMinutes);
-
-      return () => clearInterval(interval);
-    }
+    return () => {
+      clearTimeout(timeout);
+      if (window.subadminInterval) clearInterval(window.subadminInterval);
+      if (window.agentInterval) clearInterval(window.agentInterval);
+    };
   }, [user]);
 
   // If no user (logged out), render minimal or empty navbar
