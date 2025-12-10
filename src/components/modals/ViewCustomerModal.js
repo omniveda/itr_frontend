@@ -27,6 +27,10 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
             return;
         }
 
+        if (!window.confirm('Are you sure you want to upload the selected documents?')) {
+            return;
+        }
+
         setUploading(true);
         const uploadPromises = Object.entries(selectedFiles).map(async ([docKey, file]) => {
             const formData = new FormData();
@@ -71,8 +75,8 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                         if (key.startsWith('attachments_') && customerViewData[key]) {
                             const isPdf = customerViewData[key].toLowerCase().endsWith('.pdf');
                             return (
-                                <div key={key} className="md:col-span-2">
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">{key.replace(/_/g, ' ')}</label>
+                                <div key={key} className=":col-span-2">
+                                    <label className="block text-sm font-medium inline-block text-gray-700 mb-2">{key.replace(/_/g, ' ')}</label>
                                     <div className="mt-1 flex items-center space-x-2">
                                         {isPdf ? (
                                             <div
@@ -120,7 +124,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                     })}
                 </div>
                 {isSubadmin && (
-                    <div className="mt-6 bg-gray-200 p-4">
+                    <div className="mt-6 bg-gray-100 p-4">
                         <h3 className="text-xl font-semibold mb-4">Subadmin Documents</h3>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             {['Subadmin_doc1', 'Subadmin_doc2'].map((docKey) => {

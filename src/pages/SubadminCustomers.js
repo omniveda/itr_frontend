@@ -61,7 +61,7 @@ export default function SubadminCustomers() {
   const allowedCustomerFields = customerFields.filter(field => permissions[field] === 1);
 
   // ITR fields (assuming all are shown)
-  const itrFields = [ 'asst_year', 'agent_id', 'agentedit', 'status'];
+  const itrFields = [ 'asst_year', 'agent_id', 'name', 'status','agentedit'];
 
   const openEditModal = (customerData) => {
     setEditFormData({ ...customerData });
@@ -79,6 +79,9 @@ export default function SubadminCustomers() {
 
   const handleEditSubmit = async (e) => {
     e.preventDefault();
+    if (!window.confirm('Are you sure you want to save the changes?')) {
+      return;
+    }
     try {
       // Call the update customer API for subadmin
       await updateCustomerBySubadmin(editFormData.customer_id, editFormData);
@@ -156,7 +159,7 @@ export default function SubadminCustomers() {
                         value={row.ca_id || ''}
                         onChange={async (e) => {
                           const caId = e.target.value;
-                          if (caId) {
+                          if (caId && window.confirm('Are you sure you want to assign this CA to the ITR?')) {
                             try {
                               await assignCAtoITR(row.id, caId);
                               // Refresh data
@@ -187,6 +190,7 @@ export default function SubadminCustomers() {
                       </button>
                       <button
                         onClick={async () => {
+                          if (!window.confirm('Are you sure you want to toggle agent edit?')) return;
                           try {
                             await toggleAgentEdit(row.id);
                             // Refresh data
@@ -196,6 +200,7 @@ export default function SubadminCustomers() {
                             console.error('Error toggling agent edit:', err);
                           }
                         }}
+
                         className={`px-3 py-1 rounded text-sm text-white ${row.agentedit ? 'bg-red-500 hover:bg-red-600' : 'bg-green-500 hover:bg-green-600'}`}
                       >
                         {row.agentedit ? 'Disable Edit' : 'Enable Edit'}
