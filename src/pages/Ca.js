@@ -2,6 +2,7 @@ import React, { useEffect, useState, useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import API from '../api/axios';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
+import { ImBin } from 'react-icons/im';
 
 export default function Ca() {
   const { logout, user } = useContext(AuthContext);
@@ -13,8 +14,14 @@ export default function Ca() {
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [selectedForUpload, setSelectedForUpload] = useState(null);
   const [uploadFile, setUploadFile] = useState(null);
+  const [uploadFiles, setUploadFiles] = useState([null, null, null]);
+  const [uploadFileNames, setUploadFileNames] = useState(['', '', '']);
+  const [uploadFileUrls, setUploadFileUrls] = useState(['', '', '']);
   const [isViewOpen, setIsViewOpen] = useState(false);
   const [viewFile, setViewFile] = useState('');
+  const [isCaDocsViewOpen, setIsCaDocsViewOpen] = useState(false);
+  const [selectedCaDocs, setSelectedCaDocs] = useState(null);
+  const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'in-progress', 'filled'
 
   useEffect(() => {
     // Fetch ITRs assigned to this CA
@@ -39,9 +46,17 @@ export default function Ca() {
   };
 
   const handleUpload = async () => {
-    if (!uploadFile) return;
+    const filesToUpload = uploadFiles.filter(file => file !== null);
+    if (filesToUpload.length === 0) return;
+
+    // Show confirmation dialog
+    const confirmed = window.confirm('Are you sure you want to upload these documents? This action cannot be undone.');
+    if (!confirmed) return;
+
     const formData = new FormData();
-    formData.append('file', uploadFile);
+    filesToUpload.forEach((file, index) => {
+      formData.append('files', file);
+    });
     formData.append('customer_id', selectedForUpload.customer_id);
     formData.append('ca_id', user?.id);
 
@@ -51,14 +66,34 @@ export default function Ca() {
       });
       // Update the local state to reflect the upload
       setAssignedItrs(prev => prev.map(itr =>
-        itr.customer_id === selectedForUpload.customer_id ? { ...itr, itr_ca_upload: response.data.url, itr_status: 'In Progress' } : itr
+        itr.customer_id === selectedForUpload.customer_id ? {
+          ...itr,
+          itr_ca_doc1: response.data.urls[0] || itr.itr_ca_doc1,
+          itr_ca_doc2: response.data.urls[1] || itr.itr_ca_doc2,
+          itr_ca_doc3: response.data.urls[2] || itr.itr_ca_doc3,
+          itr_status: 'E-verification'
+        } : itr
       ));
       setIsUploadOpen(false);
-      setUploadFile(null);
+      setUploadFiles([null, null, null]);
+      setUploadFileNames(['', '', '']);
+      setUploadFileUrls(['', '', '']);
       setSelectedForUpload(null);
     } catch (error) {
       console.error('Upload failed:', error);
     }
+  };
+
+  const handleView = (file) => {
+    const url = URL.createObjectURL(file);
+    setViewFile(url);
+    setIsViewOpen(true);
+  };
+
+  const handleCancel = (index) => {
+    setUploadFiles(prev => prev.map((file, i) => i === index ? null : file));
+    setUploadFileNames(prev => prev.map((name, i) => i === index ? '' : name));
+    setUploadFileUrls(prev => prev.map((url, i) => i === index ? '' : url));
   };
 
   return (
@@ -71,11 +106,25 @@ export default function Ca() {
           <div className="text-xl text-gray-800 mb-5 flex items-center gap-2.5">
             <i className="fas fa-file-alt"></i>
             ITRs Assigned to You
+          <div className={`px-2 ${activeFilter === 'all' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('all')}>
+                    <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
+                    <div className="text-white text-sm">Total Customers</div>
+                    <div className="text-3xl font-bold text-white mb-1">{assignedItrs.length}</div>
+                </div>
+                <div className={`px-2 ${activeFilter === 'in-progress' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('in-progress')}>
+                    <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
+                    <div className="text-white text-sm">In Progress</div>
+                    <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'In Progress').length}</div>
+                </div>
+                <div className={`px-2 ${activeFilter === 'filled' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('filled')}>
+                    <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
+                    <div className="text-white text-sm">Filled</div>
+                    <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'E-verification').length}</div>
+                </div>
           </div>
           <table className="w-full border-collapse mt-4">
             <thead>
               <tr>
-                <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Customer Name</th>
                 <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">PAN Number</th>
                 <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Assessment Year</th>
                 <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Status</th>
@@ -85,9 +134,13 @@ export default function Ca() {
               </tr>
             </thead>
             <tbody>
-              {assignedItrs.map(item => (
+              {assignedItrs.filter(item => {
+                if (activeFilter === 'all') return true;
+                if (activeFilter === 'in-progress') return item.itr_status === 'In Progress';
+                if (activeFilter === 'filled') return item.itr_status === 'E-verification';
+                return true;
+              }).map(item => (
                 <tr key={item.customer_id}>
-                  <td className="p-3 text-left border-b border-gray-200">{item.customer_name}</td>
                   <td className="p-3 text-left border-b border-gray-200">{item.customer_pan_number}</td>
                   <td className="p-3 text-left border-b border-gray-200">{item.itr_asst_year}</td>
                   <td className="p-3 text-left border-b border-gray-200">{item.itr_status}</td>
@@ -98,17 +151,27 @@ export default function Ca() {
                     >Details</button>
                   </td>
                   <td className="p-3 text-left border-b border-gray-200">
-                    <button
-                      className="bg-green-500 text-white px-3 py-1 rounded hover:bg-green-600 text-xs"
-                      onClick={() => {
-                        setSelectedForUpload(item);
-                        setIsUploadOpen(true);
-                      }}
-                    >Filled</button>
+                    {item.itr_ca_doc1 || item.itr_ca_doc2 || item.itr_ca_doc3 ? (
+                      <button
+                        className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 text-xs"
+                        onClick={() => {
+                          setSelectedCaDocs(item);
+                          setIsCaDocsViewOpen(true);
+                        }}
+                      >View Documents</button>
+                    ) : (
+                      <button
+                        className="bg-green-500 text-white px-3 py-1 rounded hover:bg-green-600 text-xs"
+                        onClick={() => {
+                          setSelectedForUpload(item);
+                          setIsUploadOpen(true);
+                        }}
+                      >Filled</button>
+                    )}
                   </td>
                   <td className="p-3 text-left border-b border-gray-200">
                     {/* <button
-                      className={`px-3 py-1 rounded text-xs ${item.itr_ca_upload && item.itr_ca_upload.startsWith('http') ? 'bg-blue-500 text-white hover:bg-blue-600' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}
+                      className={`px-3 py-1 rounded text-xs ${(item.itr_ca_doc1 || item.itr_ca_doc2 || item.itr_ca_doc3) && (item.itr_ca_doc1?.startsWith('http') || item.itr_ca_doc2?.startsWith('http') || item.itr_ca_doc3?.startsWith('http')) ? 'bg-blue-500 text-white hover:bg-blue-600' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}
                       disabled={!item.itr_ca_upload || !item.itr_ca_upload.startsWith('http')}
                       onClick={() => {
                         if (item.itr_ca_upload) {
@@ -146,6 +209,37 @@ export default function Ca() {
                 {selectedCustomer.customer_last_ay_income && <div className="mb-2"><b>Lasy Ay Income:</b> {selectedCustomer.customer_last_ay_incomecustomer_last_ay_income}</div>}
                 <div className='mb-2'><b>Assessment Year:</b> {selectedCustomer.itr_asst_year}</div>
                 {selectedCustomer.customer_attachment_1 && <div className="mb-2"><b>Attachment 1:</b> <button onClick={() => handlePreview(selectedCustomer.customer_attachment_1)} className="text-blue-600 underline">View</button></div>}
+                <div className="mb-2"><b>CA Documents:</b></div>
+                {selectedCustomer.itr_ca_doc1 && (
+                  <div className="mt-1 flex items-center space-x-2">
+                    <iframe
+                      src={selectedCustomer.itr_ca_doc1}
+                      className="w-[240px] h-[235px] shadow-md border border-gray-300 rounded"
+                      title="PDF Preview"
+                    ></iframe>
+                    <p className='text-white rounded-md text-xs hover:bg-blue-800 px-3 py-1 bg-blue-500'>Acknowledgement</p>
+                  </div>
+                )}
+                {selectedCustomer.itr_ca_doc2 && (
+                  <div className="mt-1 flex items-center space-x-2">
+                    <iframe
+                      src={selectedCustomer.itr_ca_doc2}
+                      className="w-[240px] h-[235px] shadow-md border border-gray-300 rounded"
+                      title="PDF Preview"
+                    ></iframe>
+                    <p className='text-white rounded-md text-xs hover:bg-blue-800 px-3 py-1 bg-blue-500'>Balance Sheet</p>
+                  </div>
+                )}
+                {selectedCustomer.itr_ca_doc3 && (
+                  <div className="mt-1 flex items-center space-x-2">
+                    <iframe
+                      src={selectedCustomer.itr_ca_doc3}
+                      className="w-[240px] h-[235px] shadow-md border border-gray-300 rounded"
+                      title="PDF Preview"
+                    ></iframe>
+                    <p className='text-white rounded-md text-xs hover:bg-blue-800 px-3 py-1 bg-blue-500'>Computation</p>
+                  </div>
+                )}
                 <div className="mt-4 text-right">
                   <button
                     className="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700"
@@ -171,30 +265,162 @@ export default function Ca() {
               className="absolute top-2 right-2 text-gray-500 hover:text-gray-700 text-xl"
               onClick={() => {
                 setIsUploadOpen(false);
-                setUploadFile(null);
+                setUploadFiles([null, null, null]);
                 setSelectedForUpload(null);
               }}
             >&times;</button>
-            <h3 className="text-lg font-bold mb-4">Upload Assessment PDF</h3>
-            <input
-              type="file"
-              accept=".pdf"
-              onChange={(e) => setUploadFile(e.target.files[0])}
-              className="mb-4"
-            />
+            <h3 className="text-lg font-bold mb-4">Upload Assessment PDFs</h3>
+            <p className='text-lg mb-4 text-red-500'>(Atleast one is compulsory)</p>
+            <div className="grid grid-cols-3 gap-4 mb-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Acknowledgement</label>
+                <input
+                  type="file"
+                  accept=".pdf"
+                  onChange={(e) => {
+                    const file = e.target.files[0] || null;
+                    setUploadFiles(prev => [file, prev[1], prev[2]]);
+                    setUploadFileNames(prev => [file ? file.name : '', prev[1], prev[2]]);
+                    setUploadFileUrls(prev => [file ? URL.createObjectURL(file) : '', prev[1], prev[2]]);
+                  }}
+                  className="mb-2"
+                />
+                {uploadFileNames[0] && (
+                  <div className="text-sm text-gray-600 bg-gray-100 p-2 rounded">
+                    {uploadFileNames[0]}
+                  </div>
+                )}
+                {uploadFiles[0] && (
+                  <div className="mt-1 flex items-center space-x-2">
+                    <iframe
+                      src={uploadFileUrls[0]}
+                      className="w-[240px] h-[235px] shadow-md border border-gray-300 rounded"
+                      title="PDF Preview"
+                    ></iframe>
+                    <div className="flex flex-col space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => handleView(uploadFiles[0])}
+                        className="bg-blue-500 text-white px-3 py-1 rounded-md text-xs hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        View PDF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCancel(0)}
+                        className="bg-red-500 text-white px-3 py-1 rounded-md text-xs hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-red-500"
+                      >
+                        <ImBin className='w-[20px] h-[20px]' />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Balance Sheet</label>
+                <input
+                  type="file"
+                  accept=".pdf"
+                  onChange={(e) => {
+                    const file = e.target.files[0] || null;
+                    setUploadFiles(prev => [prev[0], file, prev[2]]);
+                    setUploadFileNames(prev => [prev[0], file ? file.name : '', prev[2]]);
+                    setUploadFileUrls(prev => [prev[0], file ? URL.createObjectURL(file) : '', prev[2]]);
+                  }}
+                  className="mb-2"
+                />
+                {uploadFileNames[1] && (
+                  <div className="text-sm text-gray-600 bg-gray-100 p-2 rounded">
+                    {uploadFileNames[1]}
+                  </div>
+                )}
+                {uploadFiles[1] && (
+                  <div className="mt-1 flex items-center space-x-2">
+                    <iframe
+                      src={uploadFileUrls[1]}
+                      className="w-[240px] h-[235px] shadow-md border border-gray-300 rounded"
+                      title="PDF Preview"
+                    ></iframe>
+                    <div className="flex flex-col space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => handleView(uploadFiles[1])}
+                        className="bg-blue-500 text-white px-3 py-1 rounded-md text-xs hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        View PDF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCancel(1)}
+                        className="bg-red-500 text-white px-3 py-1 rounded-md text-xs hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-red-500"
+                      >
+                        <ImBin className='w-[20px] h-[20px]' />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Computation</label>
+                <input
+                  type="file"
+                  accept=".pdf"
+                  onChange={(e) => {
+                    const file = e.target.files[0] || null;
+                    setUploadFiles(prev => [prev[0], prev[1], file]);
+                    setUploadFileNames(prev => [prev[0], prev[1], file ? file.name : '']);
+                    setUploadFileUrls(prev => [prev[0], prev[1], file ? URL.createObjectURL(file) : '']);
+                  }}
+                  className="mb-2"
+                />
+                {uploadFileNames[2] && (
+                  <div className="text-sm text-gray-600 bg-gray-100 p-2 rounded">
+                    {uploadFileNames[2]}
+                  </div>
+                )}
+                {uploadFiles[2] && (
+                  <div className="mt-1 flex items-center space-x-2">
+                    <iframe
+                      src={uploadFileUrls[2]}
+                      className="w-[240px] h-[235px] shadow-md border border-gray-300 rounded"
+                      title="PDF Preview"
+                    ></iframe>
+                    <div className="flex flex-col space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => handleView(uploadFiles[2])}
+                        className="bg-blue-500 text-white px-3 py-1 rounded-md text-xs hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        View PDF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCancel(2)}
+                        className="bg-red-500 text-white px-3 py-1 rounded-md text-xs hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-red-500"
+                      >
+                        <ImBin className='w-[20px] h-[20px]' />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
             <div className="flex justify-end gap-2">
               <button
                 className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600"
                 onClick={() => {
                   setIsUploadOpen(false);
                   setUploadFile(null);
+                  setUploadFiles([null, null, null]);
+                  setUploadFileNames(['', '', '']);
+                  setUploadFileUrls(['', '', '']);
                   setSelectedForUpload(null);
                 }}
               >Cancel</button>
               <button
                 className="bg-green-500 text-white px-4 py-2 rounded hover:bg-green-600"
                 onClick={handleUpload}
-                disabled={!uploadFile}
+                disabled={!uploadFiles.some(file => file !== null)}
               >Upload</button>
             </div>
           </div>
@@ -207,6 +433,66 @@ export default function Ca() {
         previewFile={viewFile}
         previewType="pdf"
       />
+      {/* CA Documents View Modal */}
+      {isCaDocsViewOpen && selectedCaDocs && (
+        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-lg p-6 min-w-[600px] max-w-[90vw] relative">
+            <button
+              className="absolute top-2 right-2 text-gray-500 hover:text-gray-700 text-xl"
+              onClick={() => {
+                setIsCaDocsViewOpen(false);
+                setSelectedCaDocs(null);
+              }}
+            >&times;</button>
+            <h3 className="text-lg font-bold mb-4">CA Assessment Documents</h3>
+            <div className="mb-4">
+              <p className="text-sm text-gray-600"><b>Customer PAN:</b> {selectedCaDocs.customer_pan_number}</p>
+              <p className="text-sm text-gray-600"><b>Assessment Year:</b> {selectedCaDocs.itr_asst_year}</p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {selectedCaDocs.itr_ca_doc1 && (
+                <div className="flex flex-col items-center">
+                  <iframe
+                    src={selectedCaDocs.itr_ca_doc1}
+                    className="w-full h-[300px] shadow-md border border-gray-300 rounded mb-2"
+                    title="Acknowledgement PDF"
+                  ></iframe>
+                  <p className="text-sm font-medium text-gray-700">Acknowledgement</p>
+                </div>
+              )}
+              {selectedCaDocs.itr_ca_doc2 && (
+                <div className="flex flex-col items-center">
+                  <iframe
+                    src={selectedCaDocs.itr_ca_doc2}
+                    className="w-full h-[300px] shadow-md border border-gray-300 rounded mb-2"
+                    title="Balance Sheet PDF"
+                  ></iframe>
+                  <p className="text-sm font-medium text-gray-700">Balance Sheet</p>
+                </div>
+              )}
+              {selectedCaDocs.itr_ca_doc3 && (
+                <div className="flex flex-col items-center">
+                  <iframe
+                    src={selectedCaDocs.itr_ca_doc3}
+                    className="w-full h-[300px] shadow-md border border-gray-300 rounded mb-2"
+                    title="Computation PDF"
+                  ></iframe>
+                  <p className="text-sm font-medium text-gray-700">Computation</p>
+                </div>
+              )}
+            </div>
+            <div className="mt-6 text-right">
+              <button
+                className="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700"
+                onClick={() => {
+                  setIsCaDocsViewOpen(false);
+                  setSelectedCaDocs(null);
+                }}
+              >Close</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
