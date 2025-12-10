@@ -71,7 +71,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                 <h2 className="text-2xl font-semibold mb-4">View Customer Details</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {Object.keys(customerViewData).map((key) => {
-                        if (key === 'id' || key === 'agent_id' || key === 'created_at' || key === 'updated_at' || key === 'customer_id' || key === 'otp_check' || key === 'ca_id' || key === 'ca_upload' || key === 'subadmin_send' || key === 'superadmin_send' || key === 'ca_send' || key === 'agentedit' || key === 'Subadmin_doc1' || key === 'Subadmin_doc2' ) return null;
+                        if (key === 'id' || key === 'agent_id' || key === 'created_at' || key === 'updated_at' || key === 'customer_id' || key === 'otp_check' || key === 'ca_id' || key === 'ca_upload' || key === 'subadmin_send' || key === 'superadmin_send' || key === 'ca_send' || key === 'agentedit' || key === 'Subadmin_doc1' || key === 'Subadmin_doc2' || key === "profile_photo" ) return null;
                         if (key.startsWith('attachments_') && customerViewData[key]) {
                             const isPdf = customerViewData[key].toLowerCase().endsWith('.pdf');
                             return (

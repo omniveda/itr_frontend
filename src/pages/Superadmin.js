@@ -1824,7 +1824,7 @@ const Superadmin = () => {
                           >
                             Flow
                           </button>
-                          {(itr.status === "In Progress") && <button onClick={() => {
+                          {(itr.status === "E-verification") && <button onClick={() => {
                             if (window.confirm('Does the OTP check done?')) {
                               updateITRstatusAndOtp(itr.id);
                             }
