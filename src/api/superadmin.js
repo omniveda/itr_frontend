@@ -221,8 +221,18 @@ export const updateCACustomerPermissions = async (caId, permissions) => {
 };
 
 //ITR status and OTp Update
-export const updateITRstatusAndOtp = async (itrId) => {
-  const response = await axios.put(`/superadmin/otp-check/${itrId}`);
+export const updateITRstatusAndOtp = async (itrId, documentFile = null) => {
+  const formData = new FormData();
+
+  if (documentFile) {
+    formData.append('document', documentFile);
+  }
+
+  const response = await axios.put(`/superadmin/otp-check/${itrId}`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
   return response.data;
 };
 

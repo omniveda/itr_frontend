@@ -77,6 +77,13 @@ const Superadmin = () => {
   const [showITRFlowModal, setShowITRFlowModal] = useState(false);
   const [selectedITRFlow, setSelectedITRFlow] = useState(null);
   const [newFileCharge, setNewFileCharge] = useState('');
+  const [showDocumentModal, setShowDocumentModal] = useState(false);
+  const [selectedDocument, setSelectedDocument] = useState(null);
+  const [showOtpCheckModal, setShowOtpCheckModal] = useState(false);
+  const [selectedITRForOtp, setSelectedITRForOtp] = useState(null);
+  const [otpCheckForm, setOtpCheckForm] = useState({ otpChecked: false, document: null, documentUrl: null });
+  const [showFilledDocumentModal, setShowFilledDocumentModal] = useState(false);
+  const [selectedFilledDocument, setSelectedFilledDocument] = useState(null);
 
   const handleUpdateFileCharge = async () => {
     if (!newFileCharge || isNaN(newFileCharge)) {
@@ -1825,10 +1832,13 @@ const Superadmin = () => {
                             Flow
                           </button>
                           {(itr.status === "E-verification") && <button onClick={() => {
-                            if (window.confirm('Does the OTP check done?')) {
-                              updateITRstatusAndOtp(itr.id);
-                            }
-                          }} className='m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A]'>OTP check</button>}
+                            setSelectedITRForOtp(itr);
+                            setShowOtpCheckModal(true);
+                          }} className={`m-2 p-2 text-white rounded-[10px] hover:opacity-80 ${itr.Superadmin_doc1 ? 'bg-green-600' : 'bg-[#7A306D] hover:bg-[#95598A]'}`}>OTP check</button>}
+                          {(itr.status === "Completed") && <button onClick={()=>{
+                            setSelectedFilledDocument(itr.Superadmin_doc1);
+                            setShowFilledDocumentModal(true);
+                          }} className={`m-2 p-2 text-white rounded-[10px] hover:opacity-80 ${itr.Superadmin_doc1 ? 'bg-green-600':'bg-[#7A306D] hover:bg-[#95598A]'}`}>Filled</button>}
                         </td>
                       </tr>
                     ))}
@@ -3367,15 +3377,151 @@ const Superadmin = () => {
                   <label className="block text-sm font-medium text-gray-700">Attachments</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.attachments || 'N/A'}</p>
                 </div>
+                
+                
+                
+              
                 <div>
-                  <label className="block text-sm font-medium text-gray-700">Customer ID</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.customer_id || 'N/A'}</p>
+                  <label className="block text-sm font-medium text-gray-700">CA ID</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.ca_id || 'N/A'}</p>
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">CA Upload</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.ca_upload || 'N/A'}</p>
+                
+              </div>
+
+              {/* Uploads Section */}
+              <div className="mt-6">
+                <h4 className="text-lg font-medium text-gray-900 mb-4">Uploads</h4>
+
+                {/* Subadmin Uploads */}
+                <div className="mb-6">
+                  <h5 className="text-md font-medium text-gray-700 mb-2">Subadmin Uploads</h5>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {selectedITR.Subadmin_doc1 && (
+                      <div className=" border border-gray-300 rounded-lg p-2">
+                        <label className="block  text-sm font-medium text-gray-700 mb-2">Subadmin Doc1</label>
+                        <div
+                          className="w-full h-32 border border-gray-200 rounded cursor-pointer overflow-hidden"
+                          onClick={() => {
+                            setSelectedDocument(selectedITR.Subadmin_doc1);
+                            setShowDocumentModal(true);
+                          }}
+                        >
+                          <iframe
+                            src={selectedITR.Subadmin_doc1}
+                            className="w-full h-full object-cover"
+                            title="Subadmin Doc1 Preview"
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {selectedITR.Subadmin_doc2 && (
+                      <div className="border border-gray-300 rounded-lg p-2">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Subadmin Doc2</label>
+                        <div
+                          className="w-full h-32 border border-gray-200 rounded cursor-pointer overflow-hidden"
+                          onClick={() => {
+                            setSelectedDocument(selectedITR.Subadmin_doc2);
+                            setShowDocumentModal(true);
+                          }}
+                        >
+                          <iframe
+                            src={selectedITR.Subadmin_doc2}
+                            className="w-full h-full object-cover"
+                            title="Subadmin Doc2 Preview"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* CA Uploads */}
+                <div className="mb-6">
+                  <h5 className="text-md font-medium text-gray-700 mb-2">CA Uploads</h5>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {selectedITR.Ca_doc1 && (
+                      <div className="border border-gray-300 rounded-lg p-2">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">CA Doc1</label>
+                        <div
+                          className="w-full h-32 border border-gray-200 rounded cursor-pointer overflow-hidden"
+                          onClick={() => {
+                            setSelectedDocument(selectedITR.Ca_doc1);
+                            setShowDocumentModal(true);
+                          }}
+                        >
+                          <iframe
+                            src={selectedITR.Ca_doc1}
+                            className="w-full h-full object-cover"
+                            title="CA Doc1 Preview"
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {selectedITR.Ca_doc2 && (
+                      <div className="border border-gray-300 rounded-lg p-2">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">CA Doc2</label>
+                        <div
+                          className="w-full h-32 border border-gray-200 rounded cursor-pointer overflow-hidden"
+                          onClick={() => {
+                            setSelectedDocument(selectedITR.Ca_doc2);
+                            setShowDocumentModal(true);
+                          }}
+                        >
+                          <iframe
+                            src={selectedITR.Ca_doc2}
+                            className="w-full h-full object-cover"
+                            title="CA Doc2 Preview"
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {selectedITR.Ca_doc3 && (
+                      <div className="border border-gray-300 rounded-lg p-2">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">CA Doc3</label>
+                        <div
+                          className="w-full h-32 border border-gray-200 rounded cursor-pointer overflow-hidden"
+                          onClick={() => {
+                            setSelectedDocument(selectedITR.Ca_doc3);
+                            setShowDocumentModal(true);
+                          }}
+                        >
+                          <iframe
+                            src={selectedITR.Ca_doc3}
+                            className="w-full h-full object-cover"
+                            title="CA Doc3 Preview"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Superadmin Uploads */}
+                <div className="mb-6">
+                  <h5 className="text-md font-medium text-gray-700 mb-2">Superadmin Uploads</h5>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {selectedITR.Superadmin_doc1 && (
+                      <div className="border border-gray-300 rounded-lg p-2">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Superadmin Doc1</label>
+                        <div
+                          className="w-full h-32 border border-gray-200 rounded cursor-pointer overflow-hidden"
+                          onClick={() => {
+                            setSelectedDocument(selectedITR.Superadmin_doc1);
+                            setShowDocumentModal(true);
+                          }}
+                        >
+                          <iframe
+                            src={selectedITR.Superadmin_doc1}
+                            className="w-full h-full object-cover"
+                            title="Superadmin Doc1 Preview"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
+
               <div className="flex justify-end space-x-3 mt-6">
                 <button
                   onClick={() => {
@@ -3481,6 +3627,148 @@ const Superadmin = () => {
                   onClick={() => {
                     setShowITRFlowModal(false);
                     setSelectedITRFlow(null);
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Document Modal */}
+      {showDocumentModal && selectedDocument && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-full max-w-5xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">Document Preview</h3>
+              <div className="w-full h-96 border border-gray-200 rounded overflow-hidden">
+                <iframe
+                  src={selectedDocument}
+                  className="w-full h-full"
+                  title="Document Preview"
+                />
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowDocumentModal(false);
+                    setSelectedDocument(null);
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* OTP Check Modal */}
+      {showOtpCheckModal && selectedITRForOtp && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-full max-w-2xl shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">OTP Check for ITR #{selectedITRForOtp.id}</h3>
+              <div className="space-y-4">
+                <div className="flex items-center">
+                  <input
+                    type="checkbox"
+                    id="otpChecked"
+                    checked={otpCheckForm.otpChecked}
+                    onChange={(e) => setOtpCheckForm({ ...otpCheckForm, otpChecked: e.target.checked })}
+                    className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                  />
+                  <label htmlFor="otpChecked" className="ml-2 block text-sm text-gray-900">
+                    OTP check is done
+                  </label>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Upload Document (Optional)</label>
+                  <input
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                    onChange={(e) => {
+                      const file = e.target.files[0];
+                      setOtpCheckForm({
+                        ...otpCheckForm,
+                        document: file,
+                        documentUrl: file ? URL.createObjectURL(file) : null
+                      });
+                    }}
+                    className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                  />
+                  {otpCheckForm.documentUrl && (
+                    <iframe src={otpCheckForm.documentUrl} className="mt-2 w-[50%] h-64 border border-gray-300 rounded"></iframe>
+                  )}
+                </div>
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowOtpCheckModal(false);
+                    setSelectedITRForOtp(null);
+                    setOtpCheckForm({ otpChecked: false, document: null });
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={async () => {
+                    if (!otpCheckForm.otpChecked) {
+                      alert('Please confirm that OTP check is done');
+                      return;
+                    }
+
+                    if (window.confirm('Does the ITR is completed?')) {
+                      try {
+                        await updateITRstatusAndOtp(selectedITRForOtp.id, otpCheckForm.document);
+                        // Refresh ITRs list
+                        const itrsData = await getITRs();
+                        setItrs(itrsData);
+                        setShowOtpCheckModal(false);
+                        setSelectedITRForOtp(null);
+                        setOtpCheckForm({ otpChecked: false, document: null });
+                        alert('OTP check completed successfully');
+                      } catch (error) {
+                        console.error('Error updating OTP check:', error);
+                        alert('Failed to complete OTP check');
+                      }
+                    }
+                  }}
+                  className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700"
+                >
+                  Send
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Filled Document Modal */}
+      {showFilledDocumentModal && selectedFilledDocument && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-full max-w-5xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
+            <div className="mt-3">
+              <h3 className="text-lg font-medium text-gray-900 mb-4">Filled Document Preview</h3>
+              <div className="w-full h-96 border border-gray-200 rounded overflow-hidden">
+                <iframe
+                  src={selectedFilledDocument}
+                  className="w-full h-full"
+                  title="Filled Document Preview"
+                />
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowFilledDocumentModal(false);
+                    setSelectedFilledDocument(null);
                   }}
                   className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
                 >
