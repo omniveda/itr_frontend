@@ -112,3 +112,12 @@ export const updateCustomerBySubadmin = async (customerId, data)=>{
     throw error.response.data.message || "Failed to update customer";
   }
 }
+
+export const reapplyITR = async (customerId) => {
+  try {
+    const response = await API.post(`/subadmin/reapply-itr/${customerId}`);
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to reapply ITR';
+  }
+};

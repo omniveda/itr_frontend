@@ -23,6 +23,7 @@ export default function Ca() {
   const [selectedCaDocs, setSelectedCaDocs] = useState(null);
   const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'in-progress', 'filled', 'pending'
   const [isRejectOpen, setIsRejectOpen] = useState(false);
+  const [isRejectedOpen, setIsRejectedOpen] = useState(false);
   const [selectedForReject, setSelectedForReject] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [isConfirmed, setIsConfirmed] = useState(false);
@@ -160,25 +161,31 @@ export default function Ca() {
                     >Details</button>
                   </td>
                   <td className="p-3 text-left border-b border-gray-200">
-                    {item.itr_ca_doc1 || item.itr_ca_doc2 || item.itr_ca_doc3 ? (
-                      <button
-                        className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 text-xs"
-                        onClick={() => {
-                          setSelectedCaDocs(item);
-                          setIsCaDocsViewOpen(true);
-                        }}
-                      >View Documents</button>
-                    ) : (
-                      <button
-                        className="bg-green-500 text-white px-3 py-1 rounded hover:bg-green-600 text-xs"
-                        onClick={() => {
-                          setSelectedForUpload(item);
-                          setIsUploadOpen(true);
-                        }}
-                      >Filled</button>
-                    )}
+                   {item.itr_status !== 'Rejected' && (
+(item.itr_ca_doc1 || item.itr_ca_doc2 || item.itr_ca_doc3) ? (
+<button
+className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 text-xs"
+onClick={() => {
+setSelectedCaDocs(item);
+setIsCaDocsViewOpen(true);
+}}
+>
+View Documents
+</button>
+) : (
+<button
+className="bg-green-500 text-white px-3 py-1 rounded hover:bg-green-600 text-xs"
+onClick={() => {
+setSelectedForUpload(item);
+setIsUploadOpen(true);
+}}
+>
+Filled
+</button>
+)
+)}
                   </td>
-                  <td className="p-3 text-left border-b border-gray-200">
+                  {(item.itr_status!=="Rejected")?<td className="p-3 text-left border-b border-gray-200">
                     <button
                       className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-xs"
                       onClick={() => {
@@ -186,7 +193,15 @@ export default function Ca() {
                         setIsRejectOpen(true);
                       }}
                     >Reject</button>
-                  </td>
+                  </td>:<td className="p-3 text-left border-b border-gray-200">
+                    <button
+                      className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-xs"
+                      onClick={() => {
+                        setSelectedForReject(item);
+                        setIsRejectedOpen(true);
+                      }}
+                    >Rejected</button>
+                  </td>}
                   <td className="p-3 text-left border-b border-gray-200">
                     {/* <button
                       className={`px-3 py-1 rounded text-xs ${(item.itr_ca_doc1 || item.itr_ca_doc2 || item.itr_ca_doc3) && (item.itr_ca_doc1?.startsWith('http') || item.itr_ca_doc2?.startsWith('http') || item.itr_ca_doc3?.startsWith('http')) ? 'bg-blue-500 text-white hover:bg-blue-600' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}
@@ -592,6 +607,59 @@ export default function Ca() {
                 }}
                 disabled={!isConfirmed || !rejectReason.trim()}
               >Reject</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {isRejectedOpen && selectedForReject && (
+        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-lg p-6 min-w-[400px] relative">
+            <button
+              className="absolute top-2 right-2 text-gray-500 hover:text-gray-700 text-xl"
+              onClick={() => {
+                setIsRejectedOpen(false);
+                setSelectedForReject(null);
+                // setRejectReason('');
+                // setIsConfirmed(false);
+              }}
+            >&times;</button>
+            <h3 className="text-lg font-bold mb-4">Rejected Application</h3>
+            <div className="mb-4">
+              <p className="text-sm text-gray-600"><b>Customer PAN:</b> {selectedForReject.customer_pan_number}</p>
+              <p className="text-sm text-gray-600"><b>Assessment Year:</b> {selectedForReject.itr_asst_year}</p>
+            </div>
+            {/* <div className="mb-4">
+              <label className="flex items-center">
+                <input
+                  type="checkbox"
+                  checked={isConfirmed}
+                  onChange={(e) => setIsConfirmed(e.target.checked)}
+                  className="mr-2"
+                />
+                Are you sure you want to reject this application?
+              </label>
+            </div> */}
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 mb-1">Reason for Rejection</label>
+              {/* <textarea
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                className="w-full p-2 border border-gray-300 rounded"
+                rows="4"
+                placeholder="Enter the reason for rejection..."
+              ></textarea> */}
+              <p>{selectedForReject.Comment}</p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600"
+                onClick={() => {
+                  setIsRejectedOpen(false);
+                  setSelectedForReject(null);
+                  // setRejectReason('');
+                  // setIsConfirmed(false);
+                }}
+              >Cancel</button>
             </div>
           </div>
         </div>

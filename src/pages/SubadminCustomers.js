@@ -14,6 +14,9 @@ export default function SubadminCustomers() {
   const [error, setError] = useState(null);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+  const [isReappliedModalOpen,setIsReappliedModalOpen] = useState(false);
+  const [reappliedSolvedChecked, setReappliedSolvedChecked] = useState(false);
+  const [reappliedChangeStatusChecked, setReappliedChangeStatusChecked] = useState(false);
   const [caList, setCaList] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [previewFile, setPreviewFile] = useState('');
@@ -226,6 +229,10 @@ export default function SubadminCustomers() {
                           document.body.removeChild(link);
                         }
                       }}><FaDownload className='text-green-600 h-8 w-6'/></button>}
+                      {(row.status=="Rejected")&&<button className='bg-blue-500 text-white hover:bg-blue-600 px-3 rounded-md' onClick={() => {
+                          setSelectedCustomer(row);
+                          setIsReappliedModalOpen(true);
+                        }}>Reapplied</button>}
                     </td>
                   </tr>
                 ))}
@@ -258,6 +265,75 @@ export default function SubadminCustomers() {
           setShowModal={setShowModal}
         />
       )}
+
+      {isReappliedModalOpen && selectedCustomer && (
+        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-lg p-6 min-w-[400px] relative">
+            <h3 className="text-lg font-bold mb-4">Reapplied Application</h3>
+            <div className="mb-4">
+              <p className="text-sm text-gray-600"><b>Customer PAN:</b> {selectedCustomer.customer_pan_number}</p>
+              <p className="text-sm text-gray-600"><b>Assessment Year:</b> {selectedCustomer.itr_asst_year}</p>
+            </div>
+            <div className="mb-4">
+              <label className="flex items-center">
+                <input
+                  type="checkbox"
+                  className="mr-2"
+                  checked={reappliedSolvedChecked}
+                  onChange={(e) => setReappliedSolvedChecked(e.target.checked)}
+                />
+                Are you sure you solved the issue and Ready to Reapplied.
+              </label>
+            </div>
+            <div className="mb-4">
+              <label className="flex items-center">
+                <input
+                  type="checkbox"
+                  className="mr-2"
+                  checked={reappliedChangeStatusChecked}
+                  onChange={(e) => setReappliedChangeStatusChecked(e.target.checked)}
+                />
+                Are you sure for change the status and Reapplied
+              </label>
+            </div>
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 mb-1">Previous Rejection Comment</label>
+              <p className='text-red-500'>{selectedCustomer.Comment}</p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                onClick={() => {
+                  setIsReappliedModalOpen(false);
+                  setReappliedSolvedChecked(false);
+                  setReappliedChangeStatusChecked(false);
+                }}
+              >Cancel</button>
+              <button
+                disabled={!(reappliedSolvedChecked && reappliedChangeStatusChecked)}
+                className={`px-3 py-1 rounded text-sm text-white ${reappliedSolvedChecked && reappliedChangeStatusChecked ? 'bg-green-500 hover:bg-green-600' : 'bg-gray-300 cursor-not-allowed'}`}
+                onClick={async () => {
+                  try {
+                    // call backend to reapply (clear comment and set status to In Progress)
+                    const { reapplyITR } = await import('../api/subadmin');
+                    await reapplyITR(selectedCustomer.id || selectedCustomer.customer_id || selectedCustomer.customer_id);
+                    // Refresh data
+                    const result = await getCustomersITR();
+                    setData(result.data);
+                    setIsReappliedModalOpen(false);
+                    setReappliedSolvedChecked(false);
+                    setReappliedChangeStatusChecked(false);
+                    alert('ITR reapplied successfully. Status changed to In Progress.');
+                  } catch (err) {
+                    console.error('Error reapplying ITR:', err);
+                    alert('Failed to reapply ITR');
+                  }
+                }}
+              >Reapply</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <DocumentPreviewModal
                         isOpen={showModal}
                         onClose={() => setShowModal(false)}
