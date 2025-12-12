@@ -20,16 +20,35 @@ export const useHomeData = () => {
             const walletData = await getWalletBalance();
             setWalletBalance(walletData.balance);
             // Fetch payment statuses for all customers
-            const statuses = {};
-            for (const customer of customersData) {
-                try {
-                    const { hasPaid } = await checkPaymentStatus(customer.id);
-                    statuses[customer.id] = hasPaid;
-                } catch (error) {
-                    console.error("Error checking payment status:", error);
-                    statuses[customer.id] = false; // default to false
-                }
+        const statuses = {};
+
+for (const customer of customersData) {
+    try {
+        const result = await checkPaymentStatus(customer.id);
+        const paymentRow = result?.paymentRows?.[0] || null;
+
+        statuses[customer.id] = paymentRow
+            ? {
+                paid: paymentRow.paid,
+                asst_year: paymentRow.asst_year
             }
+            : {
+                paid: 0,
+                asst_year: null
+            };
+
+        // console.log("paymentRow:", paymentRow);
+        // console.log("Statuses:", statuses);
+
+    } catch (error) {
+        console.error("Error checking payment status:", error);
+
+        statuses[customer.id] = {
+            paid: 0,
+            asst_year: null
+        };
+    }
+}
             setCustomerPaymentStatuses(statuses);
         } catch (error) {
             console.error("Error fetching data:", error);

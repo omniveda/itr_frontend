@@ -27,7 +27,7 @@ export default function Home(){
     const activeView = location.pathname === '/' ? 'dashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : 'dashboard';
     const [view, setView] = useState('customers');
     const [selectedCustomers, setSelectedCustomers] = useState([]);
-    const [selectedAsstYear, setSelectedAsstYear] = useState('2024-25');
+    const [selectedAsstYear, setSelectedAsstYear] = useState('2025-26');
     const [customerAsstYears, setCustomerAsstYears] = useState({});
     const [itrAttachments, setItrAttachments] = useState([]);
     const [showModal, setShowModal] = useState(false);
@@ -86,6 +86,7 @@ export default function Home(){
         setCurrentPaymentCustomer,
         unpaidCustomers,
         setUnpaidCustomers,
+        setYearswithcustomers,
         currentPaymentIds,
         handlePaymentSubmit
     } = usePayment(walletBalance, setWalletBalance, refreshPaymentStatuses, sendCustomers, user, navigate);
@@ -190,18 +191,33 @@ export default function Home(){
         }
         // Check payment status for selected customers
         const unpaidCustomers = [];
+        const yearswithcustomers=[];
         for (const customerId of selectedCustomers) {
-            try {
-                const { hasPaid } = await checkPaymentStatus(customerId);
-                if (!hasPaid) {
-                    unpaidCustomers.push(customerId);
-                }
-            } catch (error) {
-                console.error("Error checking payment status:", error);
+        try {
+            // 1. Get the selected assessment year for this customer
+            const asstYear = customerAsstYears[customerId] || selectedAsstYear;
+
+            // 2. Fetch ALL payment rows for this customer
+            const result = await checkPaymentStatus(customerId);
+            const paymentRows = result?.paymentRows || [];
+
+            // 3. Check if any payment matches this exact selected year
+            const paidForThisYear =
+                paymentRows.some(row => row.asst_year === asstYear && row.paid === 1);
+
+            if (!paidForThisYear) {
+                unpaidCustomers.push(customerId);
+                yearswithcustomers.push(asstYear);
             }
+
+        } catch (error) {
+            console.error("Error checking payment status:", error);
+            unpaidCustomers.push(customerId); // treat error as unpaid
         }
+    }
         if (unpaidCustomers.length > 0) {
             setUnpaidCustomers(unpaidCustomers);
+            setYearswithcustomers(yearswithcustomers)
             setCurrentPaymentCustomer(null); // For multiple, we don't set a single customer
             openVerificationModal();
             return;
@@ -408,6 +424,7 @@ export default function Home(){
                     <PaymentModal
                         isOpen={paymentModalOpen}
                         onClose={closePaymentModal}
+                        user={user}
                         paymentAmount={paymentAmount}
                         unpaidCustomers={unpaidCustomers}
                         currentPaymentCustomer={currentPaymentCustomer}

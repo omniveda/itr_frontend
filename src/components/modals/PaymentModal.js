@@ -3,6 +3,7 @@ import React from 'react';
 const PaymentModal = ({
     isOpen,
     onClose,
+    user,
     paymentAmount,
     unpaidCustomers,
     currentPaymentCustomer,
@@ -23,7 +24,7 @@ const PaymentModal = ({
                         <label className="block text-sm font-medium text-gray-700 mb-2">Payment Amount</label>
                         <input
                             type="text"
-                            value={`₹ ${paymentAmount * (unpaidCustomers.length || 1)}`}
+                            value={`₹ ${user.file_charge * (unpaidCustomers.length || 1)}`}
                             disabled
                             className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100"
                         />

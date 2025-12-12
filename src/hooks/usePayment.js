@@ -2,15 +2,20 @@ import { useState } from 'react';
 import { processPayment, completeRazorpayPayment } from '../api/payment';
 
 export const usePayment = (walletBalance,getWalletBalance, setWalletBalance, setSelectedCustomers, user, refreshPaymentStatuses, sendCustomers, navigate) => {
-    const [paymentAmount] = useState(1500);
+    const [paymentAmount] = useState(user.file_charge);
     const [paymentMethod, setPaymentMethod] = useState('wallet');
     const [currentPaymentCustomer, setCurrentPaymentCustomer] = useState(null);
     const [unpaidCustomers, setUnpaidCustomers] = useState([]);
+    const [yearswithcustomers,setYearswithcustomers] = useState([]);
     const [currentPaymentIds, setCurrentPaymentIds] = useState([]);
 
     const handlePaymentSubmit = async (e, closePaymentModal, closeVerificationModal, customers, selectedCustomers, customerAsstYears, selectedAsstYear) => {
         e.preventDefault();
+        console.log("unpaid customers",unpaidCustomers);
+        console.log("yearswithcustomers",yearswithcustomers);
         const customerIds = unpaidCustomers.length > 0 ? unpaidCustomers : (currentPaymentCustomer ? [currentPaymentCustomer.id] : []);
+        console.log("unpaidCustomers",unpaidCustomers);
+        console.log("customerIds",customerIds);
         const totalAmount = paymentAmount * customerIds.length;
         if (paymentMethod === 'wallet') {
             if (walletBalance < totalAmount) {
@@ -18,24 +23,32 @@ export const usePayment = (walletBalance,getWalletBalance, setWalletBalance, set
                 return;
             }
             try {
-                const result = await processPayment({ customerIds, amount: totalAmount, paymentMethod: 'wallet' });
+                const result = await processPayment({ customerIds, amount: totalAmount, paymentMethod: 'wallet',customerAsstYears, yearswithcustomers });
+                console.log("asstYear",customerAsstYears);
                 alert(result.message);
                 const walletData = await getWalletBalance();
-                setWalletBalance(walletData.balance);
+                console.log("wallet data", walletData);
+                // setWalletBalance(walletData.balance);
                 // Refresh payment statuses
+                console.log("setwalletbalance)");
                 await refreshPaymentStatuses();
+                console.log("after refresh payment status");
                 closePaymentModal();
+                console.log("close payment modal");
                 setCurrentPaymentCustomer(null);
+                console.log("set current payemnt customer");
                 setUnpaidCustomers([]);
+                console.log("set unpaidcustomers");
                 setCurrentPaymentIds([]);
+                console.log("setcurrentpaymentids");
                 navigate('/itr-application');
             } catch (error) {
                 console.error("Error processing wallet payment:", error);
-                alert('Payment failed.');
+                alert('Payment failed by wallet.');
             }
         } else if (paymentMethod === 'razorpay') {
             try {
-                const result = await processPayment({ customerIds, amount: totalAmount, paymentMethod: 'razorpay' });
+                const result = await processPayment({ customerIds, amount: totalAmount, paymentMethod: 'razorpay',customerAsstYears });
                 setCurrentPaymentIds(result.paymentIds);
                 // Assuming result contains order details for Razorpay
                 const options = {
@@ -99,9 +112,12 @@ export const usePayment = (walletBalance,getWalletBalance, setWalletBalance, set
         paymentMethod,
         setPaymentMethod,
         currentPaymentCustomer,
+        getWalletBalance,
         setCurrentPaymentCustomer,
         unpaidCustomers,
         setUnpaidCustomers,
+        yearswithcustomers,
+        setYearswithcustomers,
         currentPaymentIds,
         handlePaymentSubmit
     };

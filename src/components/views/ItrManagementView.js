@@ -18,12 +18,13 @@ const ItrManagementView = ({
     const [itrsData, setItrsData] = useState({});
     const [searchQuery, setSearchQuery] = useState('');
     const [filterType, setFilterType] = useState('all');
+    const [year,setYear]=useState('2025-26');
     useEffect(() => {
         setItrsData(itrs.length > 0 ? itrs[0] : {});
     }, [itrs]);
     console.log(itrsData);
-    console.log('itrs',itrs);
-    console.log('customers',customers);
+    // console.log('itrs',itrs);
+    // console.log('customers',customers);
 
     const filteredCustomers = customers.filter(customer => {
         // First apply search filter
@@ -33,8 +34,8 @@ const ItrManagementView = ({
 
         if (!matchesSearch) return false;
 
-        console.log("customers",customers);
-        console.log("itrs data",itrs);
+        // console.log("customers",customers);
+        // console.log("itrs data",itrs);
 
         // Then apply type filter
         if (filterType === 'due') {
@@ -47,13 +48,14 @@ const ItrManagementView = ({
     }).sort((a, b) => b.id - a.id);
 
         const handlesubadminsend = (id) => {
-            return itrs.some(itr => itr.customer_id === id);
+            return itrs.some(itr => itr.customer_id === id && itr.asst_year === year);
         };
 
         const handleAgentEditPermission = (customerId) => {
             const itr = itrs.find(itr => itr.customer_id === customerId);
             return itr ? itr.agentedit : false;
         }
+        console.log("customerPaymentStatuses",customerPaymentStatuses);
 
     return (
         <div className="bg-white p-6 rounded-xl shadow-lg mb-8">
@@ -140,12 +142,15 @@ const ItrManagementView = ({
                             <td className="px-4 py-3 text-left border-b border-gray-300">
                                 <select
                                     value={customerAsstYears[customer.id] || selectedAsstYear}
-                                    onChange={(e) => handleAsstYearChange(customer.id, e.target.value)}
+                                    onChange={(e) => {
+                                        const year = e.target.value;
+                                        handleAsstYearChange(customer.id, e.target.value)
+                                        setYear(year)}}
                                     className="px-2 py-1 border border-gray-300 rounded text-sm"
                                 >
+                                    <option value="2023-24">2023-24</option>
                                     <option value="2024-25">2024-25</option>
                                     <option value="2025-26">2025-26</option>
-                                    <option value="2023-24">2023-24</option>
                                 </select>
                             </td>
                             <td className="px-4 py-3 text-left border-b border-gray-300">
@@ -171,7 +176,7 @@ const ItrManagementView = ({
                                 </select>
                             </td>
                             <td className="px-4 py-3 text-left text-[green] border-b border-gray-300">
-                                {customerPaymentStatuses[customer.id] ? 'Paid' : ''}
+                                {(customerPaymentStatuses[customer.id]?.paid === 1 && customerPaymentStatuses[customer.id]?.asst_year === year) ? 'Paid' : ''}
                             </td>
                         </tr>
                     ))}
