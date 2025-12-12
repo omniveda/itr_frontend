@@ -22,6 +22,10 @@ export default function Ca() {
   const [isCaDocsViewOpen, setIsCaDocsViewOpen] = useState(false);
   const [selectedCaDocs, setSelectedCaDocs] = useState(null);
   const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'in-progress', 'filled', 'pending'
+  const [isRejectOpen, setIsRejectOpen] = useState(false);
+  const [selectedForReject, setSelectedForReject] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [isConfirmed, setIsConfirmed] = useState(false);
 
   useEffect(() => {
     // Fetch ITRs assigned to this CA
@@ -173,6 +177,15 @@ export default function Ca() {
                         }}
                       >Filled</button>
                     )}
+                  </td>
+                  <td className="p-3 text-left border-b border-gray-200">
+                    <button
+                      className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-xs"
+                      onClick={() => {
+                        setSelectedForReject(item);
+                        setIsRejectOpen(true);
+                      }}
+                    >Reject</button>
                   </td>
                   <td className="p-3 text-left border-b border-gray-200">
                     {/* <button
@@ -494,6 +507,91 @@ export default function Ca() {
                   setSelectedCaDocs(null);
                 }}
               >Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Reject Modal */}
+      {isRejectOpen && selectedForReject && (
+        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-lg p-6 min-w-[400px] relative">
+            <button
+              className="absolute top-2 right-2 text-gray-500 hover:text-gray-700 text-xl"
+              onClick={() => {
+                setIsRejectOpen(false);
+                setSelectedForReject(null);
+                setRejectReason('');
+                setIsConfirmed(false);
+              }}
+            >&times;</button>
+            <h3 className="text-lg font-bold mb-4">Reject Application</h3>
+            <div className="mb-4">
+              <p className="text-sm text-gray-600"><b>Customer PAN:</b> {selectedForReject.customer_pan_number}</p>
+              <p className="text-sm text-gray-600"><b>Assessment Year:</b> {selectedForReject.itr_asst_year}</p>
+            </div>
+            <div className="mb-4">
+              <label className="flex items-center">
+                <input
+                  type="checkbox"
+                  checked={isConfirmed}
+                  onChange={(e) => setIsConfirmed(e.target.checked)}
+                  className="mr-2"
+                />
+                Are you sure you want to reject this application?
+              </label>
+            </div>
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 mb-1">Reason for Rejection</label>
+              <textarea
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                className="w-full p-2 border border-gray-300 rounded"
+                rows="4"
+                placeholder="Enter the reason for rejection..."
+              ></textarea>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600"
+                onClick={() => {
+                  setIsRejectOpen(false);
+                  setSelectedForReject(null);
+                  setRejectReason('');
+                  setIsConfirmed(false);
+                }}
+              >Cancel</button>
+              <button
+                className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600"
+                onClick={async () => {
+                  if (!isConfirmed) {
+                    alert('Please confirm that you want to reject this application.');
+                    return;
+                  }
+                  if (!rejectReason.trim()) {
+                    alert('Please provide a reason for rejection.');
+                    return;
+                  }
+                  try {
+                    await API.post('/ca/reject-itr', {
+                      itr_id: selectedForReject.itr_id,
+                      reason: rejectReason.trim()
+                    });
+                    // Update local state
+                    setAssignedItrs(prev => prev.map(itr =>
+                      itr.itr_id === selectedForReject.itr_id ? { ...itr, itr_status: 'Rejected' } : itr
+                    ));
+                    setIsRejectOpen(false);
+                    setSelectedForReject(null);
+                    setRejectReason('');
+                    setIsConfirmed(false);
+                    alert('Application rejected successfully.');
+                  } catch (error) {
+                    console.error('Rejection failed:', error);
+                    alert('Failed to reject the application. Please try again.');
+                  }
+                }}
+                disabled={!isConfirmed || !rejectReason.trim()}
+              >Reject</button>
             </div>
           </div>
         </div>

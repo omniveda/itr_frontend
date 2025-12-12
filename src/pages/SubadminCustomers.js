@@ -5,6 +5,7 @@ import EditCustomerModal from '../components/modals/EditCustomerModal';
 import { getCustomersITR, toggleAgentEdit, getAllCAs, assignCAtoITR, updateCustomerBySubadmin } from '../api/subadmin';
 import { updateCustomer } from '../api/customer';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
+import { FaDownload } from "react-icons/fa";
 
 export default function SubadminCustomers() {
   const [data, setData] = useState([]);
@@ -20,6 +21,7 @@ export default function SubadminCustomers() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editFormData, setEditFormData] = useState({});
   const [selectedFilter, setSelectedFilter] = useState('All');
+  const [wbalance, setWbalance] = useState('');
 
   useEffect(() => {
     const fetchData = async () => {
@@ -31,6 +33,8 @@ export default function SubadminCustomers() {
         setData(itrResult.data);
         setPermissions(itrResult.permissions);
         setCaList(caResult);
+        const account = JSON.parse(localStorage.getItem('user'));
+        setWbalance(account?.wbalance || '');
       } catch (err) {
         setError(err);
       } finally {
@@ -212,6 +216,16 @@ export default function SubadminCustomers() {
                       >
                         {row.agentedit ? 'Disable Edit' : 'Enable Edit'}
                       </button>
+                      {row.Superadmin_doc1&&<button onClick={() => {
+                        if (window.confirm('Are you sure you want to download the document?')) {
+                          const link = document.createElement('a');
+                          link.href = row.Superadmin_doc1;
+                          link.download = row.Superadmin_doc1.split('/').pop();
+                          document.body.appendChild(link);
+                          link.click();
+                          document.body.removeChild(link);
+                        }
+                      }}><FaDownload className='text-green-600 h-8 w-6'/></button>}
                     </td>
                   </tr>
                 ))}

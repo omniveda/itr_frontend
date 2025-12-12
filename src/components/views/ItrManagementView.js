@@ -143,8 +143,8 @@ const ItrManagementView = ({
                                     onChange={(e) => handleAsstYearChange(customer.id, e.target.value)}
                                     className="px-2 py-1 border border-gray-300 rounded text-sm"
                                 >
-                                    <option value="2025-26">2025-26</option>
                                     <option value="2024-25">2024-25</option>
+                                    <option value="2025-26">2025-26</option>
                                     <option value="2023-24">2023-24</option>
                                 </select>
                             </td>

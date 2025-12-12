@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useActionState } from 'react';
 import { getITRs } from '../api/itr';
 import { FaFileDownload } from "react-icons/fa";
 import { CiFilter } from "react-icons/ci"
@@ -11,6 +11,7 @@ export default function ITRHistory() {
   const [selectedITR, setSelectedITR] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
+  const [wbalance,setWbalance] =useState('');
   const [filters, setFilters] = useState({
     customerName: '',
     panNumber: '',
@@ -27,6 +28,8 @@ export default function ITRHistory() {
     const fetchITRs = async () => {
       try {
         const data = await getITRs();
+        const account = JSON.parse(localStorage.getItem('user'));
+        setWbalance(account.wbalance);
         // Filter for completed ITRs only
         // const completedITRs = data.filter(itr => itr.status === 'Completed');
         setItrs(data);
@@ -40,6 +43,7 @@ export default function ITRHistory() {
 
     fetchITRs();
   }, []);
+
 
   if (loading) {
     return (
@@ -176,11 +180,16 @@ export default function ITRHistory() {
                           >
                             View
                           </button>
-                          <button
-                            className={`text-lg font-medium ${itr.ca_upload === null ? 'text-red-400 bg-yellow-200 rounded-xl p-2' : itr.ca_upload ? 'text-green-600 bg-green-200 rounded-xl p-2' : 'text-gray-600'}`}
-                          >
-                            <FaFileDownload />
-                          </button>
+                          {!(wbalance<20)&&itr.Superadmin_doc1&&<button onClick={() => {
+                                                  if (window.confirm('Are you sure you want to download the document?')) {
+                                                    const link = document.createElement('a');
+                                                    link.href = itr.Superadmin_doc1;
+                                                    link.download = itr.Superadmin_doc1.split('/').pop();
+                                                    document.body.appendChild(link);
+                                                    link.click();
+                                                    document.body.removeChild(link);
+                                                  }
+                                                }}><FaFileDownload className='text-green-600 h-8 w-6'/></button>}
                         </div>
                       </td>
                     </tr>
