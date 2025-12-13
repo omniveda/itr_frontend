@@ -4,6 +4,10 @@ import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { getAgents, getSubadmins, getCAs,updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions, updatefileCharge } from '../api/superadmin';
 import { getSentMessages, getRecipients, sendMessage } from '../api/messages';
+import { getAllAgentWallets, getAgentWalletTransactions } from '../api/wallet';
+import AgentWalletList from '../components/wallet/AgentWalletList';
+import RechargeModal from '../components/wallet/RechargeModal';
+import { CiWallet } from "react-icons/ci";
 
 const Superadmin = () => {
   const { user, logout } = useContext(AuthContext);
@@ -48,6 +52,9 @@ const Superadmin = () => {
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const [showViewPasswordModal, setShowViewPasswordModal] = useState(false);
   const [duplicateForm, setDuplicateForm] = useState({ username: '', password: '' });
+  const [showWalletModal, setShowWalletModal] = useState(false);
+  const [rechargeModalOpen, setRechargeModalOpen] = useState(false);
+  const [selectedWalletAgent, setSelectedWalletAgent] = useState(null);
   const [changePasswordForm, setChangePasswordForm] = useState({ password: '' });
   const [viewPasswordData, setViewPasswordData] = useState({ username: '', password: '' });
   const [itrs, setItrs] = useState([]);
@@ -114,6 +121,7 @@ const Superadmin = () => {
     else if (path === '/superadmin/reports') setActiveSection('reports');
     else if (path === '/superadmin/messages') setActiveSection('messages');
     else if (path === '/superadmin/customer-form-fields') setActiveSection('customer-form-fields');
+    else if (path === '/superadmin/wallets') setActiveSection('wallets');
     else if (path === '/superadmin/ITR') setActiveSection('itr');
   }, [location.pathname]);
 
@@ -685,6 +693,12 @@ const Superadmin = () => {
                   View All Agents
                 </button>
                 <button
+                  onClick={() => handleSectionChange('wallets')}
+                  className="w-full bg-yellow-600 hover:bg-yellow-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                >
+                  Manage Wallets
+                </button>
+                <button
                   onClick={() => handleSectionChange('subadmins')}
                   className="w-full bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm font-medium"
                 >
@@ -907,6 +921,12 @@ const Superadmin = () => {
                     <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
                     <div className="text-white text-sm">Unverified Agents</div>
                     <div className="text-3xl font-bold text-white mb-1">1</div>
+                </div>
+                <div className="bg-red-700 flex items-center px-2 gap-2 rounded-sm shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl" onClick={()=>{navigate("/superadmin/wallets")}}>
+                    <div className="text-4xl mb-1 bg-red-300 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                    <CiWallet className='text-3xl font-bold text-white mb-1 mt-1' />
+                    <div className="text-white text-sm">Wallets</div>
+                    {/* <div className="text-3xl font-bold text-white mb-1">1</div> */}
                 </div>
                 </div>
             {loading ? (
@@ -1331,6 +1351,19 @@ const Superadmin = () => {
             )}
           </div>
         </div>
+      </div>
+    </div>
+  );
+
+  const renderWallets = () => (
+    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+      <div className="px-4 py-6 sm:px-0">
+        <AgentWalletList
+          onRechargeClick={(wallet) => {
+            setSelectedWalletAgent(wallet);
+            setRechargeModalOpen(true);
+          }}
+        />
       </div>
     </div>
   );
@@ -1874,6 +1907,8 @@ const Superadmin = () => {
         return renderCustomerFormFields();
       case 'itr':
         return renderITR();
+      case 'wallets':
+        return renderWallets();
       default:
         return renderDashboard();
     }
@@ -3778,6 +3813,25 @@ const Superadmin = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Recharge Modal */}
+      {rechargeModalOpen && selectedWalletAgent && (
+        <RechargeModal
+          isOpen={rechargeModalOpen}
+          onClose={() => {
+            setRechargeModalOpen(false);
+            setSelectedWalletAgent(null);
+          }}
+          agent={selectedWalletAgent}
+          onRechargeSuccess={async () => {
+            setRechargeModalOpen(false);
+            setSelectedWalletAgent(null);
+            // Refresh wallet list
+            const walletsData = await getAllAgentWallets();
+            // You may want to refetch or update local state here
+          }}
+        />
       )}
 
     </div>

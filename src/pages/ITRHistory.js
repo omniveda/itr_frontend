@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useActionState } from 'react';
 import { getITRs } from '../api/itr';
 import { FaFileDownload } from "react-icons/fa";
-import { CiFilter } from "react-icons/ci"
+import { CiFilter } from "react-icons/ci";
+import { getWalletBalance } from '../api/wallet';
+import LowBalanceAlert from '../components/wallet/LowBalanceAlert';
 
 export default function ITRHistory() {
   const [itrs, setItrs] = useState([]);
@@ -30,6 +32,9 @@ export default function ITRHistory() {
         const data = await getITRs();
         const account = JSON.parse(localStorage.getItem('user'));
         setWbalance(account.wbalance);
+        // Fetch current wallet balance from API
+        const walletData = await getWalletBalance();
+        setWbalance(walletData.balance);
         // Filter for completed ITRs only
         // const completedITRs = data.filter(itr => itr.status === 'Completed');
         setItrs(data);
@@ -94,6 +99,13 @@ export default function ITRHistory() {
   return (
     <div className="flex-1 ml-64 bg-purple-100 min-h-screen p-5">
       <div className="max-w-7xl mx-auto">
+        {/* Low Balance Alert */}
+        <LowBalanceAlert 
+          balance={wbalance} 
+          threshold={1000}
+          onTopUpClick={() => alert('Please contact superadmin for wallet recharge')}
+        />
+        
         <div className="bg-white rounded-xl shadow-lg p-6">
           <h1 className="text-3xl font-bold text-gray-900 mb-6">ITR History</h1>
 
@@ -356,6 +368,6 @@ export default function ITRHistory() {
           </div>
         </div>
       )}
-    </div>
+      </div>
   );
 }

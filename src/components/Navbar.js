@@ -5,6 +5,8 @@ import { getSubadminPermissions } from '../api/subadmin';
 import { getAgentPermissions } from '../api/agent';
 import logo from '../Assets/jba-logo.png';
 import { CiWallet } from "react-icons/ci";
+import { getWalletBalance,getWalletTransactions } from '../api/wallet';
+import WalletCard from './wallet/WalletCard';
 
 const Navbar = () => {
   const { logout } = useContext(AuthContext);
@@ -17,11 +19,58 @@ const Navbar = () => {
   // console.log(activeNav2);
   const [subadminPermissions, setSubadminPermissions] = useState([]);
   const [agentPermissions, setAgentPermissions] = useState([]);
+  const [walletBalance, setWalletBalance] = useState(user?.wbalance || 0);
+  const [showWallet,setShowWallet] = useState(false);
+  const[fetchtransactiondata,SetFetchTransactionData] = useState(false);
+  const [walletTransaction,setWalletTransaction] = useState([]);
+
+  useEffect(()=> {
+    // Debounce fetching wallet transactions to avoid rapid repeated calls when `user` changes
+     if (user?.isagent !== "verified") return;
+     if(!fetchtransactiondata) return;
+    let mounted = true;
+    const timeout = setTimeout(() => {
+      (async () => {
+        try {
+          const walletTransaction = await getWalletTransactions();
+          if (!mounted) return;
+          setWalletTransaction(walletTransaction);
+        } catch (err) {
+          console.error('Failed to fetch wallet transactions:', err);
+        }
+      })();
+    }, 500); // 500ms debounce
+
+    return () => {
+      mounted = false;
+      clearTimeout(timeout);
+    };
+  },[user]);
 
   useEffect(() => {
     const timeout = setTimeout(() => {
       const isSubadmin = user && (user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
       const isAgent = user && (user.isagent === 'verified' || user.isagent === true || user.isagent === 'true');
+
+      if (isAgent) {
+        // Fetch wallet balance for agent
+        const fetchWalletBalance = async () => {
+          try {
+            const walletData = await getWalletBalance();
+            
+            setWalletBalance(walletData.balance);
+            
+          } catch (error) {
+            console.error('Failed to fetch wallet balance:', error);
+          }
+        };
+        
+        fetchWalletBalance();
+        
+        // Refresh wallet balance every 2 minutes
+        const walletInterval = setInterval(fetchWalletBalance, 2 * 60 * 1000);
+        window.walletInterval = walletInterval;
+      }
 
       if (isSubadmin) {
         const fetchPermissions = () => {
@@ -90,6 +139,7 @@ const Navbar = () => {
       clearTimeout(timeout);
       if (window.subadminInterval) clearInterval(window.subadminInterval);
       if (window.agentInterval) clearInterval(window.agentInterval);
+      if (window.walletInterval) clearInterval(window.walletInterval);
     };
   }, [user]);
 
@@ -125,7 +175,11 @@ const Navbar = () => {
         </div>
         <div className="flex items-center gap-6">
           <span className="text-gray-700 font-medium">Welcome, {user.name || user.username}</span>
-          {isAgentVerified && isAgentVerified && <span className="text-gray-700 font-medium flex items-center bg-gray-300 px-2 py-1 rounded-xl"><CiWallet className='text-white h-[25px] w-[25px]'/> <span className="text-white font-bold">₹ {user.wbalance}</span></span>}
+          {isAgentVerified && <span onClick={()=>{setShowWallet(true)
+            SetFetchTransactionData(true)
+          }} className={`text-white font-medium hover:bg-gray-500 cursor-pointer shadow-xl hover:shadow-sm flex items-center px-3 py-1 rounded-xl ${
+            walletBalance < 1000 ? 'bg-red-500' : 'bg-gray-700'
+          }`}><CiWallet className='h-[25px] w-[25px]'/> <span className="font-bold">₹ {parseFloat(walletBalance || 0).toFixed(2)}</span></span>}
           <button
             onClick={logout}
             className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md font-medium transition duration-300 ease-in-out"
@@ -371,6 +425,12 @@ const Navbar = () => {
 
       {/* Spacer to prevent content being hidden under fixed navbar */}
       <div className="h-16"></div>
+  {showWallet&&(<WalletCard
+    balance={walletBalance}
+    setShowWallet={setShowWallet}
+    walletTransaction={walletTransaction}
+    SetFetchTransactionData={SetFetchTransactionData}
+    />)}
     </div>
   );
 };

@@ -78,6 +78,7 @@ function App() {
             <Route path="/superadmin/reports" element={<Superadmin />} />
             <Route path="/superadmin/customer-form-fields" element={<Superadmin />} />
             <Route path="/superadmin/ITR" element={<Superadmin />} />
+            <Route path="/superadmin/wallets" element={<Superadmin />} />
             <Route path="*" element={<Navigate to="/superadmin" replace />} />
           </>
         ) : user.issubadmin ? (

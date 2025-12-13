@@ -24,6 +24,7 @@ export const usePayment = (walletBalance,getWalletBalance, setWalletBalance, set
             }
             try {
                 const result = await processPayment({ customerIds, amount: totalAmount, paymentMethod: 'wallet',customerAsstYears, yearswithcustomers });
+                // Removed unnecessary call to payForITR
                 console.log("asstYear",customerAsstYears);
                 alert(result.message);
                 const walletData = await getWalletBalance();
@@ -41,7 +42,7 @@ export const usePayment = (walletBalance,getWalletBalance, setWalletBalance, set
                 console.log("set unpaidcustomers");
                 setCurrentPaymentIds([]);
                 console.log("setcurrentpaymentids");
-                navigate('/itr-application');
+                window.location.href ="itr-application";
             } catch (error) {
                 console.error("Error processing wallet payment:", error);
                 alert('Payment failed by wallet.');
