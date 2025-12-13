@@ -220,6 +220,14 @@ const Navbar = () => {
           </button>
           <p className='border'></p>
           <button
+            onClick={() => navigate('/superadmin/wallets')}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+          >
+            <i className="fas fa-user-tie mr-3"></i>
+            Wallets
+          </button>
+          <p className='border'></p>
+          <button
             onClick={() => navigate('/superadmin/subadmins')}
             className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
           >
@@ -271,17 +279,18 @@ const Navbar = () => {
         </aside>
       ) : isCA ? (
         // CA left-nav: only show ITRs Assigned
-        <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col p-6 space-y-4 z-40">
-          <h3 className="text-gray-700 font-semibold text-lg">CA Panel</h3>
+        <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col py-6 space-y-4 z-40">
+          <h3 className="text-gray-700 font-semibold px-6 text-lg">CA Panel</h3>
           <button
             onClick={() => navigate('/ca')}
-            className={`text-left px-4 py-3 rounded-md transition ${
+            className={`text-left px-4 mx-2 py-2 rounded-md bg-[#7A306D] text-white transition ${
               activeNav === 'ca' ? 'bg-purple-900 text-white' : 'hover:bg-[#7A306D] hover:text-white'
             }`}
           >
             <i className="fas fa-file-alt mr-3"></i>
             ITRs Assigned
           </button>
+          <p className='border w-full border-gray-300'></p>
         </aside>
       ) : isSubadmin ? (
         // Subadmin left-nav: show subadmin specific links based on permissions

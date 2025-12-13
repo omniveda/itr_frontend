@@ -15,6 +15,7 @@ const Superadmin = () => {
   const location = useLocation();
   const [activeSection, setActiveSection] = useState('dashboard');
   const [agents, setAgents] = useState([]);
+  const [agentFilter, setAgentFilter] = useState('all');
   const [subadmins, setSubadmins] = useState([]);
   const [cas, setCas] = useState([]);
   const [customers, setCustomers] = useState([]);
@@ -58,6 +59,7 @@ const Superadmin = () => {
   const [changePasswordForm, setChangePasswordForm] = useState({ password: '' });
   const [viewPasswordData, setViewPasswordData] = useState({ username: '', password: '' });
   const [itrs, setItrs] = useState([]);
+  const [itrFilter, setItrFilter] = useState('all');
   const [showCustomerAllotModal, setShowCustomerAllotModal] = useState(false);
   const [selectedSubadminForAllot, setSelectedSubadminForAllot] = useState(null);
   const [selectedCustomers, setSelectedCustomers] = useState([]);
@@ -900,27 +902,51 @@ const Superadmin = () => {
     </div>
   );
 
-  const renderAgents = () => (
+  const renderAgents = () => {
+    const verifiedCount = agents.filter(a => a.isagent === 'verified').length;
+    const unverifiedCount = agents.filter(a => a.isagent !== 'verified').length;
+    const filteredAgents = agents.filter(a => {
+      if (agentFilter === 'all') return true;
+      if (agentFilter === 'verified') return a.isagent === 'verified';
+      if (agentFilter === 'unverified') return a.isagent !== 'verified';
+      return true;
+    });
+    return (
     <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
       <div className="px-4 py-6 sm:px-0">
         <div className="bg-white shadow rounded-lg">
           <div className="px-4 py-5 sm:p-6">
             <div className='flex items-center gap-3 mb-2'>
             <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All Agents</h3>
-            <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <div className="text-white text-sm">Total Agents</div>
-                    <div className="text-3xl font-bold text-white mb-1">{agents.length}</div>
+            <div
+              role="button"
+              aria-pressed={agentFilter === 'all'}
+              onClick={() => setAgentFilter('all')}
+              className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${agentFilter === 'all' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+            >
+              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+              <div className="text-white text-sm">Total Agents</div>
+              <div className="text-3xl font-bold text-white mb-1">{agents.length}</div>
+            </div>
+                <div
+                  role="button"
+                  aria-pressed={agentFilter === 'verified'}
+                  onClick={() => setAgentFilter('verified')}
+                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${agentFilter === 'verified' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                >
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-white text-sm">Verified Agents</div>
+                  <div className="text-3xl font-bold text-white mb-1">{verifiedCount}</div>
                 </div>
-                <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <div className="text-white text-sm">Verified Agents</div>
-                    <div className="text-3xl font-bold text-white mb-1">1</div>
-                </div>
-                <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <div className="text-white text-sm">Unverified Agents</div>
-                    <div className="text-3xl font-bold text-white mb-1">1</div>
+                <div
+                  role="button"
+                  aria-pressed={agentFilter === 'unverified'}
+                  onClick={() => setAgentFilter('unverified')}
+                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${agentFilter === 'unverified' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                >
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-white text-sm">Unverified Agents</div>
+                  <div className="text-3xl font-bold text-white mb-1">{unverifiedCount}</div>
                 </div>
                 <div className="bg-red-700 flex items-center px-2 gap-2 rounded-sm shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl" onClick={()=>{navigate("/superadmin/wallets")}}>
                     <div className="text-4xl mb-1 bg-red-300 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
@@ -933,6 +959,8 @@ const Superadmin = () => {
               <p>Loading agents...</p>
             ) : agents.length === 0 ? (
               <p>No agents found.</p>
+            ) : filteredAgents.length === 0 ? (
+              <p>No agents match the selected filter.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-gray-200">
@@ -946,7 +974,7 @@ const Superadmin = () => {
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
-                    {agents.map((agent) => (
+                    {filteredAgents.map((agent) => (
                       <tr key={agent.id}>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{agent.name}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mobile_no}</td>
@@ -995,6 +1023,7 @@ const Superadmin = () => {
       </div>
     </div>
   );
+  };
 
   const renderSubadmins = () => (
     <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
@@ -1003,12 +1032,16 @@ const Superadmin = () => {
           <div className="px-4 py-5 sm:p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg leading-6 font-medium text-gray-900">All Subadmins</h3>
-              <button
+              <div className='flex'>
+                <div>
+                  
+                </div>
+                 <button
                 onClick={openCreateModal}
                 className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm font-medium"
               >
                 Create Subadmin
-              </button>
+              </button></div>
             </div>
             {loading ? (
               <p>Loading subadmins...</p>
@@ -1058,7 +1091,7 @@ const Superadmin = () => {
                                     <button
                                       key={perm}
                                       onClick={() => handleManageSubadminAgentPermissions(subadmin)}
-                                      className="text-white hover:text-blue-900 bg-green-600 rounded-xl px-2 py-2 "
+                                      className="text-white hover:text-blue-900 bg-green-600 hover:bg-green-500 rounded-xl px-2 py-2 "
                                     >
                                       {perm}
                                     </button>
@@ -1068,14 +1101,14 @@ const Superadmin = () => {
                                     <button
                                       key={perm}
                                       onClick={() => handleManageSubadminCustomerPermissions(subadmin)}
-                                      className="text-white hover:text-blue-900  bg-blue-600 px-2 py-2 rounded-xl"
+                                      className="text-white hover:text-blue-900  bg-green-600 hover:bg-green-500 px-2 py-2 rounded-xl"
                                     >
                                       {perm}
                                     </button>
                                   );
                                 } else {
                                   return (
-                                    <span key={perm} className="text-gray-500">{perm}</span>
+                                    <span key={perm} className="text-white text-center items-center  bg-blue-600 px-2 py-2 rounded-xl">{perm}</span>
                                   );
                                 }
                               })}
@@ -1786,38 +1819,73 @@ const Superadmin = () => {
     </div>
   );
 
-  const renderITR = () => (
+  const renderITR = () => {
+    const normalize = (s) => (s || '').toLowerCase();
+    const completedCount = itrs.filter(i => normalize(i.status) === 'completed').length;
+    const inProgressCount = itrs.filter(i => normalize(i.status).includes('progress') || normalize(i.status) === 'e-verification').length;
+    const pendingCount = itrs.length - completedCount - inProgressCount;
+    const filteredItrs = itrs.filter(itr => {
+      const s = normalize(itr.status);
+      if (itrFilter === 'all') return true;
+      if (itrFilter === 'completed') return s === 'completed';
+      if (itrFilter === 'inprogress') return s.includes('progress') || s === 'e-verification';
+      if (itrFilter === 'pending') return s === 'pending' || (!s || (s !== 'completed' && !s.includes('progress') && s !== 'e-verification'));
+      return true;
+    });
+    return (
     <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
       <div className="px-4 py-6 sm:px-0">
         <div className="bg-white shadow rounded-lg">
           <div className="px-4 py-5 sm:p-6">
             <div className='flex mb-2 gap-2 item-center'>
             <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All ITRs</h3>
-            <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <div className="text-white text-sm">Total ITR</div>
-                    <div className="text-3xl font-bold text-white mb-1">{itrs.length}</div>
-                </div>
-                <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <div className="text-white text-sm">Completed</div>
-                    <div className="text-3xl font-bold text-white mb-1">2</div>
-                </div>
-                <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <div className="text-white text-sm">In Progress</div>
-                    <div className="text-3xl font-bold text-white mb-1">1</div>
-                </div>
-                <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <div className="text-white text-sm">Pending</div>
-                    <div className="text-3xl font-bold text-white mb-1">1</div>
-                </div>
+            <div
+              role="button"
+              aria-pressed={itrFilter === 'all'}
+              onClick={() => setItrFilter('all')}
+              className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'all' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+            >
+              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+              <div className="text-white text-sm">Total ITR</div>
+              <div className="text-3xl font-bold text-white mb-1">{itrs.length}</div>
+            </div>
+            <div
+              role="button"
+              aria-pressed={itrFilter === 'completed'}
+              onClick={() => setItrFilter('completed')}
+              className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'completed' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+            >
+              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+              <div className="text-white text-sm">Completed</div>
+              <div className="text-3xl font-bold text-white mb-1">{completedCount}</div>
+            </div>
+            <div
+              role="button"
+              aria-pressed={itrFilter === 'inprogress'}
+              onClick={() => setItrFilter('inprogress')}
+              className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'inprogress' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+            >
+              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+              <div className="text-white text-sm">In Progress</div>
+              <div className="text-3xl font-bold text-white mb-1">{inProgressCount}</div>
+            </div>
+            <div
+              role="button"
+              aria-pressed={itrFilter === 'pending'}
+              onClick={() => setItrFilter('pending')}
+              className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'pending' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+            >
+              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+              <div className="text-white text-sm">Pending</div>
+              <div className="text-3xl font-bold text-white mb-1">{pendingCount}</div>
+            </div>
             </div>
             {loading ? (
               <p>Loading ITRs...</p>
             ) : itrs.length === 0 ? (
               <p>No ITRs found.</p>
+            ) : filteredItrs.length === 0 ? (
+              <p>No ITRs match the selected filter.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-gray-200">
@@ -1832,7 +1900,7 @@ const Superadmin = () => {
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
-                    {itrs.map((itr) => (
+                    {filteredItrs.map((itr) => (
                       <tr key={itr.id}>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{itr.id}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.customer_name || 'N/A'}</td>
@@ -1884,6 +1952,7 @@ const Superadmin = () => {
       </div>
     </div>
   );
+  };
 
   const renderContent = () => {
     switch (activeSection) {
@@ -1991,7 +2060,7 @@ const Superadmin = () => {
                 Manage Permissions for {selectedSubadmin?.username}
               </h3>
               <div className="space-y-4">
-                {['manage_agents', 'view_reports', 'manage_payments', 'manage_itr'].map((permission) => (
+                {['manage_agents', 'view_reports', 'manage_payments', 'manage_itr', 'manage_chat_room'].map((permission) => (
                   <div key={permission} className="flex items-center">
                     <input
                       type="checkbox"

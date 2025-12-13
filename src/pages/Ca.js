@@ -103,7 +103,7 @@ export default function Ca() {
 
   return (
     <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16">
-      <div className="max-w-5xl mx-auto p-5">
+      <div className="max-w-7xl mx-auto p-5">
         <div className="bg-white p-5 rounded-xl shadow-lg mb-7 flex justify-between items-center">
           <div className="text-2xl font-bold text-gray-800">CA Dashboard</div>
         </div>
@@ -124,7 +124,7 @@ export default function Ca() {
                 <div className={`px-2 ${activeFilter === 'filled' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('filled')}>
                     <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
                     <div className="text-white text-sm">Filled</div>
-                    <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'E-verification').length}</div>
+                    <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'E-verification').length + assignedItrs.filter(itr=>itr.itr_status === "Completed").length}</div>
                 </div>
                 <div className={`px-2 ${activeFilter === 'pending' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('pending')}>
                     <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
@@ -147,7 +147,7 @@ export default function Ca() {
               {assignedItrs.filter(item => {
                 if (activeFilter === 'all') return true;
                 if (activeFilter === 'in-progress') return item.itr_status === 'In Progress';
-                if (activeFilter === 'filled') return item.itr_status === 'E-verification';
+                if (activeFilter === 'filled') return (item.itr_status === ('E-verification')|| item.itr_status === ("Completed"));
                 return true;
               }).map(item => (
                 <tr key={item.customer_id}>
@@ -184,8 +184,8 @@ Filled
 </button>
 )
 )}
-                  </td>
-                  {(item.itr_status!=="Rejected")?<td className="p-3 text-left border-b border-gray-200">
+                  </td>{!(item.itr_status==="Completed" || item.itr_status==="E-verfication")&&
+                  ((item.itr_status!=="Rejected")?<td className="p-3 text-left border-b border-gray-200">
                     <button
                       className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-xs"
                       onClick={() => {
@@ -201,7 +201,7 @@ Filled
                         setIsRejectedOpen(true);
                       }}
                     >Rejected</button>
-                  </td>}
+                  </td>)}
                   <td className="p-3 text-left border-b border-gray-200">
                     {/* <button
                       className={`px-3 py-1 rounded text-xs ${(item.itr_ca_doc1 || item.itr_ca_doc2 || item.itr_ca_doc3) && (item.itr_ca_doc1?.startsWith('http') || item.itr_ca_doc2?.startsWith('http') || item.itr_ca_doc3?.startsWith('http')) ? 'bg-blue-500 text-white hover:bg-blue-600' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}
@@ -222,7 +222,7 @@ Filled
           {/* Details Modal */}
           {selectedCustomer && (
             <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
-              <div className="bg-white rounded-lg shadow-lg p-6 min-w-[320px] max-w-[90vw] relative">
+              <div className="bg-white rounded-lg grid grid-cols-2 shadow-lg p-6 min-w-[320px] max-w-[90vw] relative">
                 <button
                   className="absolute top-2 right-2 text-gray-500 hover:text-gray-700 text-xl"
                   onClick={() => setSelectedCustomer(null)}
@@ -242,6 +242,10 @@ Filled
                 {selectedCustomer.customer_last_ay_income && <div className="mb-2"><b>Lasy Ay Income:</b> {selectedCustomer.customer_last_ay_incomecustomer_last_ay_income}</div>}
                 <div className='mb-2'><b>Assessment Year:</b> {selectedCustomer.itr_asst_year}</div>
                 {selectedCustomer.customer_attachment_1 && <div className="mb-2"><b>Attachment 1:</b> <button onClick={() => handlePreview(selectedCustomer.customer_attachment_1)} className="text-blue-600 underline">View</button></div>}
+                {selectedCustomer.customer_attachment_2 && <div className="mb-2"><b>Attachment 2:</b> <button onClick={() => handlePreview(selectedCustomer.customer_attachment_2)} className="text-blue-600 underline">View</button></div>}
+                {selectedCustomer.customer_attachment_3 && <div className="mb-2"><b>Attachment 3:</b> 
+                <button onClick={() => handlePreview(selectedCustomer.customer_attachment_3)} className="text-blue-600 underline">View</button></div>}
+                {selectedCustomer.Subadmin_doc1 && <div className="mb-2"><b>Document:</b> <button onClick={() => handlePreview(selectedCustomer.Subadmin_doc1)} className="text-blue-600 underline">View</button></div>}
                 <div className="mb-2"><b>CA Documents:</b></div>
                 {selectedCustomer.itr_ca_doc1 && (
                   <div className="mt-1 flex items-center space-x-2">

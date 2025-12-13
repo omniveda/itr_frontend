@@ -166,7 +166,7 @@ const ItrManagementView = ({
                                 >
                                     Edit
                                 </button>:<button className='bg-gray-300 text-white border rounded-md text-sm mr-2 px-2 py-1'>Edit</button>}
-                                <select className="px-2 py-1 border border-gray-300 rounded text-sm">
+                                <select className="px-2 w-[40%] py-1 border border-gray-300 rounded text-sm">
                                     <option value="">ITR History</option>
                                     {itrs.filter(itr => itr.customer_id === customer.id).map(itr => (
                                         <option key={itr.id} value={itr.id}>
