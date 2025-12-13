@@ -56,6 +56,33 @@ export const getSubadminPermissions = async () => {
   }
 };
 
+export const getAgents = async () => {
+  try {
+    const response = await API.get('/subadmin/agents');
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to fetch agents';
+  }
+};
+
+export const getSubadminAgentPermissions = async () => {
+  try {
+    const response = await API.get('/subadmin/agent-permissions');
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to fetch subadmin agent permissions';
+  }
+};
+
+export const toggleAgentVerification = async (agentId) => {
+  try {
+    const response = await API.put(`/subadmin/agents/${agentId}/verify`);
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to toggle agent verification';
+  }
+};
+
 export const getCustomersITR = async () => {
   try {
     const response = await API.get('/subadmin/customers-itr');
