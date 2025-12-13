@@ -318,7 +318,7 @@ const Navbar = () => {
               Manage ITRs
             </button>
           )}
-          <p className='border'/>
+          {subadminPermissions.includes('manage_itr') && <p className='border'/>}
           {subadminPermissions.includes('manage_customers') && (
             <button
               onClick={() => window.location.href=('/subadmin/customers')}
@@ -330,7 +330,7 @@ const Navbar = () => {
               Customers
             </button>
           )}
-          {/* <p className='border'/> */}
+          {subadminPermissions.includes('manage_customers') && <p className='border'/>}
           {subadminPermissions.includes('manage_agents') && (
             <button
               onClick={() => window.location.href=('/subadmin/agents')}
@@ -342,23 +342,23 @@ const Navbar = () => {
               Agents
             </button>
           )}
-          {/* <p className='border'/> */}
-          {subadminPermissions.includes('manage_settings') && (
+          {subadminPermissions.includes('manage_agents') && <p className='border'/>}
+          {subadminPermissions.includes('manage_chat_room') && (
             <button
               onClick={() => window.location.href=('/subadmin/settings')}
-              className={`text-left px-4 py-3 rounded-md transition ${
+              className={`text-left px-4 mx-2 py-3 rounded-md transition ${
                 activeNav2 === 'manage-settings' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
               }`}
             >
               <i className="fas fa-sliders-h mr-3"></i>
-              Settings
+              Manage Chat Room
             </button>
           )}
-          {/* <p className='border'/> */}
-          {subadminPermissions.includes('manage_reports') && (
+          {subadminPermissions.includes('manage_chat_room') && <p className='border'/>}
+          {subadminPermissions.includes('view_reports') && (
             <button
               onClick={() => window.location.href=('/subadmin/reports')}
-              className={`text-left px-4 py-3 rounded-md transition ${
+              className={`text-left px-4 mx-2 py-3 rounded-md transition ${
                 activeNav2 === 'manage-reports' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
               }`}
             >
@@ -366,7 +366,7 @@ const Navbar = () => {
               Reports
             </button>
           )}
-          {/* <p className='border'/> */}
+          {subadminPermissions.includes('view_reports') && <p className='border'/> }
           {subadminPermissions.includes('manage_payments') && (
             <button
               onClick={() => window.location.href=('/subadmin/payments')}
