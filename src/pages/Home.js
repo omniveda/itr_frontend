@@ -296,32 +296,8 @@ export default function Home(){
                 <div className="flex-1 ml-64">
                     <div className="bg-white flex p-5 gap-2 rounded-xl shadow-lg mb-2">
                         <h4 className="text-3xl font-semibold text-gray-900 mb-2">Agent Dashboard</h4>
-                        <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <div className="text-white text-sm">Total ITR</div>
-                    <div className="text-3xl font-bold text-white mb-1">{itrs.length}</div>
-                </div>
-                <div className=" px-2 bg-[#AF83A7] flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
-                    <div className="text-white text-sm">Total Customers</div>
-                    <div className="text-3xl font-bold text-white mb-1">{customers.length}</div>
-                </div>
-                <div className="bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-exclamation-triangle"></i></div>
-                    <div className="text-white text-sm">Due Customers (FY 2024-25)</div>
-                    <div className="text-3xl font-bold text-white mb-1">{customers.length - itrs.length}</div>
-                </div>
+                        
                     </div>
-
-                    {/* {activeView === 'dashboard' && (
-                        <DashboardView
-                            itrs={itrs}
-                            customers={customers}
-                            walletBalance={walletBalance}
-                            user={user}
-                            openPaymentModal={openPaymentModal}
-                        />
-                    )} */}
 
                     {activeView === 'itr' && (
                         <ItrManagementView

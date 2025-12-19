@@ -1,5 +1,8 @@
-    import {React,useState,useEffect} from 'react';
-    import { FaSearch } from "react-icons/fa";
+import { React, useState, useEffect } from 'react';
+import { FaSearch } from "react-icons/fa";
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { FaFileDownload } from "react-icons/fa";
 
 const ItrManagementView = ({
     customers,
@@ -18,7 +21,7 @@ const ItrManagementView = ({
     const [itrsData, setItrsData] = useState({});
     const [searchQuery, setSearchQuery] = useState('');
     const [filterType, setFilterType] = useState('all');
-    const [year,setYear]=useState('2025-26');
+    const [year, setYear] = useState('2025-26');
     useEffect(() => {
         setItrsData(itrs.length > 0 ? itrs[0] : {});
     }, [itrs]);
@@ -47,15 +50,60 @@ const ItrManagementView = ({
         return true;
     }).sort((a, b) => b.id - a.id);
 
-        const handlesubadminsend = (id) => {
-            return itrs.some(itr => itr.customer_id === id && itr.asst_year === year);
-        };
+    const handlesubadminsend = (id) => {
+        return itrs.some(itr => itr.customer_id === id && itr.asst_year === year);
+    };
 
-        const handleAgentEditPermission = (customerId) => {
-            const itr = itrs.find(itr => itr.customer_id === customerId);
-            return itr ? itr.agentedit : false;
-        }
-        console.log("customerPaymentStatuses",customerPaymentStatuses);
+    const handleAgentEditPermission = (customerId) => {
+        const itr = itrs.find(itr => itr.customer_id === customerId);
+        return itr ? itr.agentedit : false;
+    }
+
+
+    const handleDownloadDueCustomers = (e) => {
+        e.stopPropagation(); // Prevent filter change when clicking download
+
+        // Filter due customers for the current year
+        const dueCustomers = customers.filter(customer => {
+
+            return !itrs.some(itr => itr.customer_id === customer.id);
+        });
+
+        const doc = new jsPDF();
+
+        // Title
+        doc.setFontSize(18);
+        doc.text(`Due Customers List - ${year}`, 14, 22);
+        doc.setFontSize(11);
+        doc.setTextColor(100);
+
+        // Table
+        const tableColumn = ["ID", "Name", "Mobile", "PAN Number"];
+        const tableRows = [];
+
+        dueCustomers.forEach(customer => {
+            const customerData = [
+                customer.id,
+                customer.name,
+                customer.mobile_no || "N/A",
+                customer.pan_number || "N/A",
+            ];
+            tableRows.push(customerData);
+        });
+
+        autoTable(doc, {
+            head: [tableColumn],
+            body: tableRows,
+            startY: 30,
+            theme: 'grid',
+            headStyles: { fillColor: [122, 48, 109] }, // Matching theme color #7A306D
+        });
+
+        doc.save(`Due_Customers_${year}.pdf`);
+    };
+
+    console.log("customerPaymentStatuses", customerPaymentStatuses);
+    console.log("customerAsstYears", customerAsstYears);
 
     return (
         <div className="bg-white p-6 rounded-xl shadow-lg mb-8">
@@ -64,30 +112,28 @@ const ItrManagementView = ({
                 Customer Management
                 <div
                     onClick={() => setFilterType('all')}
-                    className={`p-2 flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:translate-y-1 ${
-                        filterType === 'all' ? 'bg-[#AF83A7] ring-2 ring-white' : 'bg-[#7A306D] hover:bg-[#95598A]'
-                    }`}
+                    className={`p-2 flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:translate-y-1 ${filterType === 'all' ? 'bg-[#AF83A7] ring-2 ring-white' : 'bg-[#7A306D] hover:bg-[#95598A]'
+                        }`}
                 >
                     <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
-                    <div className="text-white text-sm">All Customers</div>
+                    <div className="text-white text-sm">All Customers ({customers.length})</div>
                 </div>
                 <div
                     onClick={() => setFilterType('due')}
-                    className={`p-2 flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:translate-y-1 ${
-                        filterType === 'due' ? 'bg-[#AF83A7] ring-2 ring-white' : 'bg-[#7A306D] hover:bg-[#95598A]'
-                    }`}
+                    className={`p-2 flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:translate-y-1 ${filterType === 'due' ? 'bg-[#AF83A7] ring-2 ring-white' : 'bg-[#7A306D] hover:bg-[#95598A]'
+                        }`}
                 >
                     <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
-                    <div className="text-white text-sm">Due Customers</div>
+                    <div className="text-white text-sm">Pending for renewals ({customers.length - itrs.length})</div>
+                    <div onClick={handleDownloadDueCustomers} className="bg-green-500 hover:bg-green-600 px-2 py-1 rounded text-xs text-white transition-colors"><FaFileDownload /></div>
                 </div>
                 <div
                     onClick={() => setFilterType('filled')}
-                    className={`p-2 flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:translate-y-1 ${
-                        filterType === 'filled' ? 'bg-[#AF83A7] ring-2 ring-white' : 'bg-[#7A306D] hover:bg-[#95598A]'
-                    }`}
+                    className={`p-2 flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:translate-y-1 ${filterType === 'filled' ? 'bg-[#AF83A7] ring-2 ring-white' : 'bg-[#7A306D] hover:bg-[#95598A]'
+                        }`}
                 >
                     <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
-                    <div className="text-white text-sm">Filled Customers</div>
+                    <div className="text-white text-sm">Filled ITRs ({itrs.length})</div>
                 </div>
             </div>
             <div className="flex gap-3 mb-5">
@@ -99,7 +145,7 @@ const ItrManagementView = ({
                     onChange={(e) => setSearchQuery(e.target.value)}
                 />
                 <button className="bg-[#7A306D] text-white px-5 py-3 rounded-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-lg"><FaSearch />
-</button>
+                </button>
             </div>
             <table className="w-full border-collapse mt-4">
                 <thead>
@@ -145,7 +191,8 @@ const ItrManagementView = ({
                                     onChange={(e) => {
                                         const year = e.target.value;
                                         handleAsstYearChange(customer.id, e.target.value)
-                                        setYear(year)}}
+                                        setYear(year)
+                                    }}
                                     className="px-2 py-1 border border-gray-300 rounded text-sm"
                                 >
                                     <option value="2023-24">2023-24</option>
@@ -165,7 +212,7 @@ const ItrManagementView = ({
                                     className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm mr-2"
                                 >
                                     Edit
-                                </button>:<button className='bg-gray-300 text-white border rounded-md text-sm mr-2 px-2 py-1'>Edit</button>}
+                                </button> : <button className='bg-gray-300 text-white border rounded-md text-sm mr-2 px-2 py-1'>Edit</button>}
                                 <select className="px-2 w-[40%] py-1 border border-gray-300 rounded text-sm">
                                     <option value="">ITR History</option>
                                     {itrs.filter(itr => itr.customer_id === customer.id).map(itr => (
@@ -176,7 +223,7 @@ const ItrManagementView = ({
                                 </select>
                             </td>
                             <td className="px-4 py-3 text-left text-[green] border-b border-gray-300">
-                                {(customerPaymentStatuses[customer.id]?.paid === 1 && customerPaymentStatuses[customer.id]?.asst_year === year) ? 'Paid' : ''}
+                                {customerPaymentStatuses[customer.id]?.some(row => row.paid === 1 && row.asst_year === (year)) ? 'Paid' : ''}
                             </td>
                         </tr>
                     ))}

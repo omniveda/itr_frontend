@@ -48,7 +48,8 @@ export default function CustomerForm() {
   const [previewFile, setPreviewFile] = useState('');
   const [previewType, setPreviewType] = useState('');
   const [customerFormFields, setCustomerFormFields] = useState([]);
-  const [agentinfo,setAgentInfo] = useState({});
+  const [agentinfo, setAgentInfo] = useState({});
+  const [feesCharge, setFeesCharge] = useState('');
   const navigate = useNavigate();
 
   // Memoize blob URLs for attachments to prevent repeated creation
@@ -74,7 +75,7 @@ export default function CustomerForm() {
     };
   }, [attachmentUrls]);
 
-  useEffect(()=>{
+  useEffect(() => {
     const response = localStorage.getItem('user');
     const user = JSON.parse(response);
     setAgentInfo(user);
@@ -95,7 +96,7 @@ export default function CustomerForm() {
       setWalletBalance(user.wbalance);
     }
 
-    
+
     // Fetch customer form fields settings
     const fetchFormFields = async () => {
       try {
@@ -161,6 +162,26 @@ export default function CustomerForm() {
     setPreviewType('');
   };
 
+  useEffect(() => {
+    const calculateLateFee = () => {
+      const baseCharge = parseFloat(agentinfo.file_charge) || 0;
+      let totalCharge = baseCharge;
+
+      if (formData.asst_year_3yr === '2023-24') {
+        totalCharge = baseCharge + 200;
+      } else if (formData.asst_year_3yr === '2024-25') {
+        totalCharge = baseCharge + 100;
+      } else if (formData.asst_year_3yr === '2025-26') {
+        totalCharge = baseCharge;
+      }
+
+      setFeesCharge(totalCharge);
+      setFormData(prev => ({ ...prev, file_charge: totalCharge }));
+    };
+
+    calculateLateFee();
+  }, [formData.asst_year_3yr, agentinfo.file_charge]);
+
 
 
   const handlePayment = async () => {
@@ -169,16 +190,17 @@ export default function CustomerForm() {
 
     // Process payment and create customer
     if (paymentMethod === 'wallet') {
-      if (walletBalance < parseFloat(formData.file_charge || 0)) {
+      if (walletBalance < parseFloat(feesCharge || 0)) {
         setMessage('Insufficient wallet balance');
         setLoading(false);
         return;
       }
       try {
+        await (formData.file_charge = feesCharge);
         const response = await createCustomerWithPayment(formData, paymentMethod);
 
         // Update local wallet balance after successful payment
-        const newBalance = walletBalance - parseFloat(formData.file_charge || 0);
+        const newBalance = walletBalance - parseFloat(feesCharge || 0);
         setWalletBalance(newBalance);
 
         // Update user data in localStorage
@@ -197,7 +219,7 @@ export default function CustomerForm() {
         alert('Customer added successfully!');
         setTimeout(() => {
           window.location.href = '/itr-application'
-        }, 3000);
+        }, 1000);
       } catch (error) {
         console.error('Payment processing failed:', error);
         setMessage(error.response?.data?.message || 'Failed to add customer and process payment');
@@ -394,11 +416,26 @@ export default function CustomerForm() {
               <input
                 type="number"
                 name="file_charge"
-                value={formData.file_charge || ''}
+                value={feesCharge || ''}
                 readOnly
-                className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100 focus:outline-none"
+                className="w-[48%] px-3 py-2 border border-gray-300 rounded-md focus:outline-none"
                 step="0.01"
               />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-gray-700 mb-2">Assessment Year</label>
+              <select
+                name="asst_year_3yr"
+                value={formData.asst_year_3yr || ''}
+                onChange={handleChange}
+                className="w-[48%] px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Select Assessment Year</option>
+                <option value="2023-24">2023-24</option>
+                <option value="2024-25">2024-25</option>
+                <option value="2025-26">2025-26</option>
+              </select>
             </div>
 
             {/* Comments - always show if recommended or required */}
@@ -438,46 +475,46 @@ export default function CustomerForm() {
               return (
                 <div key={num}>
                   <label className="block text-sm font-medium text-gray-700 mb-2">{label}</label>
-                <input
-                  type="file"
-                  name={`attachments_${num}`}
-                  onChange={handleChange}
-                  accept=".pdf,.jpg,.jpeg,.png"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-                {formData[`attachments_${num}`] && (
-                  <div className="mt-1 flex items-center space-x-2">
-                    {formData[`attachments_${num}`].type.startsWith('image/') ? (
-                      <img
-                        src={attachmentUrls[`attachments_${num}`]}
-                        alt={formData[`attachments_${num}`].name}
-                        className="w-[235px] h-[235px] object-cover cursor-pointer shadow-md border border-gray-300 rounded"
-                        onClick={() => handleView(formData[`attachments_${num}`], num)}
-                      />
-                    ) : (
-                      <div
-                      onClick={() => handleView(formData[`attachments_${num}`], num)}
-                        className="cursor-pointer flex items-center space-x-2"
-                        >
-                        <iframe
+                  <input
+                    type="file"
+                    name={`attachments_${num}`}
+                    onChange={handleChange}
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  {formData[`attachments_${num}`] && (
+                    <div className="mt-1 flex items-center space-x-2">
+                      {formData[`attachments_${num}`].type.startsWith('image/') ? (
+                        <img
                           src={attachmentUrls[`attachments_${num}`]}
-                          className="w-[240px] h-[235px] shadow-md border border-gray-300 rounded"
-                          title="PDF Preview"
-                        ></iframe>
-                        <p className='text-white rounded-md text-xs hover:bg-blue-800 px-3 py-1  bg-blue-500'>PDF</p>
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleCancel(num)}
-                      className="bg-red-500 text-white px-3 py-1 rounded-md text-xs hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-red-500"
-                    >
-                      <ImBin className='w-[20px] h-[20px]' />
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
+                          alt={formData[`attachments_${num}`].name}
+                          className="w-[235px] h-[235px] object-cover cursor-pointer shadow-md border border-gray-300 rounded"
+                          onClick={() => handleView(formData[`attachments_${num}`], num)}
+                        />
+                      ) : (
+                        <div
+                          onClick={() => handleView(formData[`attachments_${num}`], num)}
+                          className="cursor-pointer flex items-center space-x-2"
+                        >
+                          <iframe
+                            src={attachmentUrls[`attachments_${num}`]}
+                            className="w-[240px] h-[235px] shadow-md border border-gray-300 rounded"
+                            title="PDF Preview"
+                          ></iframe>
+                          <p className='text-white rounded-md text-xs hover:bg-blue-800 px-3 py-1  bg-blue-500'>PDF</p>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleCancel(num)}
+                        className="bg-red-500 text-white px-3 py-1 rounded-md text-xs hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-red-500"
+                      >
+                        <ImBin className='w-[20px] h-[20px]' />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
             })}
           </>
         );
@@ -488,7 +525,7 @@ export default function CustomerForm() {
             <div className="md:col-span-2">
               <h2 className="text-xl font-semibold text-gray-800 mb-4">Payment</h2>
               <div className="bg-gray-50 p-4 rounded-md mb-4">
-                <p className="text-lg font-medium">Total Amount: ₹{agentinfo.file_charge || 0}</p>
+                <p className="text-lg font-medium">Total Amount: ₹{feesCharge || 0}</p>
                 <p className="text-sm text-gray-600 mt-2">Choose your payment method below.</p>
               </div>
 
@@ -534,19 +571,17 @@ export default function CustomerForm() {
             {[1, 2, 3].map((step) => (
               <div key={step} className="flex items-center">
                 <div
-                  className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${
-                    currentStep >= step
-                      ? 'bg-blue-500 text-white'
-                      : 'bg-gray-300 text-gray-600'
-                  }`}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${currentStep >= step
+                    ? 'bg-blue-500 text-white'
+                    : 'bg-gray-300 text-gray-600'
+                    }`}
                 >
                   {step}
                 </div>
                 {step < 3 && (
                   <div
-                    className={`w-16 h-1 mx-2 ${
-                      currentStep > step ? 'bg-blue-500' : 'bg-gray-300'
-                    }`}
+                    className={`w-16 h-1 mx-2 ${currentStep > step ? 'bg-blue-500' : 'bg-gray-300'
+                      }`}
                   ></div>
                 )}
               </div>
