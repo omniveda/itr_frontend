@@ -185,10 +185,7 @@ const Navbar = () => {
         </div>
         <div className="flex items-center gap-6">
           <span className="text-gray-700 font-medium">Welcome, {user.name || user.username}</span>
-          {isAgentVerified && <span onClick={() => {
-            setShowWallet(true)
-            SetFetchTransactionData(true)
-          }} className={`text-white font-medium hover:bg-gray-500 cursor-pointer shadow-xl hover:shadow-sm flex items-center px-3 py-1 rounded-xl ${walletBalance < 1000 ? 'bg-red-500' : 'bg-gray-700'
+          {isAgentVerified && <span onClick={() => navigate('/wallet')} className={`text-white font-medium hover:bg-gray-500 cursor-pointer shadow-xl hover:shadow-sm flex items-center px-3 py-1 rounded-xl ${walletBalance < 1000 ? 'bg-red-500' : 'bg-gray-700'
             }`}><CiWallet className='h-[25px] w-[25px]' /> <span className="font-bold">₹ {parseFloat(walletBalance || 0).toFixed(2)}</span></span>}
           {isAgentVerified && (
             <div className='relative'>
@@ -285,8 +282,8 @@ const Navbar = () => {
                             return (
                               <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
                                 <div className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${isMe
-                                    ? 'bg-[#7A306D] text-white rounded-br-none'
-                                    : 'bg-white border text-gray-800 rounded-bl-none shadow-sm'
+                                  ? 'bg-[#7A306D] text-white rounded-br-none'
+                                  : 'bg-white border text-gray-800 rounded-bl-none shadow-sm'
                                   }`}>
                                   <p>{msg.message}</p>
                                   <p className={`text-[10px] mt-1 ${isMe ? 'text-purple-200' : 'text-gray-400'}`}>
@@ -442,8 +439,8 @@ const Navbar = () => {
                             return (
                               <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
                                 <div className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${isMe
-                                    ? 'bg-[#7A306D] text-white rounded-br-none'
-                                    : 'bg-white border text-gray-800 rounded-bl-none shadow-sm'
+                                  ? 'bg-[#7A306D] text-white rounded-br-none'
+                                  : 'bg-white border text-gray-800 rounded-bl-none shadow-sm'
                                   }`}>
                                   <p>{msg.message}</p>
                                   <p className={`text-[10px] mt-1 ${isMe ? 'text-purple-200' : 'text-gray-400'}`}>
@@ -754,14 +751,7 @@ const Navbar = () => {
         </aside>
       )}
 
-      {/* Spacer to prevent content being hidden under fixed navbar */}
       <div className="h-16"></div>
-      {showWallet && (<WalletCard
-        balance={walletBalance}
-        setShowWallet={setShowWallet}
-        walletTransaction={walletTransaction}
-        SetFetchTransactionData={SetFetchTransactionData}
-      />)}
     </div>
   );
 };

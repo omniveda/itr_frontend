@@ -12,10 +12,19 @@ export const getWalletBalance = async () => {
   }
 };
 
-// Get transaction history with pagination
-export const getWalletTransactions = async (page = 1, limit = 10) => {
+// Get transaction history with pagination and filters
+export const getWalletTransactions = async (page = 1, limit = 10, filters = {}) => {
   try {
-    const response = await API.get(`wallet/agent/transactions?page=${page}&limit=${limit}`);
+    const { searchTerm, transactionType, startDate, endDate } = filters;
+    const params = new URLSearchParams({
+      page,
+      limit,
+      ...(searchTerm && { searchTerm }),
+      ...(transactionType && { transactionType }),
+      ...(startDate && { startDate }),
+      ...(endDate && { endDate })
+    });
+    const response = await API.get(`wallet/agent/transactions?${params.toString()}`);
     return response.data;
   } catch (error) {
     throw error.response?.data?.message || 'Failed to fetch transactions';

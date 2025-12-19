@@ -104,6 +104,7 @@ function App() {
             {/* <Route path="/" element={<Home />} /> */}
             <Route path="/itr-application" element={<Home />} />
             <Route path="/customer" element={<Home />} />
+            <Route path="/wallet" element={<Home />} />
             <Route path="/customer-form" element={<CustomerForm />} />
             <Route path="/itr" element={<ITRForm />} />
             <Route path="/itr-history" element={<ITRHistory />} />

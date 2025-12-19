@@ -1,6 +1,8 @@
-import React, { useState, useEffect, useActionState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { getITRs } from '../api/itr';
-import { FaFileDownload } from "react-icons/fa";
+import { FaFileDownload, FaDownload, FaCheckSquare, FaSquare } from "react-icons/fa";
+import JSZip from 'jszip';
+import { saveAs } from 'file-saver';
 import { CiFilter } from "react-icons/ci";
 import { getWalletBalance } from '../api/wallet';
 import LowBalanceAlert from '../components/wallet/LowBalanceAlert';
@@ -13,7 +15,9 @@ export default function ITRHistory() {
   const [selectedITR, setSelectedITR] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
-  const [wbalance,setWbalance] =useState('');
+  const [showDownloadModal, setShowDownloadModal] = useState(false);
+  const [selectedItrForDocs, setSelectedItrForDocs] = useState(null);
+  const [wbalance, setWbalance] = useState('');
   const [filters, setFilters] = useState({
     customerName: '',
     panNumber: '',
@@ -49,6 +53,13 @@ export default function ITRHistory() {
     fetchITRs();
   }, []);
 
+  const statusCounts = useMemo(() => {
+    return itrs.reduce((acc, itr) => {
+      acc[itr.status] = (acc[itr.status] || 0) + 1;
+      return acc;
+    }, { Completed: 0, Rejected: 0, Pending: 0, 'E-Verify': 0 });
+  }, [itrs]);
+
 
   if (loading) {
     return (
@@ -57,13 +68,13 @@ export default function ITRHistory() {
           <div className="text-center py-10">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mx-auto"></div>
             <p className="mt-4 text-gray-600">Loading ITR History...</p>
+          </div>
         </div>
+
+
       </div>
-
-
-    </div>
-  );
-}
+    );
+  }
 
   if (error) {
     return (
@@ -100,34 +111,60 @@ export default function ITRHistory() {
     <div className="flex-1 ml-64 bg-purple-100 min-h-screen p-5">
       <div className="max-w-7xl mx-auto">
         {/* Low Balance Alert */}
-        <LowBalanceAlert 
-          balance={wbalance} 
+        <LowBalanceAlert
+          balance={wbalance}
           threshold={1000}
           onTopUpClick={() => alert('Please contact superadmin for wallet recharge')}
         />
-        
+
         <div className="bg-white rounded-xl shadow-lg p-6">
           <h1 className="text-3xl font-bold text-gray-900 mb-6">ITR History</h1>
 
           {/* Search Box */}
           <div className="mb-6 flex justify-between">
             <div>
-            <label htmlFor="pan-search" className="block text-sm font-medium text-gray-700 mb-2">
-              Search by PAN, Name, or Mobile
-            </label>
-            <input
-              type="text"
-              id="pan-search"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Enter PAN, Name, or Mobile..."
-              className="w-full max-w-xl px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
-            /></div>
-            
+              <label htmlFor="pan-search" className="block text-sm font-medium text-gray-700 mb-2">
+                Search by PAN, Name, or Mobile
+              </label>
+              <input
+                type="text"
+                id="pan-search"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Enter PAN, Name, or Mobile..."
+                className="w-full max-w-xl px-3 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
+              /></div>
+            <div className='flex gap-2 items-end'>
+              <div
+                onClick={() => setFilters(prev => ({ ...prev, status: '' }))}
+                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${!filters.status ? 'bg-purple-600 ring-2 ring-purple-300' : 'bg-[#7A306D]'}`}
+              >
+                <div className="text-white text-sm font-medium">All ({itrs.length})</div>
+              </div>
+              <div
+                onClick={() => setFilters(prev => ({ ...prev, status: 'Completed' }))}
+                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Completed' ? 'bg-green-600 ring-2 ring-green-300' : 'bg-[#7A306D]'}`}
+              >
+                <div className="text-white text-sm font-medium">Completed ({statusCounts.Completed})</div>
+              </div>
+              <div
+                onClick={() => setFilters(prev => ({ ...prev, status: 'Rejected' }))}
+                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Rejected' ? 'bg-red-600 ring-2 ring-red-300' : 'bg-[#7A306D]'}`}
+              >
+                <div className="text-white text-sm font-medium">Rejected ({statusCounts.Rejected})</div>
+              </div>
+              <div
+                onClick={() => setFilters(prev => ({ ...prev, status: 'Pending' }))}
+                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Pending' ? 'bg-yellow-600 ring-2 ring-yellow-300' : 'bg-[#7A306D]'}`}
+              >
+                <div className="text-white text-sm font-medium">Pending ({statusCounts.Pending})</div>
+              </div>
+            </div>
+
             <div className=''>
-          <label className='block text-sm font-medium text-gray-700 mb-2'>Filter</label>
-          <CiFilter onClick={() => setShowFilterModal(true)} className='w-[40px] h-[40px] p-2 bg-gray-200 rounded-xl cursor-pointer hover:bg-gray-400 hover:text-white'/>
-          </div>
+              <label className='block text-sm font-medium text-gray-700 mb-2'>Filter</label>
+              <CiFilter onClick={() => setShowFilterModal(true)} className='w-[40px] h-[40px] p-2 bg-gray-200 rounded-xl cursor-pointer hover:bg-gray-400 hover:text-white' />
+            </div>
           </div>
 
           {filteredItrs.length === 0 ? (
@@ -192,16 +229,14 @@ export default function ITRHistory() {
                           >
                             View
                           </button>
-                          {!(wbalance<20)&&itr.Superadmin_doc1&&<button onClick={() => {
-                                                  if (window.confirm('Are you sure you want to download the document?')) {
-                                                    const link = document.createElement('a');
-                                                    link.href = itr.Superadmin_doc1;
-                                                    link.download = itr.Superadmin_doc1.split('/').pop();
-                                                    document.body.appendChild(link);
-                                                    link.click();
-                                                    document.body.removeChild(link);
-                                                  }
-                                                }}><FaFileDownload className='text-green-600 h-8 w-6'/></button>}
+                          {!(wbalance < 20) && (itr.Superadmin_doc1 || itr.Ca_doc1 || itr.Ca_doc2 || itr.Ca_doc3 || itr.Subadmin_doc1 || itr.Subadmin_doc2) && (
+                            <button onClick={() => {
+                              setSelectedItrForDocs(itr);
+                              setShowDownloadModal(true);
+                            }}>
+                              <FaFileDownload className='text-green-600 h-8 w-6 hover:text-green-800 transition-colors' />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -263,17 +298,167 @@ export default function ITRHistory() {
         </div>
       )}
 
+      {/* Modal for viewing ITR details */}
+      {showModal && selectedITR && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto p-5 border w-11/12 max-w-2xl shadow-lg rounded-md bg-white">
+            <div className="mt-3">
+              <div className="flex justify-between mb-4">
+                <h3 className="text-lg font-medium text-gray-900">ITR Details</h3>
+                <h3 className={`text-lg font-medium ${selectedITR.status === 'Pending' ? 'text-red-400 bg-yellow-200 rounded-xl p-2' : selectedITR.status === 'Completed' ? 'text-green-600 bg-green-200 rounded-xl p-2' : 'text-gray-600'}`}>
+                  {selectedITR.status}
+                </h3>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <strong>ID:</strong> {selectedITR.id}
+                </div>
+                <div>
+                  <strong>Customer Name:</strong> {selectedITR.customer_name}
+                </div>
+                <div>
+                  <strong>PAN Number:</strong> {selectedITR.customer_pan}
+                </div>
+                <div>
+                  <strong>Assessment Year:</strong> {selectedITR.asst_year}
+                </div>
+                <div>
+                  <strong>Mobile No.:</strong> {selectedITR.customer_mobile_no}
+                </div>
+                <div>
+                  <strong>Created At:</strong> {new Date(selectedITR.created_at).toLocaleDateString()}
+                </div>
+                <div>
+                  <strong>Updated At:</strong> {selectedITR.updated_at ? new Date(selectedITR.updated_at).toLocaleDateString() : 'N/A'}
+                </div>
+              </div>
+              <div className="flex justify-end mt-4">
+                <button
+                  onClick={() => {
+                    setShowModal(false);
+                    setSelectedITR(null);
+                  }}
+                  className="bg-gray-500 hover:bg-gray-700 text-white px-4 py-2 rounded-md text-sm font-medium transition duration-150 ease-in-out"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Download Documents Modal */}
+      {showDownloadModal && selectedItrForDocs && (
+        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-[60] flex items-center justify-center p-4">
+          <div className="relative bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden animate-slideUp">
+            <div className="bg-[#7A306D] p-4 text-white flex justify-between items-center">
+              <h3 className="text-xl font-bold">Download Documents</h3>
+              <button
+                onClick={() => {
+                  setShowDownloadModal(false);
+                  setSelectedItrForDocs(null);
+                }}
+                className="text-2xl hover:text-gray-200"
+              >
+                &times;
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-sm text-gray-500">
+                Select documents to download for <strong>{selectedItrForDocs.customer_name}</strong>
+              </p>
+
+              <div className="space-y-2 max-h-80 overflow-y-auto">
+                {[
+                  { key: 'Ca_doc1', label: 'CA Document 1' },
+                  { key: 'Ca_doc2', label: 'CA Document 2' },
+                  { key: 'Ca_doc3', label: 'CA Document 3' },
+                  { key: 'Subadmin_doc1', label: 'Subadmin Document 1' },
+                  { key: 'Subadmin_doc2', label: 'Subadmin Document 2' },
+                  { key: 'Superadmin_doc1', label: 'Superadmin Document 1' },
+                ].filter(doc => selectedItrForDocs[doc.key]).map((doc) => (
+                  <div key={doc.key} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
+                    <span className="text-sm font-medium text-gray-700">{doc.label}</span>
+                    <button
+                      onClick={() => {
+                        const link = document.createElement('a');
+                        link.href = selectedItrForDocs[doc.key];
+                        link.download = selectedItrForDocs[doc.key].split('/').pop();
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                      }}
+                      className="text-[#7A306D] hover:text-purple-800 p-2"
+                    >
+                      <FaDownload />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-4 border-t flex gap-3">
+                <button
+                  onClick={async () => {
+                    const zip = new JSZip();
+                    const docs = [
+                      { key: 'Ca_doc1', label: 'CA_Doc1' },
+                      { key: 'Ca_doc2', label: 'CA_Doc2' },
+                      { key: 'Ca_doc3', label: 'CA_Doc3' },
+                      { key: 'Subadmin_doc1', label: 'Subadmin_Doc1' },
+                      { key: 'Subadmin_doc2', label: 'Subadmin_Doc2' },
+                      { key: 'Superadmin_doc1', label: 'Superadmin_Doc1' },
+                    ].filter(d => selectedItrForDocs[d.key]);
+
+                    if (docs.length === 0) return;
+
+                    const downloadPromises = docs.map(async (doc) => {
+                      const response = await fetch(selectedItrForDocs[doc.key]);
+                      const blob = await response.blob();
+                      const fileName = selectedItrForDocs[doc.key].split('/').pop();
+                      zip.file(fileName, blob);
+                    });
+
+                    try {
+                      await Promise.all(downloadPromises);
+                      const content = await zip.generateAsync({ type: "blob" });
+                      saveAs(content, `Documents_${selectedItrForDocs.customer_name}_${selectedItrForDocs.asst_year}.zip`);
+                    } catch (error) {
+                      console.error("Error creating zip:", error);
+                      alert("Failed to download all documents. Please try individual downloads.");
+                    }
+                  }}
+                  className="flex-1 bg-[#7A306D] text-white py-2 rounded-lg font-bold hover:bg-purple-800 transition-colors flex items-center justify-center gap-2"
+                >
+                  <FaDownload /> Download All
+                </button>
+                <button
+                  onClick={() => {
+                    setShowDownloadModal(false);
+                    setSelectedItrForDocs(null);
+                  }}
+                  className="flex-1 bg-gray-200 text-gray-700 py-2 rounded-lg font-bold hover:bg-gray-300 transition-colors"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Filter Modal */}
-      
+
       {showFilterModal && (
         <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
           <div className="relative top-20 mx-auto p-5 border w-11/12 max-w-4xl shadow-lg rounded-md bg-white">
             <div className="mt-3">
               <div className='flex justify-between'>
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Filter ITRs</h3>
-              <h3 className='text-lg font-bold text-gray-900 cursor-pointer' onClick={()=>{setShowFilterModal(false)}}>✕</h3>
+                <h3 className="text-lg font-medium text-gray-900 mb-4">Filter ITRs</h3>
+                <h3 className='text-lg font-bold text-gray-900 cursor-pointer' onClick={() => { setShowFilterModal(false) }}>✕</h3>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">          
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Assessment Year</label>
                   <select
@@ -281,10 +466,9 @@ export default function ITRHistory() {
                     onChange={(e) => setFilters({ ...filters, assessmentYear: e.target.value })}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
                   >
-                    <option value="">Select assessment year</option>
-                    {Array.from({ length: 16 }, (_, i) => 2010 + i).map(year => (
-                      <option key={year} value={year}>{year}</option>
-                    ))}
+                    <option value="2023-24">2023-24</option>
+                    <option value="2024-25">2024-25</option>
+                    <option value="2025-26">2025-26</option>
                   </select>
                 </div>
                 <div>
@@ -368,6 +552,6 @@ export default function ITRHistory() {
           </div>
         </div>
       )}
-      </div>
+    </div>
   );
 }

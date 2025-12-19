@@ -19,12 +19,13 @@ import ViewItrModal from '../components/modals/ViewItrModal';
 import PaymentModal from '../components/modals/PaymentModal';
 import VerificationModal from '../components/modals/VerificationModal';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
+import WalletTransactionsView from '../components/views/WalletTransactionsView';
 
 export default function Home() {
     const { logout } = useContext(AuthContext);
     const navigate = useNavigate();
     const location = useLocation();
-    const activeView = location.pathname === '/' ? 'dashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : 'dashboard';
+    const activeView = location.pathname === '/' ? 'dashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : location.pathname === '/wallet' ? 'wallet' : 'dashboard';
     const [view, setView] = useState('customers');
     const [selectedCustomers, setSelectedCustomers] = useState([]);
     const [selectedAsstYear, setSelectedAsstYear] = useState('2025-26');
@@ -320,6 +321,10 @@ export default function Home() {
                             customerPaymentStatuses={customerPaymentStatuses}
                             handleSendToSubadmin={handleSendToSubadmin}
                         />
+                    )}
+
+                    {activeView === 'wallet' && (
+                        <WalletTransactionsView walletBalance={walletBalance} />
                     )}
 
 
