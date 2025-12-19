@@ -5,8 +5,11 @@ import { getSubadminPermissions } from '../api/subadmin';
 import { getAgentPermissions } from '../api/agent';
 import logo from '../Assets/jba-logo.png';
 import { CiWallet } from "react-icons/ci";
-import { getWalletBalance,getWalletTransactions } from '../api/wallet';
+import { getWalletBalance, getWalletTransactions } from '../api/wallet';
 import WalletCard from './wallet/WalletCard';
+import { IoMdChatboxes } from "react-icons/io";
+import { getChatRooms, getChatMessages, sendChatMessage } from '../api/chat';
+import { IoIosArrowBack, IoMdSend } from "react-icons/io";
 
 const Navbar = () => {
   const { logout } = useContext(AuthContext);
@@ -20,14 +23,21 @@ const Navbar = () => {
   const [subadminPermissions, setSubadminPermissions] = useState([]);
   const [agentPermissions, setAgentPermissions] = useState([]);
   const [walletBalance, setWalletBalance] = useState(user?.wbalance || 0);
-  const [showWallet,setShowWallet] = useState(false);
-  const[fetchtransactiondata,SetFetchTransactionData] = useState(false);
-  const [walletTransaction,setWalletTransaction] = useState([]);
+  const [showWallet, setShowWallet] = useState(false);
+  const [fetchtransactiondata, SetFetchTransactionData] = useState(false);
+  const [walletTransaction, setWalletTransaction] = useState([]);
+  const [showChatDropdown, setShowChatDropdown] = useState(false);
+  const [chatRooms, setChatRooms] = useState([]);
+  const [isLoadingChat, setIsLoadingChat] = useState(false);
+  const [selectedRoom, setSelectedRoom] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [newMessageInput, setNewMessageInput] = useState("");
+  const [isLoadingMessages, setIsLoadingMessages] = useState(false);
 
-  useEffect(()=> {
+  useEffect(() => {
     // Debounce fetching wallet transactions to avoid rapid repeated calls when `user` changes
-     if (user?.isagent !== "verified") return;
-     if(!fetchtransactiondata) return;
+    if (user?.isagent !== "verified") return;
+    if (!fetchtransactiondata) return;
     let mounted = true;
     const timeout = setTimeout(() => {
       (async () => {
@@ -45,7 +55,7 @@ const Navbar = () => {
       mounted = false;
       clearTimeout(timeout);
     };
-  },[user]);
+  }, [user]);
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -57,16 +67,16 @@ const Navbar = () => {
         const fetchWalletBalance = async () => {
           try {
             const walletData = await getWalletBalance();
-            
+
             setWalletBalance(walletData.balance);
-            
+
           } catch (error) {
             console.error('Failed to fetch wallet balance:', error);
           }
         };
-        
+
         fetchWalletBalance();
-        
+
         // Refresh wallet balance every 2 minutes
         const walletInterval = setInterval(fetchWalletBalance, 2 * 60 * 1000);
         window.walletInterval = walletInterval;
@@ -175,11 +185,325 @@ const Navbar = () => {
         </div>
         <div className="flex items-center gap-6">
           <span className="text-gray-700 font-medium">Welcome, {user.name || user.username}</span>
-          {isAgentVerified && <span onClick={()=>{setShowWallet(true)
+          {isAgentVerified && <span onClick={() => {
+            setShowWallet(true)
             SetFetchTransactionData(true)
-          }} className={`text-white font-medium hover:bg-gray-500 cursor-pointer shadow-xl hover:shadow-sm flex items-center px-3 py-1 rounded-xl ${
-            walletBalance < 1000 ? 'bg-red-500' : 'bg-gray-700'
-          }`}><CiWallet className='h-[25px] w-[25px]'/> <span className="font-bold">₹ {parseFloat(walletBalance || 0).toFixed(2)}</span></span>}
+          }} className={`text-white font-medium hover:bg-gray-500 cursor-pointer shadow-xl hover:shadow-sm flex items-center px-3 py-1 rounded-xl ${walletBalance < 1000 ? 'bg-red-500' : 'bg-gray-700'
+            }`}><CiWallet className='h-[25px] w-[25px]' /> <span className="font-bold">₹ {parseFloat(walletBalance || 0).toFixed(2)}</span></span>}
+          {isAgentVerified && (
+            <div className='relative'>
+              <div
+                className='hover:bg-green-100 rounded-full cursor-pointer p-2'
+                onClick={async () => {
+                  if (!showChatDropdown) {
+                    setIsLoadingChat(true);
+                    try {
+                      const rooms = await getChatRooms();
+                      setChatRooms(rooms);
+                    } catch (error) {
+                      console.error("Failed to fetch chat rooms", error);
+                    } finally {
+                      setIsLoadingChat(false);
+                    }
+                  }
+                  setShowChatDropdown(!showChatDropdown);
+                }}
+              >
+                <IoMdChatboxes className='text-green-600 h-8 w-8 hover:text-green-500' />
+              </div>
+
+              {showChatDropdown && (
+                <div className='absolute right-0 mt-2 w-80 bg-white border rounded-lg shadow-xl z-50 overflow-hidden flex flex-col' style={{ maxHeight: '400px', height: '400px' }}>
+                  {!selectedRoom ? (
+                    // Room List View
+                    <>
+                      <div className="bg-[#7A306D] text-white px-4 py-3 text-sm font-semibold flex justify-between items-center shrink-0">
+                        <span>Chat Rooms</span>
+                        <span className="text-xs bg-white text-[#7A306D] px-2 py-0.5 rounded-full">{chatRooms.length}</span>
+                      </div>
+                      <div className='flex-1 overflow-y-auto'>
+                        {isLoadingChat ? (
+                          <div className='p-4 text-center text-gray-500 text-sm'>Loading...</div>
+                        ) : chatRooms.length > 0 ? (
+                          <ul className='divide-y divide-gray-100'>
+                            {chatRooms.map((room) => (
+                              <li
+                                key={room.id}
+                                className='px-4 py-3 hover:bg-gray-50 cursor-pointer transition-colors flex items-center gap-3'
+                                onClick={async () => {
+                                  setSelectedRoom(room);
+                                  setIsLoadingMessages(true);
+                                  try {
+                                    const msgs = await getChatMessages(room.id);
+                                    setMessages(msgs);
+                                  } catch (error) {
+                                    console.error("Failed to fetch messages", error);
+                                  } finally {
+                                    setIsLoadingMessages(false);
+                                  }
+                                }}
+                              >
+                                <div className="w-8 h-8 rounded-full bg-purple-100 flex items-center justify-center text-[#7A306D] font-bold text-xs shrink-0">
+                                  {room.name.substring(0, 2).toUpperCase()}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className='font-medium text-gray-800 text-sm truncate'>{room.name}</p>
+                                  <p className='text-xs text-gray-500 truncate'>Click to view messages</p>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <div className='flex flex-col items-center justify-center h-full text-gray-500 p-4'>
+                            <IoMdChatboxes className="w-12 h-12 text-gray-300 mb-2" />
+                            <p className="text-sm">You are not in any chat room</p>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    // Chat View
+                    <>
+                      <div className="bg-[#7A306D] text-white px-3 py-3 text-sm font-semibold flex items-center gap-2 shrink-0 shadow-sm">
+                        <button
+                          onClick={() => setSelectedRoom(null)}
+                          className="hover:bg-purple-800 p-1 rounded-full transition-colors"
+                        >
+                          <IoIosArrowBack className="w-5 h-5" />
+                        </button>
+                        <span className="truncate flex-1">{selectedRoom.name}</span>
+                      </div>
+
+                      <div className='flex-1 overflow-y-auto p-3 bg-gray-50 flex flex-col space-y-3'>
+                        {isLoadingMessages ? (
+                          <div className='flex items-center justify-center h-full'>
+                            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-[#7A306D]"></div>
+                          </div>
+                        ) : messages.length > 0 ? (
+                          messages.map((msg) => {
+                            const isMe = msg.sender_id === user.id;
+                            return (
+                              <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                                <div className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${isMe
+                                    ? 'bg-[#7A306D] text-white rounded-br-none'
+                                    : 'bg-white border text-gray-800 rounded-bl-none shadow-sm'
+                                  }`}>
+                                  <p>{msg.message}</p>
+                                  <p className={`text-[10px] mt-1 ${isMe ? 'text-purple-200' : 'text-gray-400'}`}>
+                                    {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <div className="text-center text-gray-400 text-sm my-auto">No messages yet</div>
+                        )}
+                      </div>
+
+                      <div className="p-2 bg-white border-t shrink-0">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={newMessageInput}
+                            onChange={(e) => setNewMessageInput(e.target.value)}
+                            onKeyPress={(e) => {
+                              if (e.key === 'Enter') {
+                                // Trigger send
+                                const btn = document.getElementById('send-msg-btn');
+                                if (btn) btn.click();
+                              }
+                            }}
+                            placeholder="Type a message..."
+                            className="flex-1 border rounded-full px-4 py-2 text-sm focus:outline-none focus:border-[#7A306D] focus:ring-1 focus:ring-[#7A306D]"
+                          />
+                          <button
+                            id="send-msg-btn"
+                            disabled={!newMessageInput.trim()}
+                            onClick={async () => {
+                              if (!newMessageInput.trim()) return;
+                              const text = newMessageInput;
+                              setNewMessageInput(""); // clear immediately
+                              try {
+                                await sendChatMessage(selectedRoom.id, text);
+                                // Refresh messages to see new one
+                                const msgs = await getChatMessages(selectedRoom.id);
+                                setMessages(msgs);
+                              } catch (error) {
+                                console.error("Failed to send message", error);
+                                setNewMessageInput(text); // restore on fail
+                              }
+                            }}
+                            className={`p-2 rounded-full text-white transition-colors ${newMessageInput.trim() ? 'bg-[#7A306D] hover:bg-purple-800' : 'bg-gray-300 cursor-not-allowed'
+                              }`}
+                          >
+                            <IoMdSend className="w-5 h-5 pl-0.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          {isCA && (
+            <div className='relative'>
+              <div
+                className='hover:bg-green-100 rounded-full cursor-pointer p-2'
+                onClick={async () => {
+                  if (!showChatDropdown) {
+                    setIsLoadingChat(true);
+                    try {
+                      const rooms = await getChatRooms();
+                      setChatRooms(rooms);
+                    } catch (error) {
+                      console.error("Failed to fetch chat rooms", error);
+                    } finally {
+                      setIsLoadingChat(false);
+                    }
+                  }
+                  setShowChatDropdown(!showChatDropdown);
+                }}
+              >
+                <IoMdChatboxes className='text-green-600 h-8 w-8 hover:text-green-500' />
+              </div>
+
+              {showChatDropdown && (
+                <div className='absolute right-0 mt-2 w-80 bg-white border rounded-lg shadow-xl z-50 overflow-hidden flex flex-col' style={{ maxHeight: '400px', height: '400px' }}>
+                  {!selectedRoom ? (
+                    // Room List View
+                    <>
+                      <div className="bg-[#7A306D] text-white px-4 py-3 text-sm font-semibold flex justify-between items-center shrink-0">
+                        <span>Chat Rooms</span>
+                        <span className="text-xs bg-white text-[#7A306D] px-2 py-0.5 rounded-full">{chatRooms.length}</span>
+                      </div>
+                      <div className='flex-1 overflow-y-auto'>
+                        {isLoadingChat ? (
+                          <div className='p-4 text-center text-gray-500 text-sm'>Loading...</div>
+                        ) : chatRooms.length > 0 ? (
+                          <ul className='divide-y divide-gray-100'>
+                            {chatRooms.map((room) => (
+                              <li
+                                key={room.id}
+                                className='px-4 py-3 hover:bg-gray-50 cursor-pointer transition-colors flex items-center gap-3'
+                                onClick={async () => {
+                                  setSelectedRoom(room);
+                                  setIsLoadingMessages(true);
+                                  try {
+                                    const msgs = await getChatMessages(room.id);
+                                    setMessages(msgs);
+                                  } catch (error) {
+                                    console.error("Failed to fetch messages", error);
+                                  } finally {
+                                    setIsLoadingMessages(false);
+                                  }
+                                }}
+                              >
+                                <div className="w-8 h-8 rounded-full bg-purple-100 flex items-center justify-center text-[#7A306D] font-bold text-xs shrink-0">
+                                  {room.name.substring(0, 2).toUpperCase()}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className='font-medium text-gray-800 text-sm truncate'>{room.name}</p>
+                                  <p className='text-xs text-gray-500 truncate'>Click to view messages</p>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <div className='flex flex-col items-center justify-center h-full text-gray-500 p-4'>
+                            <IoMdChatboxes className="w-12 h-12 text-gray-300 mb-2" />
+                            <p className="text-sm">You are not in any chat room</p>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    // Chat View
+                    <>
+                      <div className="bg-[#7A306D] text-white px-3 py-3 text-sm font-semibold flex items-center gap-2 shrink-0 shadow-sm">
+                        <button
+                          onClick={() => setSelectedRoom(null)}
+                          className="hover:bg-purple-800 p-1 rounded-full transition-colors"
+                        >
+                          <IoIosArrowBack className="w-5 h-5" />
+                        </button>
+                        <span className="truncate flex-1">{selectedRoom.name}</span>
+                      </div>
+
+                      <div className='flex-1 overflow-y-auto p-3 bg-gray-50 flex flex-col space-y-3'>
+                        {isLoadingMessages ? (
+                          <div className='flex items-center justify-center h-full'>
+                            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-[#7A306D]"></div>
+                          </div>
+                        ) : messages.length > 0 ? (
+                          messages.map((msg) => {
+                            const isMe = msg.sender_id === user.id;
+                            return (
+                              <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                                <div className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${isMe
+                                    ? 'bg-[#7A306D] text-white rounded-br-none'
+                                    : 'bg-white border text-gray-800 rounded-bl-none shadow-sm'
+                                  }`}>
+                                  <p>{msg.message}</p>
+                                  <p className={`text-[10px] mt-1 ${isMe ? 'text-purple-200' : 'text-gray-400'}`}>
+                                    {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <div className="text-center text-gray-400 text-sm my-auto">No messages yet</div>
+                        )}
+                      </div>
+
+                      <div className="p-2 bg-white border-t shrink-0">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={newMessageInput}
+                            onChange={(e) => setNewMessageInput(e.target.value)}
+                            onKeyPress={(e) => {
+                              if (e.key === 'Enter') {
+                                // Trigger send
+                                const btn = document.getElementById('send-msg-btn');
+                                if (btn) btn.click();
+                              }
+                            }}
+                            placeholder="Type a message..."
+                            className="flex-1 border rounded-full px-4 py-2 text-sm focus:outline-none focus:border-[#7A306D] focus:ring-1 focus:ring-[#7A306D]"
+                          />
+                          <button
+                            id="send-msg-btn"
+                            disabled={!newMessageInput.trim()}
+                            onClick={async () => {
+                              if (!newMessageInput.trim()) return;
+                              const text = newMessageInput;
+                              setNewMessageInput(""); // clear immediately
+                              try {
+                                await sendChatMessage(selectedRoom.id, text);
+                                // Refresh messages to see new one
+                                const msgs = await getChatMessages(selectedRoom.id);
+                                setMessages(msgs);
+                              } catch (error) {
+                                console.error("Failed to send message", error);
+                                setNewMessageInput(text); // restore on fail
+                              }
+                            }}
+                            className={`p-2 rounded-full text-white transition-colors ${newMessageInput.trim() ? 'bg-[#7A306D] hover:bg-purple-800' : 'bg-gray-300 cursor-not-allowed'
+                              }`}
+                          >
+                            <IoMdSend className="w-5 h-5 pl-0.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <button
             onClick={logout}
             className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md font-medium transition duration-300 ease-in-out"
@@ -193,7 +517,7 @@ const Navbar = () => {
       {isSuperadmin ? (
         // Superadmin left-nav: show superadmin specific links
         <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col pt-6 space-y-1 z-40 border-r">
-         
+
           {/* <button
             onClick={() => navigate('/superadmin')}
             className={`text-left px-4 py-3 mx-2 rounded-md transition ${
@@ -258,7 +582,7 @@ const Navbar = () => {
             <i className="fas fa-credit-card mr-3"></i>
             Payments
           </button>
-          
+
           <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/customer-form-fields')}
@@ -283,9 +607,8 @@ const Navbar = () => {
           <h3 className="text-gray-700 font-semibold px-6 text-lg">CA Panel</h3>
           <button
             onClick={() => navigate('/ca')}
-            className={`text-left px-4 mx-2 py-2 rounded-md bg-[#7A306D] text-white transition ${
-              activeNav === 'ca' ? 'bg-purple-900 text-white' : 'hover:bg-[#7A306D] hover:text-white'
-            }`}
+            className={`text-left px-4 mx-2 py-2 rounded-md bg-[#7A306D] text-white transition ${activeNav === 'ca' ? 'bg-purple-900 text-white' : 'hover:bg-[#7A306D] hover:text-white'
+              }`}
           >
             <i className="fas fa-file-alt mr-3"></i>
             ITRs Assigned
@@ -309,70 +632,64 @@ const Navbar = () => {
           {/* <p className='border'/> */}
           {subadminPermissions.includes('manage_itr') && (
             <button
-              onClick={()=>window.location.href ="/subadmin/customers"}
-              className={`text-left px-4 mx-2 py-3 rounded-md transition ${
-                activeNav2 === 'manage-itr' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
-              }`}
+              onClick={() => window.location.href = "/subadmin/customers"}
+              className={`text-left px-4 mx-2 py-3 rounded-md transition ${activeNav2 === 'manage-itr' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
+                }`}
             >
               <i className="fas fa-cogs mr-3"></i>
               Manage ITRs
             </button>
           )}
-          {subadminPermissions.includes('manage_itr') && <p className='border'/>}
+          {subadminPermissions.includes('manage_itr') && <p className='border' />}
           {subadminPermissions.includes('manage_customers') && (
             <button
-              onClick={() => window.location.href=('/subadmin/customers')}
-              className={`text-left px-4 py-3 rounded-md transition ${
-                activeNav2 === 'manage-customer' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
-              }`}
+              onClick={() => window.location.href = ('/subadmin/customers')}
+              className={`text-left px-4 py-3 rounded-md transition ${activeNav2 === 'manage-customer' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
+                }`}
             >
               <i className="fas fa-users mr-3"></i>
               Customers
             </button>
           )}
-          {subadminPermissions.includes('manage_customers') && <p className='border'/>}
+          {subadminPermissions.includes('manage_customers') && <p className='border' />}
           {subadminPermissions.includes('manage_agents') && (
             <button
-              onClick={() => window.location.href=('/subadmin/agents')}
-              className={`text-left px-4 mx-2 py-3 rounded-md transition ${
-                activeNav2 === 'manage-agent' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
-              }`}
+              onClick={() => window.location.href = ('/subadmin/agents')}
+              className={`text-left px-4 mx-2 py-3 rounded-md transition ${activeNav2 === 'manage-agent' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
+                }`}
             >
               <i className="fas fa-user-tie mr-3"></i>
               Agents
             </button>
           )}
-          {subadminPermissions.includes('manage_agents') && <p className='border'/>}
+          {subadminPermissions.includes('manage_agents') && <p className='border' />}
           {subadminPermissions.includes('manage_chat_room') && (
             <button
-              onClick={() => window.location.href=('/subadmin/settings')}
-              className={`text-left px-4 mx-2 py-3 rounded-md transition ${
-                activeNav2 === 'manage-settings' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
-              }`}
+              onClick={() => window.location.href = ('/subadmin/settings')}
+              className={`text-left px-4 mx-2 py-3 rounded-md transition ${activeNav2 === 'manage-settings' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
+                }`}
             >
               <i className="fas fa-sliders-h mr-3"></i>
               Manage Chat Room
             </button>
           )}
-          {subadminPermissions.includes('manage_chat_room') && <p className='border'/>}
+          {subadminPermissions.includes('manage_chat_room') && <p className='border' />}
           {subadminPermissions.includes('view_reports') && (
             <button
-              onClick={() => window.location.href=('/subadmin/reports')}
-              className={`text-left px-4 mx-2 py-3 rounded-md transition ${
-                activeNav2 === 'manage-reports' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
-              }`}
+              onClick={() => window.location.href = ('/subadmin/reports')}
+              className={`text-left px-4 mx-2 py-3 rounded-md transition ${activeNav2 === 'manage-reports' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
+                }`}
             >
               <i className="fas fa-chart-bar mr-3"></i>
               Reports
             </button>
           )}
-          {subadminPermissions.includes('view_reports') && <p className='border'/> }
+          {subadminPermissions.includes('view_reports') && <p className='border' />}
           {subadminPermissions.includes('manage_payments') && (
             <button
-              onClick={() => window.location.href=('/subadmin/payments')}
-              className={`text-left px-4 py-3 rounded-md transition ${
-                activeNav2 === 'manage-payment' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
-              }`}
+              onClick={() => window.location.href = ('/subadmin/payments')}
+              className={`text-left px-4 py-3 rounded-md transition ${activeNav2 === 'manage-payment' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
+                }`}
             >
               <i className="fas fa-chart-bar mr-3"></i>
               Payments
@@ -400,29 +717,26 @@ const Navbar = () => {
               </button> */}
               <button
                 onClick={() => window.location.href = '/itr-application'}
-                className={`flex items-center gap-3 px-4 py-3 mx-2 rounded-md transition ${
-                  activeNav === 'itr' ? 'bg-[#7A306D] text-white' : 'hover:bg-[#7A306D] hover:text-white'
-                }`}
+                className={`flex items-center gap-3 px-4 py-3 mx-2 rounded-md transition ${activeNav === 'itr' ? 'bg-[#7A306D] text-white' : 'hover:bg-[#7A306D] hover:text-white'
+                  }`}
               >
                 <i className="fas fa-file-alt"></i>
                 Customer
               </button>
-              <p className='border'/>
+              <p className='border' />
               <button
                 onClick={() => navigate('/customer-form')}
-                className={`flex items-center gap-3 px-4 mx-2 py-3 rounded-md transition ${
-                  activeNav === 'customer-form' ? 'bg-[#7A306D] text-white' : 'hover:bg-[#7A306D] hover:text-white'
-                }`}
+                className={`flex items-center gap-3 px-4 mx-2 py-3 rounded-md transition ${activeNav === 'customer-form' ? 'bg-[#7A306D] text-white' : 'hover:bg-[#7A306D] hover:text-white'
+                  }`}
               >
                 <i className="fas fa-user-edit"></i>
                 Add new ITR/Customer
               </button>
-              <p className='border'/>
+              <p className='border' />
               <button
                 onClick={() => window.location.href = '/itr-history'}
-                className={`flex items-center gap-3 px-4 py-3 mx-2 rounded-md transition ${
-                  activeNav === 'itr-history' ? 'bg-[#7A306D] text-white' : 'hover:bg-[#7A306D] hover:text-white'
-                }`}
+                className={`flex items-center gap-3 px-4 py-3 mx-2 rounded-md transition ${activeNav === 'itr-history' ? 'bg-[#7A306D] text-white' : 'hover:bg-[#7A306D] hover:text-white'
+                  }`}
               >
                 <i className="fas fa-history"></i>
                 ITR History
@@ -434,12 +748,12 @@ const Navbar = () => {
 
       {/* Spacer to prevent content being hidden under fixed navbar */}
       <div className="h-16"></div>
-  {showWallet&&(<WalletCard
-    balance={walletBalance}
-    setShowWallet={setShowWallet}
-    walletTransaction={walletTransaction}
-    SetFetchTransactionData={SetFetchTransactionData}
-    />)}
+      {showWallet && (<WalletCard
+        balance={walletBalance}
+        setShowWallet={setShowWallet}
+        walletTransaction={walletTransaction}
+        SetFetchTransactionData={SetFetchTransactionData}
+      />)}
     </div>
   );
 };
