@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 
-const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, closeCustomerViewModal, setPreviewFile, setPreviewType, setShowModal }) => {
+const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, closeCustomerViewModal, setPreviewFile, setPreviewType, setShowModal, caList = [], onAssignCA }) => {
     const [isSubadmin, setIsSubadmin] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [selectedFiles, setSelectedFiles] = useState({});
+    const [selectedCaId, setSelectedCaId] = useState('');
+    const [assigningLoading, setAssigningLoading] = useState(false);
 
     useEffect(() => {
         const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -71,7 +73,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                 <h2 className="text-2xl font-semibold mb-4">View Customer Details</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {Object.keys(customerViewData).map((key) => {
-                        if (key === 'id' || key === 'agent_id' || key === 'created_at' || key === 'updated_at' || key === 'customer_id' || key === 'otp_check' || key === 'ca_id' || key === 'ca_upload' || key === 'subadmin_send' || key === 'superadmin_send' || key === 'ca_send' || key === 'agentedit' || key === 'Subadmin_doc1' || key === 'Subadmin_doc2' || key === "profile_photo" ) return null;
+                        if (key === 'id' || key === 'agent_id' || key === 'created_at' || key === 'updated_at' || key === 'customer_id' || key === 'otp_check' || key === 'ca_id' || key === 'ca_upload' || key === 'subadmin_send' || key === 'superadmin_send' || key === 'ca_send' || key === 'agentedit' || key === 'Subadmin_doc1' || key === 'Subadmin_doc2' || key === "profile_photo") return null;
                         if (key.startsWith('attachments_') && customerViewData[key]) {
                             const isPdf = customerViewData[key].toLowerCase().endsWith('.pdf');
                             return (
@@ -145,7 +147,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                                                         className="cursor-pointer flex items-center space-x-2"
                                                     >
                                                         <iframe
-                                                        src={docValue}
+                                                            src={docValue}
                                                             className="w-[240px] h-[235px] shadow-md border border-gray-300 rounded"
                                                             title="PDF Preview"
                                                         ></iframe>
@@ -215,19 +217,77 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                             >
                                 Cancel
                             </button>
-                            <button
-                                type="button"
-                                onClick={handleFileUpload}
-                                className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:bg-gray-400"
-                                disabled={uploading}
-                            >
-                                {uploading ? 'Uploading...' : 'Upload Documents'}
-                            </button>
+                            {customerViewData.status !== 'Filled' && customerViewData.status !== 'Completed' && (
+                                <button
+                                    type="button"
+                                    onClick={handleFileUpload}
+                                    className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:bg-gray-400"
+                                    disabled={uploading}
+                                >
+                                    {uploading ? 'Uploading...' : 'Upload Documents'}
+                                </button>
+                            )}
                         </div>
                     </div>
                 )}
+                {isSubadmin && (
+                    <div className="mt-6 bg-gray-100 p-4 border-t border-gray-200">
+                        <h3 className="text-xl font-semibold mb-4 text-gray-800">Assign CA</h3>
+                        {customerViewData.ca_id ? (
+                            <div className="flex flex-col gap-2">
+                                <label className="text-sm font-medium text-gray-700">Assigned CA</label>
+                                <div className="p-3 bg-white border border-gray-300 rounded-md text-gray-800 font-medium">
+                                    <i className="fas fa-user-tie mr-2 text-blue-600"></i>
+                                    {caList.find(ca => ca.id === customerViewData.ca_id)?.name || 'Assigned'}
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="flex flex-col gap-4">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">Select CA to Assign</label>
+                                    <select
+                                        value={selectedCaId}
+                                        onChange={(e) => setSelectedCaId(e.target.value)}
+                                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 outline-none"
+                                        disabled={assigningLoading}
+                                    >
+                                        <option value="">-- Choose CA --</option>
+                                        {caList.map(ca => (
+                                            <option key={ca.id} value={ca.id}>{ca.name}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="flex justify-end">
+                                    <button
+                                        onClick={async () => {
+                                            if (!selectedCaId) {
+                                                alert('Please select a CA first.');
+                                                return;
+                                            }
+                                            if (window.confirm('Are you sure you want to assign this CA? This action will also update the ITR status to "Filled" and can only be done once.')) {
+                                                setAssigningLoading(true);
+                                                try {
+                                                    await onAssignCA(customerViewData.customer_id || customerViewData.id, selectedCaId);
+                                                    alert('CA assigned and status updated to Filled!');
+                                                } catch (err) {
+                                                    alert('Failed to assign CA. Please try again.');
+                                                } finally {
+                                                    setAssigningLoading(false);
+                                                }
+                                            }
+                                        }}
+                                        disabled={assigningLoading || !selectedCaId}
+                                        className={`px-6 py-2 rounded-md text-white font-medium transition-colors ${assigningLoading || !selectedCaId ? 'bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}`}
+                                    >
+                                        {assigningLoading ? 'Assigning...' : 'Assign CA & Mark as Filled'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
                 <div className="flex justify-end gap-4 mt-4">
-                    <button
+                    {isSubadmin ?(customerViewData.status !== 'Filled' && customerViewData.status !== 'Completed'&&<button
                         type="button"
                         onClick={() => {
                             openEditModal(customerViewData);
@@ -236,7 +296,16 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                         className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
                     >
                         Edit Customer
-                    </button>
+                    </button>):<button
+                        type="button"
+                        onClick={() => {
+                            openEditModal(customerViewData);
+                            closeCustomerViewModal();
+                        }}
+                        className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+                    >
+                        Edit Customer
+                    </button>}
                     <button
                         type="button"
                         onClick={onClose}

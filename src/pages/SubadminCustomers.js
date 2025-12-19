@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 
 import ViewCustomerModal from '../components/modals/ViewCustomerModal';
 import EditCustomerModal from '../components/modals/EditCustomerModal';
-import { getCustomersITR, toggleAgentEdit, getAllCAs, assignCAtoITR, updateCustomerBySubadmin, takeITR } from '../api/subadmin';
+import { getCustomersITR, toggleAgentEdit, getAllCAs, assignCAtoITR, updateCustomerBySubadmin, takeITR, rejectITR, getTakenITRs } from '../api/subadmin';
 import { updateCustomer } from '../api/customer';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
 import { FaDownload } from "react-icons/fa";
@@ -24,18 +24,25 @@ export default function SubadminCustomers() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editFormData, setEditFormData] = useState({});
   const [selectedFilter, setSelectedFilter] = useState('In Progress');
+  const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
+  const [rejectComment, setRejectComment] = useState('');
+  const [rejectChecked, setRejectChecked] = useState(false);
+  const [rejectingItrId, setRejectingItrId] = useState(null);
+  const [takenItrs, setTakenItrs] = useState([]);
   const [wbalance, setWbalance] = useState('');
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [itrResult, caResult] = await Promise.all([
+        const [itrResult, caResult, takenResult] = await Promise.all([
           getCustomersITR(),
-          getAllCAs()
+          getAllCAs(),
+          getTakenITRs()
         ]);
         setData(itrResult.data);
         setPermissions(itrResult.permissions);
         setCaList(caResult);
+        setTakenItrs(takenResult.data || []);
         const account = JSON.parse(localStorage.getItem('user'));
         setWbalance(account?.wbalance || '');
       } catch (err) {
@@ -53,7 +60,21 @@ export default function SubadminCustomers() {
   }, []);
 
   console.log('Fetched customers ITR data:', data);
-  const filteredData = selectedFilter === 'All' ? data.filter(itr => itr.status !== 'In Progress' && itr.status !== "Filled") : data.filter(itr => itr.status === selectedFilter);
+
+  const getIsTakenByMe = (row) => takenItrs.some(ti => ti.itr_id === (row.itr_id || row.id));
+
+  const filteredData = data.filter(row => {
+    const isTakenByMe = getIsTakenByMe(row);
+    if (selectedFilter === 'All') {
+      // Show ITRs that are NOT taken/processed by anyone yet
+      return row.status !== 'In Progress' && row.status !== "Filled" && row.status !== "Completed";
+    }
+    // For specific subadmin workflow tabs, show only those 'Taken' by this subadmin
+    if (['In Progress', 'Filled', 'Completed', 'Rejected'].includes(selectedFilter)) {
+      return row.status === selectedFilter && isTakenByMe;
+    }
+    return row.status === selectedFilter;
+  });
 
   if (loading) return <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16 p-5">Loading...</div>;
   if (error) return <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16 p-5">Error: {error}</div>;
@@ -131,7 +152,9 @@ export default function SubadminCustomers() {
             <div onClick={() => setSelectedFilter('All')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
               <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
               <div className="text-white text-sm">Total ITR</div>
-              <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status !== 'In Progress' && itr.status !== "Filled").length}</div>
+              <div className="text-3xl font-bold text-white mb-1">
+                {data.filter(itr => itr.status !== 'In Progress' && itr.status !== "Filled" && itr.status !== "Completed" && itr.status !== "Rejected").length}
+              </div>
             </div>
             {/* <div onClick={() => setSelectedFilter('Pending')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl"> */}
             {/* <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
@@ -141,7 +164,9 @@ export default function SubadminCustomers() {
             <div onClick={() => setSelectedFilter('In Progress')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
               <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
               <div className="text-white text-sm">In Progress</div>
-              <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'In Progress').length}</div>
+              <div className="text-3xl font-bold text-white mb-1">
+                {data.filter(itr => itr.status === 'In Progress' && getIsTakenByMe(itr)).length}
+              </div>
             </div>
             <div onClick={() => setSelectedFilter('Filled')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
               <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
@@ -153,12 +178,12 @@ export default function SubadminCustomers() {
               <div className="text-white text-sm">Completed</div>
               <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'Completed').length}</div>
             </div>
-            <div onClick={() => setSelectedFilter('Reject')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+            <div onClick={() => setSelectedFilter('Rejected')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
               <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
               <div className="text-white text-sm">Rejected</div>
-              <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'Reject').length}</div>
+              <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'Rejected').length}</div>
             </div>
-            <div onClick={() => setSelectedFilter('All')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+            <div className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
               <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
               <div className="text-white text-sm">Total CA</div>
               <div className="text-3xl font-bold text-white mb-1">{caList.length}</div>
@@ -179,87 +204,79 @@ export default function SubadminCustomers() {
                 </tr>
               </thead>
               <tbody>
-                {filteredData.map((row, index) => (
-                  <tr key={index} className="hover:bg-gray-50">
-                    {itrFields.map(field => (
-                      <td key={field} className="py-2 px-4 border-b">{row[field]}</td>
-                    ))}
-                    <td className="py-2 px-4 border-b">
-                      <select
-                        value={row.ca_id || ''}
-                        onChange={async (e) => {
-                          const caId = e.target.value;
-                          if (caId && window.confirm('Are you sure you want to assign this CA to the ITR?')) {
+                {filteredData.map((row, index) => {
+                  return (
+                    <tr key={index} className={`hover:bg-gray-50`}>
+                      {itrFields.map(field => (
+                        <td key={field} className="py-2 px-4 border-b">{row[field]}</td>
+                      ))}
+                      <td className="py-2 px-4 border-b">
+                        {row.ca_id ? (caList.find(ca => ca.id === row.ca_id)?.name || 'Assigned') : ''}
+                      </td>
+                      <td className="py-2 px-4 border-b flex gap-2">
+                        <button
+                          onClick={() => {
+                            setSelectedCustomer(row);
+                            setIsViewModalOpen(true);
+                          }}
+                          className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded text-sm"
+                        >
+                          View
+                        </button>
+                        <button
+                          onClick={async () => {
+                            if (!window.confirm('Are you sure you want to toggle agent edit?')) return;
                             try {
-                              await assignCAtoITR(row.id, caId);
+                              await toggleAgentEdit(row.id);
                               // Refresh data
                               const result = await getCustomersITR();
                               setData(result.data);
                             } catch (err) {
-                              console.error('Error assigning CA:', err);
+                              console.error('Error toggling agent edit:', err);
                             }
-                          }
-                        }}
-                        className="w-full px-2 py-1 border border-gray-300 rounded text-sm"
-                      >
-                        <option value="">Select CA</option>
-                        {caList.map(ca => (
-                          <option key={ca.id} value={ca.id}>{ca.name}</option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="py-2 px-4 border-b flex gap-2">
-                      <button
-                        onClick={() => {
-                          setSelectedCustomer(row);
-                          setIsViewModalOpen(true);
-                        }}
-                        className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded text-sm"
-                      >
-                        View
-                      </button>
-                      <button
-                        onClick={async () => {
-                          if (!window.confirm('Are you sure you want to toggle agent edit?')) return;
-                          try {
-                            await toggleAgentEdit(row.id);
-                            // Refresh data
-                            const result = await getCustomersITR();
-                            setData(result.data);
-                          } catch (err) {
-                            console.error('Error toggling agent edit:', err);
-                          }
-                        }}
+                          }}
 
-                        className={`px-3 py-1 rounded text-sm text-white ${row.agentedit ? 'bg-red-500 hover:bg-red-600' : 'bg-green-500 hover:bg-green-600'}`}
-                      >
-                        {row.agentedit ? 'Disable Edit' : 'Enable Edit'}
-                      </button>
-                      {row.Superadmin_doc1 && <button onClick={() => {
-                        if (window.confirm('Are you sure you want to download the document?')) {
-                          const link = document.createElement('a');
-                          link.href = row.Superadmin_doc1;
-                          link.download = row.Superadmin_doc1.split('/').pop();
-                          document.body.appendChild(link);
-                          link.click();
-                          document.body.removeChild(link);
-                        }
-                      }}><FaDownload className='text-green-600 h-8 w-6' /></button>}
-                      {(row.status == "Rejected") && <button className='bg-blue-500 text-white hover:bg-blue-600 px-3 rounded-md' onClick={() => {
-                        setSelectedCustomer(row);
-                        setIsReappliedModalOpen(true);
-                      }}>Reapplied</button>}
-                      {row.status !== 'In Progress' && row.status !== 'Completed' && (
-                        <button
-                          onClick={() => handleTakeITR(row.itr_id)}
-                          className="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded text-sm whitespace-nowrap"
+                          className={`px-3 py-1 rounded text-sm text-white ${row.agentedit ? 'bg-red-500 hover:bg-red-600' : 'bg-green-500 hover:bg-green-600'}`}
                         >
-                          Take ITR
+                          {row.agentedit ? 'Disable Edit' : 'Enable Edit'}
                         </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                        {row.status === 'In Progress' && (
+                          <button
+                            onClick={() => {
+                              setRejectingItrId(row.itr_id || row.id);
+                              setIsRejectModalOpen(true);
+                            }}
+                            className="bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded text-sm"
+                          >
+                            Reject
+                          </button>
+                        )}
+                        {row.Superadmin_doc1 && <button onClick={() => {
+                          if (window.confirm('Are you sure you want to download the document?')) {
+                            const link = document.createElement('a');
+                            link.href = row.Superadmin_doc1;
+                            link.download = row.Superadmin_doc1.split('/').pop();
+                            document.body.appendChild(link);
+                            link.click();
+                            document.body.removeChild(link);
+                          }
+                        }}><FaDownload className='text-green-600 h-8 w-6' /></button>}
+                        {(row.status == "Rejected") && <button className='bg-blue-500 text-white hover:bg-blue-600 px-3 rounded-md' onClick={() => {
+                          setSelectedCustomer(row);
+                          setIsReappliedModalOpen(true);
+                        }}>Reapplied</button>}
+                        {row.status !== 'In Progress' && row.status !== 'Completed' && row.status !== 'Filled' && (
+                          <button
+                            onClick={() => handleTakeITR(row.itr_id)}
+                            className="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded text-sm whitespace-nowrap"
+                          >
+                            Take ITR
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -275,6 +292,20 @@ export default function SubadminCustomers() {
           setPreviewFile={setPreviewFile}
           setPreviewType={setPreviewType}
           setShowModal={setShowModal}
+          caList={caList}
+          onAssignCA={async (customerId, caId) => {
+            try {
+              await assignCAtoITR(customerId, caId);
+              const result = await getCustomersITR();
+              setData(result.data);
+              // Update selected customer to reflect changes in modal
+              const updatedCustomer = result.data.find(c => c.customer_id === customerId);
+              if (updatedCustomer) setSelectedCustomer(updatedCustomer);
+            } catch (err) {
+              console.error('Error assigning CA:', err);
+              throw err;
+            }
+          }}
         />
       )}
       {isEditModalOpen && (
@@ -346,13 +377,88 @@ export default function SubadminCustomers() {
                     setIsReappliedModalOpen(false);
                     setReappliedSolvedChecked(false);
                     setReappliedChangeStatusChecked(false);
-                    alert('ITR reapplied successfully. Status changed to In Progress.');
+                    alert('ITR reapplied successfully. Status reset to Sent to Subadmin.');
                   } catch (err) {
                     console.error('Error reapplying ITR:', err);
                     alert('Failed to reapply ITR');
                   }
                 }}
               >Reapply</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isRejectModalOpen && (
+        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-lg p-6 min-w-[450px] relative">
+            <h3 className="text-xl font-bold mb-4 text-red-600 flex items-center gap-2">
+              <i className="fas fa-exclamation-triangle"></i>
+              Reject ITR Application
+            </h3>
+
+            <div className="mb-6">
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Reason for Rejection
+              </label>
+              <textarea
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-red-500 outline-none h-32 resize-none"
+                placeholder="Please explain why this ITR is being rejected..."
+                value={rejectComment}
+                onChange={(e) => setRejectComment(e.target.value)}
+              />
+            </div>
+
+            <div className="mb-6">
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-1 w-4 h-4 text-red-600 border-gray-300 rounded focus:ring-red-500"
+                  checked={rejectChecked}
+                  onChange={(e) => setRejectChecked(e.target.checked)}
+                />
+                <span className="text-sm text-gray-600 font-medium">
+                  I confirm that I want to reject this ITR. This will notify the agent and stop current processing.
+                </span>
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-3 border-t pt-4">
+              <button
+                onClick={() => {
+                  setIsRejectModalOpen(false);
+                  setRejectComment('');
+                  setRejectChecked(false);
+                  setRejectingItrId(null);
+                }}
+                className="px-4 py-2 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={!rejectChecked || !rejectComment.trim()}
+                onClick={async () => {
+                  try {
+                    await rejectITR(rejectingItrId, rejectComment);
+                    const result = await getCustomersITR();
+                    setData(result.data);
+                    setIsRejectModalOpen(false);
+                    setRejectComment('');
+                    setRejectChecked(false);
+                    setRejectingItrId(null);
+                    alert('ITR has been rejected.');
+                  } catch (err) {
+                    console.error('Error rejecting ITR:', err);
+                    alert(err || 'Failed to reject ITR');
+                  }
+                }}
+                className={`px-4 py-2 rounded-md text-white font-bold transition-all ${rejectChecked && rejectComment.trim()
+                  ? 'bg-red-600 hover:bg-red-700 shadow-md'
+                  : 'bg-gray-300 cursor-not-allowed'
+                  }`}
+              >
+                Confirm Rejection
+              </button>
             </div>
           </div>
         </div>

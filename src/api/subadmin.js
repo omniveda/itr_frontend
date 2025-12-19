@@ -149,11 +149,29 @@ export const reapplyITR = async (customerId) => {
   }
 };
 
+export const rejectITR = async (itrId, comment) => {
+  try {
+    const response = await API.post(`/subadmin/reject-itr/${itrId}`, { comment });
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to reject ITR';
+  }
+};
+
 export const takeITR = async (itrId) => {
   try {
     const response = await API.post(`/subadmin/take-itr/${itrId}`);
     return response.data;
   } catch (error) {
     throw (error.response?.data?.message) || 'Failed to take ITR';
+  }
+};
+
+export const getTakenITRs = async () => {
+  try {
+    const response = await API.get('/subadmin/taken-itrs');
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to fetch taken ITRs';
   }
 };
