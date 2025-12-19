@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 
 import ViewCustomerModal from '../components/modals/ViewCustomerModal';
 import EditCustomerModal from '../components/modals/EditCustomerModal';
-import { getCustomersITR, toggleAgentEdit, getAllCAs, assignCAtoITR, updateCustomerBySubadmin } from '../api/subadmin';
+import { getCustomersITR, toggleAgentEdit, getAllCAs, assignCAtoITR, updateCustomerBySubadmin, takeITR } from '../api/subadmin';
 import { updateCustomer } from '../api/customer';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
 import { FaDownload } from "react-icons/fa";
@@ -14,7 +14,7 @@ export default function SubadminCustomers() {
   const [error, setError] = useState(null);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-  const [isReappliedModalOpen,setIsReappliedModalOpen] = useState(false);
+  const [isReappliedModalOpen, setIsReappliedModalOpen] = useState(false);
   const [reappliedSolvedChecked, setReappliedSolvedChecked] = useState(false);
   const [reappliedChangeStatusChecked, setReappliedChangeStatusChecked] = useState(false);
   const [caList, setCaList] = useState([]);
@@ -23,7 +23,7 @@ export default function SubadminCustomers() {
   const [previewType, setPreviewType] = useState('');
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editFormData, setEditFormData] = useState({});
-  const [selectedFilter, setSelectedFilter] = useState('All');
+  const [selectedFilter, setSelectedFilter] = useState('In Progress');
   const [wbalance, setWbalance] = useState('');
 
   useEffect(() => {
@@ -53,7 +53,7 @@ export default function SubadminCustomers() {
   }, []);
 
   console.log('Fetched customers ITR data:', data);
-  const filteredData = selectedFilter === 'All' ? data : data.filter(itr => itr.status === selectedFilter);
+  const filteredData = selectedFilter === 'All' ? data.filter(itr => itr.status !== 'In Progress' && itr.status !== "Filled") : data.filter(itr => itr.status === selectedFilter);
 
   if (loading) return <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16 p-5">Loading...</div>;
   if (error) return <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16 p-5">Error: {error}</div>;
@@ -70,7 +70,21 @@ export default function SubadminCustomers() {
   const allowedCustomerFields = customerFields.filter(field => permissions[field] === 1);
 
   // ITR fields (assuming all are shown)
-  const itrFields = [ 'asst_year', 'agent_id', 'name', 'status','agentedit'];
+  const itrFields = ['asst_year', 'agent_id', 'name', 'status', 'agentedit'];
+
+  const handleTakeITR = async (itrId) => {
+    if (!window.confirm('Are you sure you want to take this ITR?')) return;
+    try {
+      await takeITR(itrId);
+      // Refresh data
+      const result = await getCustomersITR();
+      setData(result.data);
+      alert('ITR taken successfully! Status updated to In Progress.');
+    } catch (err) {
+      console.error('Error taking ITR:', err);
+      alert(err || 'Failed to take ITR.');
+    }
+  };
 
   const openEditModal = (customerData) => {
     setEditFormData({ ...customerData });
@@ -113,37 +127,42 @@ export default function SubadminCustomers() {
           <div className="text-xl text-gray-800 mb-5 flex items-center gap-2.5">
             <i className="fas fa-users"></i>
             ITR Management
-            
-                     <div onClick={() => setSelectedFilter('All')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <div className="text-white text-sm">Total ITR</div>
-                    <div className="text-3xl font-bold text-white mb-1">{data.length}</div>
-                </div>
-                     <div onClick={() => setSelectedFilter('Pending')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+
+            <div onClick={() => setSelectedFilter('All')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+              <div className="text-white text-sm">Total ITR</div>
+              <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status !== 'In Progress' && itr.status !== "Filled").length}</div>
+            </div>
+            {/* <div onClick={() => setSelectedFilter('Pending')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl"> */}
+            {/* <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
                     <div className="text-white text-sm">Pending</div>
-                    <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'Pending').length}</div>
-                </div>
-                    <div onClick={() => setSelectedFilter('In Progress')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <div className="text-white text-sm">In Progress</div>
-                    <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'In Progress').length}</div>
-                </div>
-                     <div onClick={() => setSelectedFilter('Completed')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <div className="text-white text-sm">Completed</div>
-                    <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'Completed').length}</div>
-                </div>
-                <div onClick={() => setSelectedFilter('E-verification')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <div className="text-white text-sm">E-verification</div>
-                    <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'E-verification').length}</div>
-                </div>
-                <div onClick={() => setSelectedFilter('All')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                    <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <div className="text-white text-sm">Total CA</div>
-                    <div className="text-3xl font-bold text-white mb-1">{caList.length}</div>
-                </div>
+                    <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'Pending').length}</div> */}
+            {/* </div> */}
+            <div onClick={() => setSelectedFilter('In Progress')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+              <div className="text-white text-sm">In Progress</div>
+              <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'In Progress').length}</div>
+            </div>
+            <div onClick={() => setSelectedFilter('Filled')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+              <div className="text-white text-sm">Filled</div>
+              <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'Filled').length}</div>
+            </div>
+            <div onClick={() => setSelectedFilter('Completed')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+              <div className="text-white text-sm">Completed</div>
+              <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'Completed').length}</div>
+            </div>
+            <div onClick={() => setSelectedFilter('Reject')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+              <div className="text-white text-sm">Rejected</div>
+              <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'Reject').length}</div>
+            </div>
+            <div onClick={() => setSelectedFilter('All')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+              <div className="text-white text-sm">Total CA</div>
+              <div className="text-3xl font-bold text-white mb-1">{caList.length}</div>
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="min-w-full bg-white border border-gray-300">
@@ -155,7 +174,7 @@ export default function SubadminCustomers() {
                   {/* {allowedCustomerFields.map(field => (
                     <th key={field} className="py-2 px-4 border-b text-left">{field.replace('_', ' ')}</th>
                   ))} */}
-                  <th className="py-2 px-4 border-b text-left">Assign CA</th>
+                  <th className="py-2 px-4 border-b text-left">Assigned CA</th>
                   <th className="py-2 px-4 border-b text-left">Actions</th>
                 </tr>
               </thead>
@@ -165,9 +184,6 @@ export default function SubadminCustomers() {
                     {itrFields.map(field => (
                       <td key={field} className="py-2 px-4 border-b">{row[field]}</td>
                     ))}
-                    {/* {allowedCustomerFields.map(field => (
-                      <td key={field} className="py-2 px-4 border-b">{row[field]}</td>
-                    ))} */}
                     <td className="py-2 px-4 border-b">
                       <select
                         value={row.ca_id || ''}
@@ -219,7 +235,7 @@ export default function SubadminCustomers() {
                       >
                         {row.agentedit ? 'Disable Edit' : 'Enable Edit'}
                       </button>
-                      {row.Superadmin_doc1&&<button onClick={() => {
+                      {row.Superadmin_doc1 && <button onClick={() => {
                         if (window.confirm('Are you sure you want to download the document?')) {
                           const link = document.createElement('a');
                           link.href = row.Superadmin_doc1;
@@ -228,11 +244,19 @@ export default function SubadminCustomers() {
                           link.click();
                           document.body.removeChild(link);
                         }
-                      }}><FaDownload className='text-green-600 h-8 w-6'/></button>}
-                      {(row.status=="Rejected")&&<button className='bg-blue-500 text-white hover:bg-blue-600 px-3 rounded-md' onClick={() => {
-                          setSelectedCustomer(row);
-                          setIsReappliedModalOpen(true);
-                        }}>Reapplied</button>}
+                      }}><FaDownload className='text-green-600 h-8 w-6' /></button>}
+                      {(row.status == "Rejected") && <button className='bg-blue-500 text-white hover:bg-blue-600 px-3 rounded-md' onClick={() => {
+                        setSelectedCustomer(row);
+                        setIsReappliedModalOpen(true);
+                      }}>Reapplied</button>}
+                      {row.status !== 'In Progress' && row.status !== 'Completed' && (
+                        <button
+                          onClick={() => handleTakeITR(row.itr_id)}
+                          className="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded text-sm whitespace-nowrap"
+                        >
+                          Take ITR
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -335,11 +359,11 @@ export default function SubadminCustomers() {
       )}
 
       <DocumentPreviewModal
-                        isOpen={showModal}
-                        onClose={() => setShowModal(false)}
-                        previewFile={previewFile}
-                        previewType={previewType}
-                    />
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
+        previewFile={previewFile}
+        previewType={previewType}
+      />
     </div>
   );
 }

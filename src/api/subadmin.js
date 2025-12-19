@@ -110,7 +110,7 @@ export const assignCAtoITR = async (customerId, caId) => {
   }
 };
 
-export const updateCustomerBySubadmin = async (customerId, data)=>{
+export const updateCustomerBySubadmin = async (customerId, data) => {
   try {
     // Check if any attachments are files
     const hasFiles = Object.keys(data).some(key => key.startsWith('attachments_') && data[key] instanceof File);
@@ -146,5 +146,14 @@ export const reapplyITR = async (customerId) => {
     return response.data;
   } catch (error) {
     throw (error.response?.data?.message) || 'Failed to reapply ITR';
+  }
+};
+
+export const takeITR = async (itrId) => {
+  try {
+    const response = await API.post(`/subadmin/take-itr/${itrId}`);
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to take ITR';
   }
 };
