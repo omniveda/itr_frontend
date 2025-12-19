@@ -20,7 +20,7 @@ import PaymentModal from '../components/modals/PaymentModal';
 import VerificationModal from '../components/modals/VerificationModal';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
 
-export default function Home(){
+export default function Home() {
     const { logout } = useContext(AuthContext);
     const navigate = useNavigate();
     const location = useLocation();
@@ -191,30 +191,30 @@ export default function Home(){
         }
         // Check payment status for selected customers
         const unpaidCustomers = [];
-        const yearswithcustomers=[];
+        const yearswithcustomers = [];
         for (const customerId of selectedCustomers) {
-        try {
-            // 1. Get the selected assessment year for this customer
-            const asstYear = customerAsstYears[customerId] || selectedAsstYear;
+            try {
+                // 1. Get the selected assessment year for this customer
+                const asstYear = customerAsstYears[customerId] || selectedAsstYear;
 
-            // 2. Fetch ALL payment rows for this customer
-            const result = await checkPaymentStatus(customerId);
-            const paymentRows = result?.paymentRows || [];
+                // 2. Fetch ALL payment rows for this customer
+                const result = await checkPaymentStatus(customerId);
+                const paymentRows = result?.paymentRows || [];
 
-            // 3. Check if any payment matches this exact selected year
-            const paidForThisYear =
-                paymentRows.some(row => row.asst_year === asstYear && row.paid === 1);
+                // 3. Check if any payment matches this exact selected year
+                const paidForThisYear =
+                    paymentRows.some(row => row.asst_year === asstYear && row.paid === 1);
 
-            if (!paidForThisYear) {
-                unpaidCustomers.push(customerId);
-                yearswithcustomers.push(asstYear);
+                if (!paidForThisYear) {
+                    unpaidCustomers.push(customerId);
+                    yearswithcustomers.push(asstYear);
+                }
+
+            } catch (error) {
+                console.error("Error checking payment status:", error);
+                unpaidCustomers.push(customerId); // treat error as unpaid
             }
-
-        } catch (error) {
-            console.error("Error checking payment status:", error);
-            unpaidCustomers.push(customerId); // treat error as unpaid
         }
-    }
         if (unpaidCustomers.length > 0) {
             setUnpaidCustomers(unpaidCustomers);
             setYearswithcustomers(yearswithcustomers)
@@ -279,13 +279,17 @@ export default function Home(){
         }
     };
 
-    const handlePaymentSubmitWrapper = (e) => {
-        return handlePaymentSubmit(e, closePaymentModal, closeVerificationModal, customers, selectedCustomers, customerAsstYears, selectedAsstYear);
+    const handlePaymentSubmitWrapper = async (e) => {
+        const success = await handlePaymentSubmit(e, closePaymentModal, closeVerificationModal, customers, selectedCustomers, customerAsstYears, selectedAsstYear);
+        if (success) {
+            // Automatically send to subadmin after successful payment
+            await handleSendToSubadmin();
+        }
     };
 
 
 
-    return(
+    return (
         <div className=" bg-purple-100
         min-h-screen p-5">
             <div className=" flex">
@@ -296,7 +300,7 @@ export default function Home(){
                 <div className="flex-1 ml-64">
                     <div className="bg-white flex p-5 gap-2 rounded-xl shadow-lg mb-2">
                         <h4 className="text-3xl font-semibold text-gray-900 mb-2">Agent Dashboard</h4>
-                        
+
                     </div>
 
                     {activeView === 'itr' && (
@@ -318,7 +322,7 @@ export default function Home(){
                         />
                     )}
 
-                    
+
 
                     <EditCustomerModal
                         isOpen={editModalOpen}
@@ -405,6 +409,7 @@ export default function Home(){
                         unpaidCustomers={unpaidCustomers}
                         currentPaymentCustomer={currentPaymentCustomer}
                         paymentMethod={paymentMethod}
+                        customerAsstYears={customerAsstYears}
                         setPaymentMethod={setPaymentMethod}
                         walletBalance={walletBalance}
                         handlePaymentSubmit={handlePaymentSubmitWrapper}
@@ -418,9 +423,9 @@ export default function Home(){
                     />
                 </div>
 
-                    
-                </div>
+
             </div>
-        
+        </div>
+
     );
 }

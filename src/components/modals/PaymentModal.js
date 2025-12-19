@@ -7,12 +7,31 @@ const PaymentModal = ({
     paymentAmount,
     unpaidCustomers,
     currentPaymentCustomer,
+    customerAsstYears,
     paymentMethod,
     setPaymentMethod,
     walletBalance,
     handlePaymentSubmit
 }) => {
     if (!isOpen) return null;
+    console.log("Selected Assistant Year ",customerAsstYears);
+    //{5: '2023-24', 21: '2023-24'}
+
+    const totalFeesCalculation = () =>{
+        let totalFees = 0;
+        Object.keys(customerAsstYears).forEach(key => {
+            if(customerAsstYears[key]==="2023-24"){
+                totalFees+=user.file_charge+200;
+            }else if(customerAsstYears[key]==="2024-25"){
+                totalFees+=user.file_charge+100;
+            }else if(customerAsstYears[key]==="2025-26"){
+                totalFees+=user.file_charge;
+            }
+        });
+        return totalFees;
+    }
+
+
 
     return (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
@@ -24,7 +43,7 @@ const PaymentModal = ({
                         <label className="block text-sm font-medium text-gray-700 mb-2">Payment Amount</label>
                         <input
                             type="text"
-                            value={`₹ ${user.file_charge * (unpaidCustomers.length || 1)}`}
+                            value={`₹ ${totalFeesCalculation()}`}
                             disabled
                             className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100"
                         />

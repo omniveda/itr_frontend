@@ -1,31 +1,41 @@
 import { useState } from 'react';
 import { processPayment, completeRazorpayPayment } from '../api/payment';
 
-export const usePayment = (walletBalance,getWalletBalance, setWalletBalance, setSelectedCustomers, user, refreshPaymentStatuses, sendCustomers, navigate) => {
+export const usePayment = (walletBalance, getWalletBalance, setWalletBalance, setSelectedCustomers, user, refreshPaymentStatuses, sendCustomers, navigate) => {
     const [paymentAmount] = useState(user.file_charge);
     const [paymentMethod, setPaymentMethod] = useState('wallet');
     const [currentPaymentCustomer, setCurrentPaymentCustomer] = useState(null);
     const [unpaidCustomers, setUnpaidCustomers] = useState([]);
-    const [yearswithcustomers,setYearswithcustomers] = useState([]);
+    const [yearswithcustomers, setYearswithcustomers] = useState([]);
     const [currentPaymentIds, setCurrentPaymentIds] = useState([]);
 
     const handlePaymentSubmit = async (e, closePaymentModal, closeVerificationModal, customers, selectedCustomers, customerAsstYears, selectedAsstYear) => {
         e.preventDefault();
-        console.log("unpaid customers",unpaidCustomers);
-        console.log("yearswithcustomers",yearswithcustomers);
+        console.log("unpaid customers", unpaidCustomers);
+        console.log("yearswithcustomers", yearswithcustomers);
         const customerIds = unpaidCustomers.length > 0 ? unpaidCustomers : (currentPaymentCustomer ? [currentPaymentCustomer.id] : []);
-        console.log("unpaidCustomers",unpaidCustomers);
-        console.log("customerIds",customerIds);
-        const totalAmount = paymentAmount * customerIds.length;
+        console.log("unpaidCustomers", unpaidCustomers);
+        console.log("customerIds", customerIds);
+        let totalAmount = 0;
+        // let totalFees = 0;
+        Object.keys(customerAsstYears).forEach(key => {
+            if (customerAsstYears[key] === "2023-24") {
+                totalAmount += paymentAmount + 200;
+            } else if (customerAsstYears[key] === "2024-25") {
+                totalAmount += paymentAmount + 100;
+            } else if (customerAsstYears[key] === "2025-26") {
+                totalAmount += paymentAmount;
+            }
+        });
         if (paymentMethod === 'wallet') {
             if (walletBalance < totalAmount) {
                 alert('Insufficient wallet balance.');
                 return;
             }
             try {
-                const result = await processPayment({ customerIds, amount: totalAmount, paymentMethod: 'wallet',customerAsstYears, yearswithcustomers });
+                const result = await processPayment({ customerIds, amount: totalAmount, paymentMethod: 'wallet', customerAsstYears, yearswithcustomers });
                 // Removed unnecessary call to payForITR
-                console.log("asstYear",customerAsstYears);
+                console.log("asstYear", customerAsstYears);
                 alert(result.message);
                 const walletData = await getWalletBalance();
                 console.log("wallet data", walletData);
@@ -42,14 +52,15 @@ export const usePayment = (walletBalance,getWalletBalance, setWalletBalance, set
                 console.log("set unpaidcustomers");
                 setCurrentPaymentIds([]);
                 console.log("setcurrentpaymentids");
-                window.location.href ="itr-application";
+                return true;
             } catch (error) {
                 console.error("Error processing wallet payment:", error);
                 alert('Payment failed by wallet.');
+                return false;
             }
         } else if (paymentMethod === 'razorpay') {
             try {
-                const result = await processPayment({ customerIds, amount: totalAmount, paymentMethod: 'razorpay',customerAsstYears });
+                const result = await processPayment({ customerIds, amount: totalAmount, paymentMethod: 'razorpay', customerAsstYears });
                 setCurrentPaymentIds(result.paymentIds);
                 // Assuming result contains order details for Razorpay
                 const options = {
@@ -101,9 +112,11 @@ export const usePayment = (walletBalance,getWalletBalance, setWalletBalance, set
                 };
                 const rzp = new window.Razorpay(options);
                 rzp.open();
+                return true;
             } catch (error) {
                 console.error("Error initiating Razorpay payment:", error);
                 alert('Failed to initiate payment.');
+                return false;
             }
         }
     };
