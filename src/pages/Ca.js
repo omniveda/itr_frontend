@@ -21,7 +21,7 @@ export default function Ca() {
   const [viewFile, setViewFile] = useState('');
   const [isCaDocsViewOpen, setIsCaDocsViewOpen] = useState(false);
   const [selectedCaDocs, setSelectedCaDocs] = useState(null);
-  const [activeFilter, setActiveFilter] = useState('all'); // 'all', 'in-progress', 'filled', 'pending'
+  const [activeFilter, setActiveFilter] = useState('Filled'); // 'all', 'in-progress', 'filled', 'pending'
   const [isRejectOpen, setIsRejectOpen] = useState(false);
   const [isRejectedOpen, setIsRejectedOpen] = useState(false);
   const [selectedForReject, setSelectedForReject] = useState(null);
@@ -113,23 +113,18 @@ export default function Ca() {
             ITRs Assigned to You
           <div className={`px-2 ${activeFilter === 'all' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('all')}>
                     <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
-                    <div className="text-white text-sm">Total Customers</div>
+                    <div className="text-white text-sm">Pending</div>
                     <div className="text-3xl font-bold text-white mb-1">{assignedItrs.length}</div>
                 </div>
                 <div className={`px-2 ${activeFilter === 'in-progress' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('in-progress')}>
                     <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
-                    <div className="text-white text-sm">In Progress</div>
-                    <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'In Progress').length}</div>
+                    <div className="text-white text-sm">Filled</div>
+                    <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'E-verification').length}</div>
                 </div>
                 <div className={`px-2 ${activeFilter === 'filled' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('filled')}>
                     <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
-                    <div className="text-white text-sm">Filled</div>
-                    <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'E-verification').length + assignedItrs.filter(itr=>itr.itr_status === "Completed").length}</div>
-                </div>
-                <div className={`px-2 ${activeFilter === 'pending' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('pending')}>
-                    <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
-                    <div className="text-white text-sm">Pending</div>
-                    <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'Pending').length}</div>
+                    <div className="text-white text-sm">Rejected</div>
+                    <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'Rejected').length}</div>
                 </div>
           </div>
           <table className="w-full border-collapse mt-4">
@@ -137,7 +132,7 @@ export default function Ca() {
               <tr>
                 <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">PAN Number</th>
                 <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Assessment Year</th>
-                <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Status</th>
+                {/* <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Status</th> */}
                 <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Details</th>
                 <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Filled</th>
                 {/* <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Status</th> */}
@@ -153,7 +148,7 @@ export default function Ca() {
                 <tr key={item.customer_id}>
                   <td className="p-3 text-left border-b border-gray-200">{item.customer_pan_number}</td>
                   <td className="p-3 text-left border-b border-gray-200">{item.itr_asst_year}</td>
-                  <td className="p-3 text-left border-b border-gray-200">{item.itr_status}</td>
+                  {/* <td className="p-3 text-left border-b border-gray-200">{item.itr_status}</td> */}
                   <td className="p-3 text-left border-b border-gray-200">
                     <button
                       className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 text-xs"
