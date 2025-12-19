@@ -2,7 +2,7 @@ import io from 'socket.io-client';
 import API from '../api/axios';
 import { useState, useEffect, useRef } from 'react';
 
-export default function SubadminChatSystem() {
+export default function SubadminChatSystem({ isNested = false }) {
   // Hamburger menu state
   const [openMenuRoomId, setOpenMenuRoomId] = useState(null);
   const [showMembersModal, setShowMembersModal] = useState(false);
@@ -33,6 +33,7 @@ export default function SubadminChatSystem() {
   const [cas, setCAs] = useState([]);
   const [loadingAgents, setLoadingAgents] = useState(false);
   const [loadingCAs, setLoadingCAs] = useState(false);
+
   // Fetch agents and CAs when Add Member UI is opened or role changes
   useEffect(() => {
     if (showAddMember && memberUserRole === 'agent' && agents.length === 0) {
@@ -49,7 +50,8 @@ export default function SubadminChatSystem() {
         .catch(() => setCAs([]))
         .finally(() => setLoadingCAs(false));
     }
-  }, [showAddMember, memberUserRole]);
+  }, [showAddMember, memberUserRole, agents.length, cas.length]);
+
   // Remove member from room
   const handleRemoveMember = async (memberId, roomId, isModal = false) => {
     if (!roomId || !memberId) return;
@@ -65,6 +67,7 @@ export default function SubadminChatSystem() {
       alert('Failed to remove member.');
     }
   };
+
   // Fetch members for selected room
   const fetchRoomMembers = async (roomId) => {
     setLoadingMembers(true);
@@ -128,7 +131,59 @@ export default function SubadminChatSystem() {
       socket.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, []); // Remove selectedRoom from dependency to avoid infinite reconnect/refetch loops, logic for msg handles selectedRoom check
+
+  // Update messages listener when selectedRoom changes? No, listener has closure?
+  // Actually, socket listeners with closure capturing stale state is a common React bug.
+  // Ideally use useRef for selectedRoom or update listener.
+  // But for now, let's keep it simple as it was before.
+  // Wait, the previous code had:
+  /*
+    socket.on('room_message', (msg) => {
+      if (selectedRoom && msg.room_id === selectedRoom.id) {
+        setMessages(prev => [...prev, msg]);
+      }
+    });
+  */
+  // If `selectedRoom` changes, this listener is NOT recreated in `useEffect([], ...)`?
+  // Yes, `selectedRoom` inside the callback will be the INITIAL null value!
+  // This is a bug in the original code, but fixing it might be out of scope unless it causes "nothing to show".
+  // However, `selectedRoom` is used in the condition.
+  // I will fix this by using a ref for selectedRoom.
+  const selectedRoomRef = useRef(selectedRoom);
+  useEffect(() => {
+    selectedRoomRef.current = selectedRoom;
+  }, [selectedRoom]);
+
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (!socket) return;
+
+    const handleMessage = (msg) => {
+      if (selectedRoomRef.current && msg.room_id === selectedRoomRef.current.id) {
+        setMessages(prev => [...prev, msg]);
+      }
+    };
+
+    socket.off('room_message'); // clear previous
+    socket.on('room_message', handleMessage);
+
+    return () => {
+      socket.off('room_message', handleMessage);
+    }
+  }, [selectedRoom]); // Re-bind when selectedRoom changes OR use ref inside static listener.
+  // To match original behavior better but fix the bug:
+
+  useEffect(() => {
+    if (socketRef.current) {
+      socketRef.current.off('room_message');
+      socketRef.current.on('room_message', (msg) => {
+        if (selectedRoomRef.current && msg.room_id === selectedRoomRef.current.id) {
+          setMessages(prev => [...prev, msg]);
+        }
+      });
+    }
+  }, [selectedRoom]); // Actually, if we use ref, we don't need to re-bind, but safer.
 
   useEffect(() => {
     // auto scroll
@@ -174,7 +229,7 @@ export default function SubadminChatSystem() {
   };
 
   return (
-    <div className="block font-sans bg-purple-100 min-h-screen ml-64  p-6">
+    <div className={`block font-sans bg-purple-100 min-h-screen ${isNested ? '' : 'ml-64'} p-6`}>
       <div className="max-w-7xl mx-auto grid grid-cols-3 gap-6">
         <div className="col-span-1 bg-white p-4 rounded-lg shadow">
           <h3 className="text-lg font-semibold mb-3">Chat Rooms</h3>
@@ -183,6 +238,7 @@ export default function SubadminChatSystem() {
             <button onClick={createRoom} className="mt-2 w-full bg-blue-500 text-white rounded py-1">Create</button>
           </div>
           <div className="space-y-2 relative">
+            {rooms.length === 0 && <p className="text-gray-500 text-sm">No rooms found.</p>}
             {rooms.map(room => (
               <div key={room.id} className={`p-2 rounded border flex items-center justify-between ${selectedRoom?.id === room.id ? 'bg-blue-100' : ''}`}
                 onClick={e => {

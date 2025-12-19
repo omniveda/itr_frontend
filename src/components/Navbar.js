@@ -600,6 +600,14 @@ const Navbar = () => {
             ITR
           </button>
           <p className='border'></p>
+          <button
+            onClick={() => navigate('/superadmin/chat-rooms')}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+          >
+            <i className="fas fa-list-alt mr-3"></i>
+            Chat Rooms
+          </button>
+          <p className='border'></p>
         </aside>
       ) : isCA ? (
         // CA left-nav: only show ITRs Assigned

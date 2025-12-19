@@ -12,12 +12,12 @@ const ITRHistory = lazy(() => import("./pages/ITRHistory"));
 const Subadmin = lazy(() => import("./pages/Subadmin"));
 const Ca = lazy(() => import("./pages/Ca"));
 const Superadmin = lazy(() => import("./pages/Superadmin"));
-const SubadminDashboard = lazy(()=>import("./pages/SubadminDashboard"));
-const SubadminCustomers = lazy(()=>import("./pages/SubadminCustomers"));
-const SubadminAgents = lazy(()=>import("./pages/SubadminAgents"));
+const SubadminDashboard = lazy(() => import("./pages/SubadminDashboard"));
+const SubadminCustomers = lazy(() => import("./pages/SubadminCustomers"));
+const SubadminAgents = lazy(() => import("./pages/SubadminAgents"));
 // const SubadminSettings = lazy(()=>import("./pages/SubadminSettings"));
-const SubadminReports = lazy(()=>import("./pages/SubadminReports"));
-const SubadminChatSystem = lazy(()=>import("./pages/SubadminChatSystem"));
+const SubadminReports = lazy(() => import("./pages/SubadminReports"));
+const SubadminChatSystem = lazy(() => import("./pages/SubadminChatSystem"));
 
 
 function App() {
@@ -63,7 +63,7 @@ function App() {
       )}
       <Routes>
         {!user ? (
-            <>
+          <>
             <Route path="/login" element={<Login onLogin={login} />} />
             <Route path="/signup" element={<Signup />} />
             <Route path="*" element={<Navigate to="/login" replace />} />
@@ -80,6 +80,7 @@ function App() {
             <Route path="/superadmin/customer-form-fields" element={<Superadmin />} />
             <Route path="/superadmin/ITR" element={<Superadmin />} />
             <Route path="/superadmin/wallets" element={<Superadmin />} />
+            <Route path="/superadmin/chat-rooms" element={<Superadmin />} />
             <Route path="*" element={<Navigate to="/superadmin" replace />} />
           </>
         ) : user.issubadmin ? (
@@ -89,8 +90,8 @@ function App() {
             <Route path="/subadmin/agents" element={<SubadminAgents />} />
             {/* <Route path="/subadmin/settings" element={<SubadminSettings />} /> */}
             <Route path="/subadmin/reports" element={<SubadminReports />} />
-            <Route path="/subadmin/settings" element={<SubadminChatSystem/>}/>
-            <Route path="*" element={()=>window.location.href ="/subadmin/customers"} />
+            <Route path="/subadmin/settings" element={<SubadminChatSystem />} />
+            <Route path="*" element={() => window.location.href = "/subadmin/customers"} />
           </>
         ) : user.isca ? (
           <>
@@ -98,14 +99,14 @@ function App() {
             <Route path="*" element={<Navigate to="/ca" replace />} />
           </>
         ) : (
-            <>
+          <>
             <Route path="/ca" element={<Ca />} />
             {/* <Route path="/" element={<Home />} /> */}
             <Route path="/itr-application" element={<Home />} />
             <Route path="/customer" element={<Home />} />
             <Route path="/customer-form" element={<CustomerForm />} />
-              <Route path="/itr" element={<ITRForm />} />
-              <Route path="/itr-history" element={<ITRHistory />} />
+            <Route path="/itr" element={<ITRForm />} />
+            <Route path="/itr-history" element={<ITRHistory />} />
             {/* <Route path="*" element={<Navigate to="/" replace />} /> */}
           </>
         )}

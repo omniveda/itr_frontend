@@ -2,11 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { getAgents, getSubadmins, getCAs,updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions, updatefileCharge } from '../api/superadmin';
+import { getAgents, getSubadmins, getCAs, updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions, updatefileCharge } from '../api/superadmin';
 import { getSentMessages, getRecipients, sendMessage } from '../api/messages';
 import { getAllAgentWallets, getAgentWalletTransactions } from '../api/wallet';
 import AgentWalletList from '../components/wallet/AgentWalletList';
 import RechargeModal from '../components/wallet/RechargeModal';
+import SubadminChatSystem from './SubadminChatSystem';
 import { CiWallet } from "react-icons/ci";
 
 const Superadmin = () => {
@@ -125,6 +126,7 @@ const Superadmin = () => {
     else if (path === '/superadmin/customer-form-fields') setActiveSection('customer-form-fields');
     else if (path === '/superadmin/wallets') setActiveSection('wallets');
     else if (path === '/superadmin/ITR') setActiveSection('itr');
+    else if (path === '/superadmin/chat-rooms') setActiveSection('chat-rooms');
   }, [location.pathname]);
 
   useEffect(() => {
@@ -771,9 +773,8 @@ const Superadmin = () => {
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{agent.name}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mobile_no}</td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                            agent.isagent === 'verified' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                          }`}>
+                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${agent.isagent === 'verified' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                            }`}>
                             {agent.isagent}
                           </span>
                         </td>
@@ -882,9 +883,8 @@ const Superadmin = () => {
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{itr.id}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.customer_name || 'N/A'}</td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                            itr.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                          }`}>
+                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${itr.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                            }`}>
                             {itr.status || 'Pending'}
                           </span>
                         </td>
@@ -912,22 +912,22 @@ const Superadmin = () => {
       return true;
     });
     return (
-    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-      <div className="px-4 py-6 sm:px-0">
-        <div className="bg-white shadow rounded-lg">
-          <div className="px-4 py-5 sm:p-6">
-            <div className='flex items-center gap-3 mb-2'>
-            <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All Agents</h3>
-            <div
-              role="button"
-              aria-pressed={agentFilter === 'all'}
-              onClick={() => setAgentFilter('all')}
-              className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${agentFilter === 'all' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
-            >
-              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-              <div className="text-white text-sm">Total Agents</div>
-              <div className="text-3xl font-bold text-white mb-1">{agents.length}</div>
-            </div>
+      <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+        <div className="px-4 py-6 sm:px-0">
+          <div className="bg-white shadow rounded-lg">
+            <div className="px-4 py-5 sm:p-6">
+              <div className='flex items-center gap-3 mb-2'>
+                <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All Agents</h3>
+                <div
+                  role="button"
+                  aria-pressed={agentFilter === 'all'}
+                  onClick={() => setAgentFilter('all')}
+                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${agentFilter === 'all' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                >
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-white text-sm">Total Agents</div>
+                  <div className="text-3xl font-bold text-white mb-1">{agents.length}</div>
+                </div>
                 <div
                   role="button"
                   aria-pressed={agentFilter === 'verified'}
@@ -948,81 +948,81 @@ const Superadmin = () => {
                   <div className="text-white text-sm">Unverified Agents</div>
                   <div className="text-3xl font-bold text-white mb-1">{unverifiedCount}</div>
                 </div>
-                <div className="bg-red-700 flex items-center px-2 gap-2 rounded-sm shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl" onClick={()=>{navigate("/superadmin/wallets")}}>
-                    <div className="text-4xl mb-1 bg-red-300 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                    <CiWallet className='text-3xl font-bold text-white mb-1 mt-1' />
-                    <div className="text-white text-sm">Wallets</div>
-                    {/* <div className="text-3xl font-bold text-white mb-1">1</div> */}
+                <div className="bg-red-700 flex items-center px-2 gap-2 rounded-sm shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl" onClick={() => { navigate("/superadmin/wallets") }}>
+                  <div className="text-4xl mb-1 bg-red-300 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <CiWallet className='text-3xl font-bold text-white mb-1 mt-1' />
+                  <div className="text-white text-sm">Wallets</div>
+                  {/* <div className="text-3xl font-bold text-white mb-1">1</div> */}
                 </div>
-                </div>
-            {loading ? (
-              <p>Loading agents...</p>
-            ) : agents.length === 0 ? (
-              <p>No agents found.</p>
-            ) : filteredAgents.length === 0 ? (
-              <p>No agents match the selected filter.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mobile</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Wallet Balance</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Permissions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {filteredAgents.map((agent) => (
-                      <tr key={agent.id}>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{agent.name}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mobile_no}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mail_id}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          <div className="flex items-center space-x-2">
-                            <span>₹{agent.wbalance}</span>
-                            <input
-                              type="number"
-                              placeholder="Amount"
-                              value={walletAmount[agent.id] || ''}
-                              onChange={(e) => setWalletAmount({ ...walletAmount, [agent.id]: e.target.value })}
-                              className="w-20 px-2 py-1 text-xs border border-gray-300 rounded"
-                            />
-                            <button
-                              onClick={() => handleWalletAdjustment(agent.id)}
-                              className="px-2 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700"
-                            >
-                              Adjust
-                            </button>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                          <button
-                            onClick={() => handleViewAgent(agent)}
-                            className="text-blue-600 hover:text-blue-900 mr-4"
-                          >
-                            View
-                          </button>
-                          
-                          <button
-                            onClick={() => handleManageAgentPermissions(agent)}
-                            className="text-green-600 hover:text-green-900"
-                          >
-                            Permissions
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
               </div>
-            )}
+              {loading ? (
+                <p>Loading agents...</p>
+              ) : agents.length === 0 ? (
+                <p>No agents found.</p>
+              ) : filteredAgents.length === 0 ? (
+                <p>No agents match the selected filter.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mobile</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Wallet Balance</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Permissions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                      {filteredAgents.map((agent) => (
+                        <tr key={agent.id}>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{agent.name}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mobile_no}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mail_id}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            <div className="flex items-center space-x-2">
+                              <span>₹{agent.wbalance}</span>
+                              <input
+                                type="number"
+                                placeholder="Amount"
+                                value={walletAmount[agent.id] || ''}
+                                onChange={(e) => setWalletAmount({ ...walletAmount, [agent.id]: e.target.value })}
+                                className="w-20 px-2 py-1 text-xs border border-gray-300 rounded"
+                              />
+                              <button
+                                onClick={() => handleWalletAdjustment(agent.id)}
+                                className="px-2 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700"
+                              >
+                                Adjust
+                              </button>
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <button
+                              onClick={() => handleViewAgent(agent)}
+                              className="text-blue-600 hover:text-blue-900 mr-4"
+                            >
+                              View
+                            </button>
+
+                            <button
+                              onClick={() => handleManageAgentPermissions(agent)}
+                              className="text-green-600 hover:text-green-900"
+                            >
+                              Permissions
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
-    </div>
-  );
+    );
   };
 
   const renderSubadmins = () => (
@@ -1034,14 +1034,14 @@ const Superadmin = () => {
               <h3 className="text-lg leading-6 font-medium text-gray-900">All Subadmins</h3>
               <div className='flex'>
                 <div>
-                  
+
                 </div>
-                 <button
-                onClick={openCreateModal}
-                className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm font-medium"
-              >
-                Create Subadmin
-              </button></div>
+                <button
+                  onClick={openCreateModal}
+                  className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                >
+                  Create Subadmin
+                </button></div>
             </div>
             {loading ? (
               <p>Loading subadmins...</p>
@@ -1075,9 +1075,8 @@ const Superadmin = () => {
                                 alert('Failed to toggle subadmin status');
                               }
                             }}
-                            className={`px-2 py-1 text-xs leading-5 font-semibold rounded-full ${
-                              subadmin.issubadmin ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-800 hover:bg-red-200'
-                            }`}
+                            className={`px-2 py-1 text-xs leading-5 font-semibold rounded-full ${subadmin.issubadmin ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-800 hover:bg-red-200'
+                              }`}
                           >
                             {subadmin.issubadmin ? 'Active' : 'Inactive'}
                           </button>
@@ -1140,7 +1139,7 @@ const Superadmin = () => {
                                 >
                                   Nav Permissions
                                 </button>
-                                
+
                                 {/* <button
                                   onClick={() => {
                                     setSelectedSubadminForAllot(subadmin);
@@ -1249,8 +1248,9 @@ const Superadmin = () => {
                           {ca.permissions && ca.permissions.includes('manage_itr') && (
                             <button
                               onClick={() => {
-                                    setSelectedCAForAllot(ca);
-                                    setShowCACustomerAllotModal(true);}}
+                                setSelectedCAForAllot(ca);
+                                setShowCACustomerAllotModal(true);
+                              }}
                               className="bg-blue-600 p-2 text-white rounded-xl hover:bg-blue-700"
                             >
                               Customer Permissions
@@ -1430,9 +1430,8 @@ const Superadmin = () => {
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{payment.id}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{payment.amount}</td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                            payment.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                          }`}>
+                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${payment.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                            }`}>
                             {payment.paid ? 'Paid' : 'Pending'}
                           </span>
                         </td>
@@ -1526,9 +1525,8 @@ const Superadmin = () => {
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{agent.name}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mobile_no}</td>
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                              agent.isagent === 'verified' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                            }`}>
+                            <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${agent.isagent === 'verified' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                              }`}>
                               {agent.isagent}
                             </span>
                           </td>
@@ -1648,9 +1646,8 @@ const Superadmin = () => {
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{payment.id}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{payment.amount}</td>
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                              payment.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                            }`}>
+                            <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${payment.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                              }`}>
                               {payment.paid ? 'Paid' : 'Pending'}
                             </span>
                           </td>
@@ -1833,125 +1830,124 @@ const Superadmin = () => {
       return true;
     });
     return (
-    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-      <div className="px-4 py-6 sm:px-0">
-        <div className="bg-white shadow rounded-lg">
-          <div className="px-4 py-5 sm:p-6">
-            <div className='flex mb-2 gap-2 item-center'>
-            <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All ITRs</h3>
-            <div
-              role="button"
-              aria-pressed={itrFilter === 'all'}
-              onClick={() => setItrFilter('all')}
-              className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'all' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
-            >
-              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-              <div className="text-white text-sm">Total ITR</div>
-              <div className="text-3xl font-bold text-white mb-1">{itrs.length}</div>
-            </div>
-            <div
-              role="button"
-              aria-pressed={itrFilter === 'completed'}
-              onClick={() => setItrFilter('completed')}
-              className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'completed' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
-            >
-              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-              <div className="text-white text-sm">Completed</div>
-              <div className="text-3xl font-bold text-white mb-1">{completedCount}</div>
-            </div>
-            <div
-              role="button"
-              aria-pressed={itrFilter === 'inprogress'}
-              onClick={() => setItrFilter('inprogress')}
-              className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'inprogress' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
-            >
-              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-              <div className="text-white text-sm">In Progress</div>
-              <div className="text-3xl font-bold text-white mb-1">{inProgressCount}</div>
-            </div>
-            <div
-              role="button"
-              aria-pressed={itrFilter === 'pending'}
-              onClick={() => setItrFilter('pending')}
-              className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'pending' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
-            >
-              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-              <div className="text-white text-sm">Pending</div>
-              <div className="text-3xl font-bold text-white mb-1">{pendingCount}</div>
-            </div>
-            </div>
-            {loading ? (
-              <p>Loading ITRs...</p>
-            ) : itrs.length === 0 ? (
-              <p>No ITRs found.</p>
-            ) : filteredItrs.length === 0 ? (
-              <p>No ITRs match the selected filter.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer Name</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Agent ID</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created At</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {filteredItrs.map((itr) => (
-                      <tr key={itr.id}>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{itr.id}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.customer_name || 'N/A'}</td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                            itr.status === 'Completed' ? 'bg-green-100 p-2 text-green-800' : 'bg-yellow-100 p-2 text-yellow-800'
-                          }`}>
-                            {itr.status || 'Pending'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.agent_id || 'N/A'}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(itr.created_at).toLocaleDateString()}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                          <button
-                            onClick={() => {
-                              setSelectedITR(itr);
-                              setShowITRModal(true);
-                            }}
-                            className="m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A]"
-                          >
-                            View
-                          </button>
-                          <button
-                            onClick={() => {
-                              setSelectedITRFlow(itr);
-                              setShowITRFlowModal(true);
-                            }}
-                            className="m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A]"
-                          >
-                            Flow
-                          </button>
-                          {(itr.status === "E-verification") && <button onClick={() => {
-                            setSelectedITRForOtp(itr);
-                            setShowOtpCheckModal(true);
-                          }} className={`m-2 p-2 text-white rounded-[10px] hover:opacity-80 ${itr.Superadmin_doc1 ? 'bg-green-600' : 'bg-[#7A306D] hover:bg-[#95598A]'}`}>OTP check</button>}
-                          {(itr.status === "Completed") && <button onClick={()=>{
-                            setSelectedFilledDocument(itr.Superadmin_doc1);
-                            setShowFilledDocumentModal(true);
-                          }} className={`m-2 p-2 text-white rounded-[10px] hover:opacity-80 ${itr.Superadmin_doc1 ? 'bg-green-600':'bg-[#7A306D] hover:bg-[#95598A]'}`}>Filled</button>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+      <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+        <div className="px-4 py-6 sm:px-0">
+          <div className="bg-white shadow rounded-lg">
+            <div className="px-4 py-5 sm:p-6">
+              <div className='flex mb-2 gap-2 item-center'>
+                <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All ITRs</h3>
+                <div
+                  role="button"
+                  aria-pressed={itrFilter === 'all'}
+                  onClick={() => setItrFilter('all')}
+                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'all' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                >
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-white text-sm">Total ITR</div>
+                  <div className="text-3xl font-bold text-white mb-1">{itrs.length}</div>
+                </div>
+                <div
+                  role="button"
+                  aria-pressed={itrFilter === 'completed'}
+                  onClick={() => setItrFilter('completed')}
+                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'completed' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                >
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-white text-sm">Completed</div>
+                  <div className="text-3xl font-bold text-white mb-1">{completedCount}</div>
+                </div>
+                <div
+                  role="button"
+                  aria-pressed={itrFilter === 'inprogress'}
+                  onClick={() => setItrFilter('inprogress')}
+                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'inprogress' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                >
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-white text-sm">In Progress</div>
+                  <div className="text-3xl font-bold text-white mb-1">{inProgressCount}</div>
+                </div>
+                <div
+                  role="button"
+                  aria-pressed={itrFilter === 'pending'}
+                  onClick={() => setItrFilter('pending')}
+                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'pending' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                >
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-white text-sm">Pending</div>
+                  <div className="text-3xl font-bold text-white mb-1">{pendingCount}</div>
+                </div>
               </div>
-            )}
+              {loading ? (
+                <p>Loading ITRs...</p>
+              ) : itrs.length === 0 ? (
+                <p>No ITRs found.</p>
+              ) : filteredItrs.length === 0 ? (
+                <p>No ITRs match the selected filter.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer Name</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Agent ID</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created At</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                      {filteredItrs.map((itr) => (
+                        <tr key={itr.id}>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{itr.id}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.customer_name || 'N/A'}</td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${itr.status === 'Completed' ? 'bg-green-100 p-2 text-green-800' : 'bg-yellow-100 p-2 text-yellow-800'
+                              }`}>
+                              {itr.status || 'Pending'}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.agent_id || 'N/A'}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(itr.created_at).toLocaleDateString()}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <button
+                              onClick={() => {
+                                setSelectedITR(itr);
+                                setShowITRModal(true);
+                              }}
+                              className="m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A]"
+                            >
+                              View
+                            </button>
+                            <button
+                              onClick={() => {
+                                setSelectedITRFlow(itr);
+                                setShowITRFlowModal(true);
+                              }}
+                              className="m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A]"
+                            >
+                              Flow
+                            </button>
+                            {(itr.status === "E-verification") && <button onClick={() => {
+                              setSelectedITRForOtp(itr);
+                              setShowOtpCheckModal(true);
+                            }} className={`m-2 p-2 text-white rounded-[10px] hover:opacity-80 ${itr.Superadmin_doc1 ? 'bg-green-600' : 'bg-[#7A306D] hover:bg-[#95598A]'}`}>OTP check</button>}
+                            {(itr.status === "Completed") && <button onClick={() => {
+                              setSelectedFilledDocument(itr.Superadmin_doc1);
+                              setShowFilledDocumentModal(true);
+                            }} className={`m-2 p-2 text-white rounded-[10px] hover:opacity-80 ${itr.Superadmin_doc1 ? 'bg-green-600' : 'bg-[#7A306D] hover:bg-[#95598A]'}`}>Filled</button>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
-    </div>
-  );
+    );
   };
 
   const renderContent = () => {
@@ -1978,6 +1974,12 @@ const Superadmin = () => {
         return renderITR();
       case 'wallets':
         return renderWallets();
+      case 'chat-rooms':
+        return (
+          <div className="w-full">
+            <SubadminChatSystem isNested={true} />
+          </div>
+        );
       default:
         return renderDashboard();
     }
@@ -1992,7 +1994,7 @@ const Superadmin = () => {
               <h1 className="text-2xl font-bold text-gray-900">
                 {activeSection.charAt(0).toUpperCase() + activeSection.slice(1)}
               </h1>
-            </div>  
+            </div>
           </div>
         </div>
       </div>
@@ -2351,9 +2353,8 @@ const Superadmin = () => {
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Status</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
-                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                      selectedPayment.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                    }`}>
+                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedPayment.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                      }`}>
                       {selectedPayment.paid ? 'Paid' : 'Pending'}
                     </span>
                   </p>
@@ -2472,7 +2473,7 @@ const Superadmin = () => {
               <h3 className="text-lg font-medium text-gray-900 mb-4">
                 Edit Agent
               </h3>
-        <div className="space-y-0 grid grid-cols-1 gap-2">
+              <div className="space-y-0 grid grid-cols-1 gap-2">
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Name</label>
                   <input
@@ -2533,16 +2534,16 @@ const Superadmin = () => {
                     placeholder="Enter address"
                   />
                 </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Wallet Balance</label>
-                      <input
-                        type="number"
-                        value={agentForm.wbalance}
-                        onChange={(e) => setAgentForm({ ...agentForm, wbalance: e.target.value })}
-                        className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                        placeholder="Enter wallet balance"
-                      />
-                    </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Wallet Balance</label>
+                  <input
+                    type="number"
+                    value={agentForm.wbalance}
+                    onChange={(e) => setAgentForm({ ...agentForm, wbalance: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter wallet balance"
+                  />
+                </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Profile Photo</label>
                   <input
@@ -2551,17 +2552,17 @@ const Superadmin = () => {
                     onChange={(e) => setAgentForm({ ...agentForm, profile_photo: e.target.value })}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
                     placeholder="Enter profile photo URL"
-                    />
-                    {agentForm.profile_photo && (
-                      <div className="mt-2 mb-2">
-                        <img
-                          src={agentForm.profile_photo}
-                          alt="Profile"
-                          className="w-24 h-24 object-cover rounded border"
-                          onError={() => setAgentForm({ ...agentForm, profile_photo: '' })}
-                        />
-                      </div>
-                    )}
+                  />
+                  {agentForm.profile_photo && (
+                    <div className="mt-2 mb-2">
+                      <img
+                        src={agentForm.profile_photo}
+                        alt="Profile"
+                        className="w-24 h-24 object-cover rounded border"
+                        onError={() => setAgentForm({ ...agentForm, profile_photo: '' })}
+                      />
+                    </div>
+                  )}
                   {agentForm.profile_photo && (
                     <button
                       type="button"
@@ -2622,26 +2623,24 @@ const Superadmin = () => {
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Status</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
-                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                      selectedAgent.isagent === 'verified' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                    }`}>
+                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedAgent.isagent === 'verified' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                      }`}>
                       {selectedAgent.isagent}
                     </span>
                   </p>
-                    <button
-                            onClick={() => handleToggleVerification(selectedAgent.id)}
-                            className={`px-2 py-1 mt-[4px] text-xs items-right leading-5 font-semibold rounded-[10px] ${
-                              selectedAgent.isagent === 'verified' ? 'bg-green-600 text-white hover:bg-green-200' : 'bg-red-700 text-white hover:bg-red-200'
-                            }`}
-                          >
-                            Change Status {selectedAgent.isagent}
-                          </button>
+                  <button
+                    onClick={() => handleToggleVerification(selectedAgent.id)}
+                    className={`px-2 py-1 mt-[4px] text-xs items-right leading-5 font-semibold rounded-[10px] ${selectedAgent.isagent === 'verified' ? 'bg-green-600 text-white hover:bg-green-200' : 'bg-red-700 text-white hover:bg-red-200'
+                      }`}
+                  >
+                    Change Status {selectedAgent.isagent}
+                  </button>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Wallet Balance</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">₹{selectedAgent.wbalance}</p>
                 </div>
-                
+
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Profile Photo</label>
                   {selectedAgent.profile_photo ? (
@@ -2674,11 +2673,11 @@ const Superadmin = () => {
               </div>
               <div className="flex justify-end space-x-1 mt-6">
                 <button
-                            onClick={() => handleEditAgent(selectedAgent)}
-                            className="text-white bg-[#7A306D] rounded-md py-2 px-5 hover:bg-purple-800 mr-4"
-                          >
-                            Edit
-                          </button>
+                  onClick={() => handleEditAgent(selectedAgent)}
+                  className="text-white bg-[#7A306D] rounded-md py-2 px-5 hover:bg-purple-800 mr-4"
+                >
+                  Edit
+                </button>
                 <button
                   onClick={() => {
                     setShowAgentViewModal(false);
@@ -2920,9 +2919,8 @@ const Superadmin = () => {
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.customer_type}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.agent_id}</td>
                             <td className="px-6 py-4 whitespace-nowrap">
-                              <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                                customer.assignedSubadminId ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                              }`}>
+                              <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${customer.assignedSubadminId ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+                                }`}>
                                 {customer.assignedSubadminId ? 'Assigned' : 'Unassigned'}
                               </span>
                             </td>
@@ -3118,9 +3116,8 @@ const Superadmin = () => {
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.customer_type}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.agent_id}</td>
                             <td className="px-6 py-4 whitespace-nowrap">
-                              <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                                customer.assignedCAId ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                              }`}>
+                              <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${customer.assignedCAId ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+                                }`}>
                                 {customer.assignedCAId ? 'Assigned' : 'Unassigned'}
                               </span>
                             </td>
@@ -3398,9 +3395,8 @@ const Superadmin = () => {
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Status</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
-                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                      selectedITR.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                    }`}>
+                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedITR.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                      }`}>
                       {selectedITR.status || 'Pending'}
                     </span>
                   </p>
@@ -3481,15 +3477,15 @@ const Superadmin = () => {
                   <label className="block text-sm font-medium text-gray-700">Attachments</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.attachments || 'N/A'}</p>
                 </div>
-                
-                
-                
-              
+
+
+
+
                 <div>
                   <label className="block text-sm font-medium text-gray-700">CA ID</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.ca_id || 'N/A'}</p>
                 </div>
-                
+
               </div>
 
               {/* Uploads Section */}
@@ -3663,9 +3659,8 @@ const Superadmin = () => {
                     <div>
                       <label className="block text-sm font-medium text-gray-700">Status</label>
                       <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
-                        <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                          selectedITRFlow.status === 'Completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                        }`}>
+                        <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedITRFlow.status === 'Completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                          }`}>
                           {selectedITRFlow.status || 'Pending'}
                         </span>
                       </p>
