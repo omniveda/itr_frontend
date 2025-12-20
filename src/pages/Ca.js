@@ -3,6 +3,8 @@ import { AuthContext } from '../context/AuthContext';
 import API from '../api/axios';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
 import { ImBin } from 'react-icons/im';
+import { saveAs } from 'file-saver';
+import { FaDownload } from 'react-icons/fa';
 
 export default function Ca() {
   const { logout, user } = useContext(AuthContext);
@@ -27,6 +29,7 @@ export default function Ca() {
   const [selectedForReject, setSelectedForReject] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [isConfirmed, setIsConfirmed] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   useEffect(() => {
     // Fetch ITRs assigned to this CA
@@ -55,7 +58,7 @@ export default function Ca() {
     if (filesToUpload.length === 0) return;
 
     // Show confirmation dialog
-    const confirmed = window.confirm('Are you sure you want to upload these documents? This action cannot be undone.');
+    const confirmed = window.confirm('Are you sure? Please confirm the uploaded documents are correct.');
     if (!confirmed) return;
 
     const formData = new FormData();
@@ -101,31 +104,53 @@ export default function Ca() {
     setUploadFileUrls(prev => prev.map((url, i) => i === index ? '' : url));
   };
 
+  const handleDownloadHistory = () => {
+    if (assignedItrs.length === 0) return;
+
+    const headers = ['PAN Number', 'Assessment Year', 'Status', 'Date'];
+    const csvRows = assignedItrs.map(item => [
+      item.customer_pan_number,
+      item.itr_asst_year,
+      (item.itr_status === "E-verification")?"Filled":"Not Filled",
+      new Date(item.itr_created_at).toLocaleDateString()
+    ].map(val => `"${val}"`).join(','));
+
+    const csvContent = [headers.join(','), ...csvRows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    saveAs(blob, `CA_History_${user?.name}_${Date.now()}.csv`);
+  };
+
   return (
     <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16">
       <div className="max-w-7xl mx-auto p-5">
         <div className="bg-white p-5 rounded-xl shadow-lg mb-7 flex justify-between items-center">
           <div className="text-2xl font-bold text-gray-800">CA Dashboard</div>
+          <button
+            onClick={() => setIsHistoryOpen(true)}
+            className="bg-[#7A306D] text-white px-5 py-2 rounded-xl shadow-lg hover:bg-[#AF83A7] transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl font-semibold"
+          >
+            <i className="fas fa-history mr-2"></i> Work History
+          </button>
         </div>
         <div className="bg-white p-6 rounded-xl shadow-lg">
           <div className="text-xl text-gray-800 mb-5 flex items-center gap-2.5">
             <i className="fas fa-file-alt"></i>
             ITRs Assigned to You
-          <div className={`px-2 ${activeFilter === 'all' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('all')}>
-                    <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
-                    <div className="text-white text-sm">Pending</div>
-                    <div className="text-3xl font-bold text-white mb-1">{assignedItrs.length}</div>
-                </div>
-                <div className={`px-2 ${activeFilter === 'in-progress' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('in-progress')}>
-                    <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
-                    <div className="text-white text-sm">Filled</div>
-                    <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'E-verification').length}</div>
-                </div>
-                <div className={`px-2 ${activeFilter === 'filled' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('filled')}>
-                    <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
-                    <div className="text-white text-sm">Rejected</div>
-                    <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'Rejected').length}</div>
-                </div>
+            <div className={`px-2 ${activeFilter === 'Filled' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('Filled')}>
+              <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
+              <div className="text-white text-sm">Pending</div>
+              <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'Filled').length}</div>
+            </div>
+            <div className={`px-2 ${activeFilter === 'E-verification' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('E-verification')}>
+              <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
+              <div className="text-white text-sm">Filled</div>
+              <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'E-verification').length}</div>
+            </div>
+            <div className={`px-2 ${activeFilter === 'filled' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('filled')}>
+              <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
+              <div className="text-white text-sm">Rejected</div>
+              <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'Rejected').length}</div>
+            </div>
           </div>
           <table className="w-full border-collapse mt-4">
             <thead>
@@ -140,9 +165,9 @@ export default function Ca() {
             </thead>
             <tbody>
               {assignedItrs.filter(item => {
-                if (activeFilter === 'all') return true;
-                if (activeFilter === 'in-progress') return item.itr_status === 'In Progress';
-                if (activeFilter === 'filled') return (item.itr_status === ('E-verification')|| item.itr_status === ("Completed"));
+                // if (activeFilter === 'all') return true;
+                if (activeFilter === 'Filled') return item.itr_status === 'Filled';
+                if (activeFilter === 'E-verification') return (item.itr_status === ('E-verification') || item.itr_status === ("Completed"));
                 return true;
               }).map(item => (
                 <tr key={item.customer_id}>
@@ -156,47 +181,47 @@ export default function Ca() {
                     >Details</button>
                   </td>
                   <td className="p-3 text-left border-b border-gray-200">
-                   {item.itr_status !== 'Rejected' && (
-(item.itr_ca_doc1 || item.itr_ca_doc2 || item.itr_ca_doc3) ? (
-<button
-className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 text-xs"
-onClick={() => {
-setSelectedCaDocs(item);
-setIsCaDocsViewOpen(true);
-}}
->
-View Documents
-</button>
-) : (
-<button
-className="bg-green-500 text-white px-3 py-1 rounded hover:bg-green-600 text-xs"
-onClick={() => {
-setSelectedForUpload(item);
-setIsUploadOpen(true);
-}}
->
-Filled
-</button>
-)
-)}
-                  </td>{!(item.itr_status==="Completed" || item.itr_status==="E-verfication")&&
-                  ((item.itr_status!=="Rejected")?<td className="p-3 text-left border-b border-gray-200">
-                    <button
-                      className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-xs"
-                      onClick={() => {
-                        setSelectedForReject(item);
-                        setIsRejectOpen(true);
-                      }}
-                    >Reject</button>
-                  </td>:<td className="p-3 text-left border-b border-gray-200">
-                    <button
-                      className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-xs"
-                      onClick={() => {
-                        setSelectedForReject(item);
-                        setIsRejectedOpen(true);
-                      }}
-                    >Rejected</button>
-                  </td>)}
+                    {item.itr_status !== 'Rejected' && (
+                      (item.itr_ca_doc1 || item.itr_ca_doc2 || item.itr_ca_doc3) ? (
+                        <button
+                          className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 text-xs"
+                          onClick={() => {
+                            setSelectedCaDocs(item);
+                            setIsCaDocsViewOpen(true);
+                          }}
+                        >
+                          View Documents
+                        </button>
+                      ) : (
+                        <button
+                          className="bg-green-500 text-white px-3 py-1 rounded hover:bg-green-600 text-xs"
+                          onClick={() => {
+                            setSelectedForUpload(item);
+                            setIsUploadOpen(true);
+                          }}
+                        >
+                          Filled
+                        </button>
+                      )
+                    )}
+                  </td>{!(item.itr_status === "Completed" || item.itr_status === "E-verification") &&
+                    ((item.itr_status !== "Rejected") ? <td className="p-3 text-left border-b border-gray-200">
+                      <button
+                        className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-xs"
+                        onClick={() => {
+                          setSelectedForReject(item);
+                          setIsRejectOpen(true);
+                        }}
+                      >Reject</button>
+                    </td> : <td className="p-3 text-left border-b border-gray-200">
+                      <button
+                        className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-xs"
+                        onClick={() => {
+                          setSelectedForReject(item);
+                          setIsRejectedOpen(true);
+                        }}
+                      >Rejected</button>
+                    </td>)}
                   <td className="p-3 text-left border-b border-gray-200">
                     {/* <button
                       className={`px-3 py-1 rounded text-xs ${(item.itr_ca_doc1 || item.itr_ca_doc2 || item.itr_ca_doc3) && (item.itr_ca_doc1?.startsWith('http') || item.itr_ca_doc2?.startsWith('http') || item.itr_ca_doc3?.startsWith('http')) ? 'bg-blue-500 text-white hover:bg-blue-600' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}
@@ -238,8 +263,8 @@ Filled
                 <div className='mb-2'><b>Assessment Year:</b> {selectedCustomer.itr_asst_year}</div>
                 {selectedCustomer.customer_attachment_1 && <div className="mb-2"><b>Attachment 1:</b> <button onClick={() => handlePreview(selectedCustomer.customer_attachment_1)} className="text-blue-600 underline">View</button></div>}
                 {selectedCustomer.customer_attachment_2 && <div className="mb-2"><b>Attachment 2:</b> <button onClick={() => handlePreview(selectedCustomer.customer_attachment_2)} className="text-blue-600 underline">View</button></div>}
-                {selectedCustomer.customer_attachment_3 && <div className="mb-2"><b>Attachment 3:</b> 
-                <button onClick={() => handlePreview(selectedCustomer.customer_attachment_3)} className="text-blue-600 underline">View</button></div>}
+                {selectedCustomer.customer_attachment_3 && <div className="mb-2"><b>Attachment 3:</b>
+                  <button onClick={() => handlePreview(selectedCustomer.customer_attachment_3)} className="text-blue-600 underline">View</button></div>}
                 {selectedCustomer.Subadmin_doc1 && <div className="mb-2"><b>Document:</b> <button onClick={() => handlePreview(selectedCustomer.Subadmin_doc1)} className="text-blue-600 underline">View</button></div>}
                 <div className="mb-2"><b>CA Documents:</b></div>
                 {selectedCustomer.itr_ca_doc1 && (
@@ -659,6 +684,77 @@ Filled
                   // setIsConfirmed(false);
                 }}
               >Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* History Modal */}
+      {isHistoryOpen && (
+        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl p-8 min-w-[800px] max-w-[95vw] max-h-[90vh] overflow-hidden flex flex-col relative">
+            <button
+              className="absolute top-4 right-4 text-gray-500 hover:text-gray-700 text-2xl transition-colors"
+              onClick={() => setIsHistoryOpen(false)}
+            >&times;</button>
+
+            <div className="flex justify-between items-center mb-6 pr-8">
+              <h3 className="text-2xl font-bold text-gray-800 flex items-center gap-3">
+                <i className="fas fa-history text-purple-600"></i> Work History
+              </h3>
+              <button
+                onClick={handleDownloadHistory}
+                className="bg-green-600 text-white px-5 py-2.5 rounded-lg hover:bg-green-700 flex items-center gap-2 shadow-md transition-all active:scale-95 font-medium"
+              >
+                <FaDownload /> Download History List
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="sticky top-0 bg-gray-50 z-10">
+                    <th className="p-4 text-left font-bold text-gray-700 border-b-2 border-gray-200">PAN Number</th>
+                    <th className="p-4 text-left font-bold text-gray-700 border-b-2 border-gray-200">Assessment Year</th>
+                    <th className="p-4 text-left font-bold text-gray-700 border-b-2 border-gray-200">Status</th>
+                    <th className="p-4 text-left font-bold text-gray-700 border-b-2 border-gray-200">Assigned Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {assignedItrs.length > 0 ? (
+                    assignedItrs.map((item, idx) => (
+                      <tr key={idx} className="hover:bg-purple-50/30 transition-colors group">
+                        <td className="p-4 text-gray-700 font-medium">{item.customer_pan_number}</td>
+                        <td className="p-4 text-gray-600 font-semibold italic">{item.itr_asst_year}</td>
+                        <td className="p-4">
+                          <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${item.itr_status === 'Completed' ? 'bg-green-100 text-green-700' :
+                              item.itr_status === 'Rejected' ? 'bg-red-100 text-red-700' :
+                                item.itr_status === 'E-verification' ? 'bg-blue-100 text-blue-700' :
+                                  'bg-yellow-100 text-yellow-700'
+                            }`}>
+                            {(item.itr_status ==="E-verification")?"Filled":"Not Filled"}
+                          </span>
+                        </td>
+                        <td className="p-4 text-gray-500 text-sm">{new Date(item.itr_created_at).toLocaleDateString()}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="4" className="p-12 text-center text-gray-400 italic bg-gray-50 rounded-lg">
+                        <i className="fas fa-folder-open text-4xl mb-3 block opacity-20"></i>
+                        No work history items found yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-8 pt-6 border-t border-gray-100 flex justify-end">
+              <button
+                className="bg-gray-200 text-gray-700 px-6 py-2.5 rounded-lg hover:bg-gray-300 font-bold transition-colors"
+                onClick={() => setIsHistoryOpen(false)}
+              >Close History</button>
             </div>
           </div>
         </div>
