@@ -18,6 +18,7 @@ export default function ITRHistory() {
   const [showDownloadModal, setShowDownloadModal] = useState(false);
   const [selectedItrForDocs, setSelectedItrForDocs] = useState(null);
   const [wbalance, setWbalance] = useState('');
+  const[downloadStatus,setDownloadStatus]=useState('');
   const [filters, setFilters] = useState({
     customerName: '',
     panNumber: '',
@@ -36,6 +37,7 @@ export default function ITRHistory() {
         const data = await getITRs();
         const account = JSON.parse(localStorage.getItem('user'));
         setWbalance(account.wbalance);
+        setDownloadStatus(account.isdownload);
         // Fetch current wallet balance from API
         const walletData = await getWalletBalance();
         setWbalance(walletData.balance);
@@ -229,7 +231,7 @@ export default function ITRHistory() {
                           >
                             View
                           </button>
-                          {!(wbalance < 20) && (itr.Superadmin_doc1 || itr.Ca_doc1 || itr.Ca_doc2 || itr.Ca_doc3 || itr.Subadmin_doc1 || itr.Subadmin_doc2) && (
+                          {!(wbalance < 20) && (downloadStatus==="verified") && (itr.Superadmin_doc1 || itr.Ca_doc1 || itr.Ca_doc2 || itr.Ca_doc3 || itr.Subadmin_doc1 || itr.Subadmin_doc2) && (
                             <button onClick={() => {
                               setSelectedItrForDocs(itr);
                               setShowDownloadModal(true);

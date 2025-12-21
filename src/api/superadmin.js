@@ -41,6 +41,11 @@ export const adjustAgentWallet = async (agentId, amount) => {
   return response.data;
 };
 
+export const toggleAgentDownloadStatus = async (agentId) => {
+  const response = await axios.put(`/superadmin/agents/${agentId}/download-status`);
+  return response.data;
+};
+
 export const createSubadmin = async (username, password) => {
   const response = await axios.post('/superadmin/subadmins', { username, password });
   return response.data;
@@ -78,6 +83,11 @@ export const duplicateSubadmin = async (subadminId, username, password) => {
 
 export const toggleSubadminStatus = async (subadminId) => {
   const response = await axios.put(`/superadmin/subadmins/${subadminId}/status`);
+  return response.data;
+};
+
+export const toggleSubadminRejectPermission = async (subadminId) => {
+  const response = await axios.put(`/superadmin/subadmins/${subadminId}/reject-permission`);
   return response.data;
 };
 
@@ -236,7 +246,28 @@ export const updateITRstatusAndOtp = async (itrId, documentFile = null) => {
   return response.data;
 };
 
-export const updatefileCharge = async (agentId, fileCharge) =>{
-  const response = await axios.put(`/superadmin/agents/${agentId}/file-charge`,  {fileCharge} );
+export const updatefileCharge = async (agentId, fileCharge) => {
+  const response = await axios.put(`/superadmin/agents/${agentId}/file-charge`, { fileCharge });
   return response.data;
 }
+
+export const assignCAtoITR = async (itrId, caId) => {
+  const response = await axios.put(`/superadmin/assign-ca/${itrId}`, { caId });
+  return response.data;
+};
+
+export const deleteITRDocument = async (itrId, fieldName) => {
+  const response = await axios.delete(`/superadmin/itr/${itrId}/document/${fieldName}`);
+  return response.data;
+};
+
+export const uploadITRDocument = async (itrId, fieldName, file) => {
+  const formData = new FormData();
+  formData.append('document', file);
+  const response = await axios.put(`/superadmin/itr/${itrId}/document/${fieldName}`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+  return response.data;
+};

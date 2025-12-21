@@ -2,13 +2,130 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { getAgents, getSubadmins, getCAs, updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions, updatefileCharge } from '../api/superadmin';
+import { getAgents, getSubadmins, getCAs, updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, toggleSubadminRejectPermission, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions, updatefileCharge, assignCAtoITR, deleteITRDocument, uploadITRDocument, toggleAgentDownloadStatus } from '../api/superadmin';
 import { getSentMessages, getRecipients, sendMessage } from '../api/messages';
 import { getAllAgentWallets, getAgentWalletTransactions } from '../api/wallet';
 import AgentWalletList from '../components/wallet/AgentWalletList';
 import RechargeModal from '../components/wallet/RechargeModal';
 import SubadminChatSystem from './SubadminChatSystem';
 import { CiWallet } from "react-icons/ci";
+
+const DocumentDisplay = ({ label, fieldName, url, itrId, onUpdate }) => {
+  const getFullUrl = (u) => {
+    if (!u) return '';
+    if (u.startsWith('http') || u.startsWith('blob:')) return u;
+    // If it's a relative path (e.g., starts with backend/uploads or /backend/uploads)
+    const baseUrl = 'http://localhost:3000/uploads';
+    return `${baseUrl}${u.startsWith('/') ? '' : '/'}${u}`;
+  };
+
+  const fullUrl = getFullUrl(url);
+  const lowerUrl = (url || '').toLowerCase();
+  const isPDF = lowerUrl.endsWith('.pdf');
+  const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(lowerUrl);
+
+  const handleDelete = async () => {
+    if (window.confirm(`Are you sure you want to delete ${label}?`)) {
+      try {
+        await deleteITRDocument(itrId, fieldName);
+        onUpdate();
+        alert(`${label} deleted successfully`);
+      } catch (error) {
+        console.error('Error deleting document:', error);
+        alert(`Failed to delete ${label}`);
+      }
+    }
+  };
+
+  const handleFileChange = async (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      try {
+        await uploadITRDocument(itrId, fieldName, file);
+        onUpdate();
+        alert(`${label} uploaded successfully`);
+      } catch (error) {
+        console.error('Error uploading document:', error);
+        alert(`Failed to upload ${label}`);
+      }
+    }
+  };
+
+  return (
+    <div className="border border-gray-300 rounded-lg p-3 bg-white shadow-sm hover:shadow-md transition-shadow">
+      <div className="flex justify-between items-center mb-2">
+        <label className="block text-sm font-semibold text-gray-800">{label}</label>
+        <div className="flex space-x-2">
+          {url && (
+            <>
+              <a
+                href={fullUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-indigo-600 hover:text-indigo-800 text-xs font-medium underline"
+              >
+                View
+              </a>
+              <button
+                onClick={handleDelete}
+                className="text-red-500 hover:text-red-700 text-xs font-medium"
+              >
+                Delete
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {url ? (
+        <div className="relative w-full h-40 border border-gray-200 rounded overflow-hidden bg-gray-50 flex items-center justify-center">
+          {isPDF ? (
+            <iframe
+              src={fullUrl}
+              className="w-full h-full border-none"
+              title={`${label} Preview`}
+            />
+          ) : isImage ? (
+            <img
+              src={fullUrl}
+              alt={label}
+              className="max-w-full max-h-full object-contain"
+              onError={(e) => {
+                e.target.style.display = 'none';
+                e.target.parentElement.querySelector('.fallback-preview').style.display = 'flex';
+              }}
+            />
+          ) : (
+            <div className="flex flex-col items-center text-gray-400 text-xs text-center p-2">
+              <span className="text-2xl mb-1">📄</span>
+              No preview available.<br />Click "View" to open.
+            </div>
+          )}
+          <div className="fallback-preview hidden absolute inset-0 flex-col items-center justify-center bg-gray-50 text-gray-400 text-xs text-center p-2">
+            <span className="text-2xl mb-1">⚠️</span>
+            Preview fail.<br />Click "View" to open.
+          </div>
+        </div>
+      ) : (
+        <div className="w-full h-40 border-2 border-dashed border-gray-300 rounded flex flex-col items-center justify-center bg-gray-50 text-gray-500 hover:bg-gray-100 transition-colors">
+          <input
+            type="file"
+            id={`upload-${fieldName}`}
+            className="hidden"
+            onChange={handleFileChange}
+          />
+          <label
+            htmlFor={`upload-${fieldName}`}
+            className="cursor-pointer flex flex-col items-center space-y-1 hover:text-indigo-600 transition-colors w-full h-full justify-center"
+          >
+            <span className="text-3xl">+</span>
+            <span className="text-sm font-medium">Upload {label}</span>
+          </label>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const Superadmin = () => {
   const { user, logout } = useContext(AuthContext);
@@ -129,6 +246,8 @@ const Superadmin = () => {
     else if (path === '/superadmin/chat-rooms') setActiveSection('chat-rooms');
   }, [location.pathname]);
 
+  console.log("subadmins",subadmins);
+
   useEffect(() => {
     const fetchData = async () => {
       if (!user) return; // Only fetch if user is authenticated
@@ -209,6 +328,24 @@ const Superadmin = () => {
     } catch (error) {
       console.error('Error toggling verification:', error);
       alert('Failed to toggle verification status');
+    }
+  };
+
+  const handleToggleDownloadStatus = async (agentId) => {
+    try {
+      await toggleAgentDownloadStatus(agentId);
+      // Refresh agents list
+      const agentsData = await getAgents();
+      setAgents(agentsData);
+      // Update the selected agent in the modal
+      const updatedAgent = agentsData.find(a => a.id === agentId);
+      if (updatedAgent) {
+        setSelectedAgent(updatedAgent);
+      }
+      window.alert("Download status of Agent is updated.");
+    } catch (error) {
+      console.error('Error toggling download status:', error);
+      alert('Failed to toggle download status');
     }
   };
 
@@ -1185,7 +1322,7 @@ const Superadmin = () => {
                               setChangePasswordForm({ password: '' });
                               setShowChangePasswordModal(true);
                             }}
-                            className="text-purple-600 hover:text-purple-900 mr-4"
+                            className="text-purple-600 hover:text-purple-900 ml-4 mr-4"
                           >
                             Change Password
                           </button>
@@ -1195,6 +1332,14 @@ const Superadmin = () => {
                           >
                             Delete
                           </button>
+                          <span className='ml-4 bg-red-100 px-2 py-1 text-red-600 rounded'>{subadmin.reject === 0 ? 'Rejected' : 'Accepted'}</span>
+                          
+                            <button
+                              onClick={() => toggleSubadminRejectPermission(subadmin.id)}
+                              className="text-green-600 ml-2 hover:text-green-900"
+                            >
+                              Toggle Status
+                            </button>
                         </td>
                       </tr>
                     ))}
@@ -1816,17 +1961,47 @@ const Superadmin = () => {
     </div>
   );
 
+  const handleUpdateAssignCA = async (itrId, caId) => {
+    if (!caId) return;
+    try {
+      const response = await assignCAtoITR(itrId, caId);
+      alert(response.message || 'CA assigned successfully');
+      // Refresh ITRs list
+      const itrsData = await getITRs();
+      setItrs(itrsData);
+    } catch (error) {
+      console.error('Error assigning CA:', error);
+      alert('Failed to assign CA');
+    }
+  };
+
+  const refreshSelectedITR = async () => {
+    if (!selectedITR) return;
+    try {
+      const itrsData = await getITRs();
+      setItrs(itrsData);
+      const updated = itrsData.find(i => i.id === selectedITR.id);
+      if (updated) {
+        setSelectedITR(updated);
+      }
+    } catch (error) {
+      console.error('Error refreshing ITR data:', error);
+    }
+  };
+
   const renderITR = () => {
     const normalize = (s) => (s || '').toLowerCase();
     const completedCount = itrs.filter(i => normalize(i.status) === 'completed').length;
     const inProgressCount = itrs.filter(i => normalize(i.status).includes('progress') || normalize(i.status) === 'e-verification').length;
     const pendingCount = itrs.length - completedCount - inProgressCount;
+    const FilledCount = itrs.filter(i => normalize(i.status) === 'filled').length;
     const filteredItrs = itrs.filter(itr => {
       const s = normalize(itr.status);
       if (itrFilter === 'all') return true;
       if (itrFilter === 'completed') return s === 'completed';
       if (itrFilter === 'inprogress') return s.includes('progress') || s === 'e-verification';
-      if (itrFilter === 'pending') return s === 'pending' || (!s || (s !== 'completed' && !s.includes('progress') && s !== 'e-verification'));
+      if (itrFilter === 'pending') return s === 'pending';
+      if (itrFilter === 'Filled') return s === 'filled';
       return true;
     });
     return (
@@ -1876,6 +2051,16 @@ const Superadmin = () => {
                   <div className="text-white text-sm">Pending</div>
                   <div className="text-3xl font-bold text-white mb-1">{pendingCount}</div>
                 </div>
+                <div
+                  role="button"
+                  aria-pressed={itrFilter === 'Filled'}
+                  onClick={() => setItrFilter('Filled')}
+                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'Filled' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                >
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-white text-sm">Filled</div>
+                  <div className="text-3xl font-bold text-white mb-1">{FilledCount}</div>
+                </div>
               </div>
               {loading ? (
                 <p>Loading ITRs...</p>
@@ -1893,6 +2078,7 @@ const Superadmin = () => {
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Agent ID</th>
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created At</th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Assign CA</th>
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                       </tr>
                     </thead>
@@ -1909,6 +2095,22 @@ const Superadmin = () => {
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.agent_id || 'N/A'}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(itr.created_at).toLocaleDateString()}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {itr.status === 'Filled' ? (
+                              <select
+                                className="bg-white border border-gray-300 rounded-md px-2 py-1 focus:ring-indigo-500 focus:border-indigo-500"
+                                value={itr.ca_id || ''}
+                                onChange={(e) => handleUpdateAssignCA(itr.id, e.target.value)}
+                              >
+                                <option value="">Select CA</option>
+                                {cas.map(ca => (
+                                  <option key={ca.id} value={ca.id}>{ca.name}</option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span>{cas.find(ca => ca.id === itr.ca_id)?.name || 'N/A'}</span>
+                            )}
+                          </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                             <button
                               onClick={() => {
@@ -2602,7 +2804,7 @@ const Superadmin = () => {
         <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
           <div className="relative top-20 mx-auto p-5 border w-full max-w-2xl shadow-lg rounded-md bg-white">
             <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Agent Details</h3>
+              <h3 className="text-lg font-medium text-gray-900 mb-4">Agent Details & Permissions</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700">ID</label>
@@ -2619,22 +2821,6 @@ const Superadmin = () => {
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Email</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedAgent.mail_id}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Status</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
-                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedAgent.isagent === 'verified' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                      }`}>
-                      {selectedAgent.isagent}
-                    </span>
-                  </p>
-                  <button
-                    onClick={() => handleToggleVerification(selectedAgent.id)}
-                    className={`px-2 py-1 mt-[4px] text-xs items-right leading-5 font-semibold rounded-[10px] ${selectedAgent.isagent === 'verified' ? 'bg-green-600 text-white hover:bg-green-200' : 'bg-red-700 text-white hover:bg-red-200'
-                      }`}
-                  >
-                    Change Status {selectedAgent.isagent}
-                  </button>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Wallet Balance</label>
@@ -2654,6 +2840,22 @@ const Superadmin = () => {
                   )}
                 </div>
                 <div>
+                  <label className="block text-sm font-medium text-gray-700">Status</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
+                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedAgent.isagent === 'verified' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                      }`}>
+                      {selectedAgent.isagent}
+                    </span>
+                  </p>
+                  <button
+                    onClick={() => handleToggleVerification(selectedAgent.id)}
+                    className={`px-2 py-1 mt-[4px] text-xs items-right leading-5 font-semibold rounded-[10px] ${selectedAgent.isagent === 'verified' ? 'bg-green-600 text-white hover:bg-green-200' : 'bg-red-700 text-white hover:bg-red-200'
+                      }`}
+                  >
+                    Change Status {selectedAgent.isagent}
+                  </button>
+                </div>
+                <div>
                   <label className="block text-sm font-medium text-gray-700">Per File Charge</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">₹{selectedAgent.file_charge}</p>
                   <input
@@ -2668,6 +2870,22 @@ const Superadmin = () => {
                     className="mt-2 px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
                   >
                     Update File Charge
+                  </button>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Document Download</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
+                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedAgent.isdownload === 'verified' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                      }`}>
+                      {selectedAgent.isdownload}
+                    </span>
+                  </p>
+                  <button
+                    onClick={() => handleToggleDownloadStatus(selectedAgent.id)}
+                    className={`px-2 py-1 mt-[4px] text-xs items-right leading-5 font-semibold rounded-[10px] ${selectedAgent.isdownload === 'verified' ? 'bg-green-600 text-white hover:bg-green-200' : 'bg-red-700 text-white hover:bg-red-200'
+                      }`}
+                  >
+                    Change Status
                   </button>
                 </div>
               </div>
@@ -3490,134 +3708,85 @@ const Superadmin = () => {
 
               {/* Uploads Section */}
               <div className="mt-6">
-                <h4 className="text-lg font-medium text-gray-900 mb-4">Uploads</h4>
+                <h4 className="text-xl font-bold text-gray-900 border-b pb-2 mb-4">Document Management</h4>
+
+                {/* Customer Uploads */}
+                <div className="mb-8">
+                  <h5 className="text-md font-semibold text-indigo-700 mb-3 flex items-center">
+                    <span className="w-2 h-2 bg-indigo-700 rounded-full mr-2"></span>
+                    Customer Documents
+                  </h5>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {['attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5'].map((field, idx) => (
+                      <DocumentDisplay
+                        key={field}
+                        label={`Customer Doc ${idx + 1}`}
+                        fieldName={field}
+                        url={selectedITR[field]}
+                        itrId={selectedITR.id}
+                        onUpdate={refreshSelectedITR}
+                      />
+                    ))}
+                  </div>
+                </div>
 
                 {/* Subadmin Uploads */}
-                <div className="mb-6">
-                  <h5 className="text-md font-medium text-gray-700 mb-2">Subadmin Uploads</h5>
+                <div className="mb-8">
+                  <h5 className="text-md font-semibold text-green-700 mb-3 flex items-center">
+                    <span className="w-2 h-2 bg-green-700 rounded-full mr-2"></span>
+                    Subadmin Documents
+                  </h5>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {selectedITR.Subadmin_doc1 && (
-                      <div className=" border border-gray-300 rounded-lg p-2">
-                        <label className="block  text-sm font-medium text-gray-700 mb-2">Subadmin Doc1</label>
-                        <div
-                          className="w-full h-32 border border-gray-200 rounded cursor-pointer overflow-hidden"
-                          onClick={() => {
-                            setSelectedDocument(selectedITR.Subadmin_doc1);
-                            setShowDocumentModal(true);
-                          }}
-                        >
-                          <iframe
-                            src={selectedITR.Subadmin_doc1}
-                            className="w-full h-full object-cover"
-                            title="Subadmin Doc1 Preview"
-                          />
-                        </div>
-                      </div>
-                    )}
-                    {selectedITR.Subadmin_doc2 && (
-                      <div className="border border-gray-300 rounded-lg p-2">
-                        <label className="block text-sm font-medium text-gray-700 mb-2">Subadmin Doc2</label>
-                        <div
-                          className="w-full h-32 border border-gray-200 rounded cursor-pointer overflow-hidden"
-                          onClick={() => {
-                            setSelectedDocument(selectedITR.Subadmin_doc2);
-                            setShowDocumentModal(true);
-                          }}
-                        >
-                          <iframe
-                            src={selectedITR.Subadmin_doc2}
-                            className="w-full h-full object-cover"
-                            title="Subadmin Doc2 Preview"
-                          />
-                        </div>
-                      </div>
-                    )}
+                    {['Subadmin_doc1', 'Subadmin_doc2'].map((field, idx) => (
+                      <DocumentDisplay
+                        key={field}
+                        label={`Subadmin Doc ${idx + 1}`}
+                        fieldName={field}
+                        url={selectedITR[field]}
+                        itrId={selectedITR.id}
+                        onUpdate={refreshSelectedITR}
+                      />
+                    ))}
                   </div>
                 </div>
 
                 {/* CA Uploads */}
-                <div className="mb-6">
-                  <h5 className="text-md font-medium text-gray-700 mb-2">CA Uploads</h5>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {selectedITR.Ca_doc1 && (
-                      <div className="border border-gray-300 rounded-lg p-2">
-                        <label className="block text-sm font-medium text-gray-700 mb-2">CA Doc1</label>
-                        <div
-                          className="w-full h-32 border border-gray-200 rounded cursor-pointer overflow-hidden"
-                          onClick={() => {
-                            setSelectedDocument(selectedITR.Ca_doc1);
-                            setShowDocumentModal(true);
-                          }}
-                        >
-                          <iframe
-                            src={selectedITR.Ca_doc1}
-                            className="w-full h-full object-cover"
-                            title="CA Doc1 Preview"
-                          />
-                        </div>
-                      </div>
-                    )}
-                    {selectedITR.Ca_doc2 && (
-                      <div className="border border-gray-300 rounded-lg p-2">
-                        <label className="block text-sm font-medium text-gray-700 mb-2">CA Doc2</label>
-                        <div
-                          className="w-full h-32 border border-gray-200 rounded cursor-pointer overflow-hidden"
-                          onClick={() => {
-                            setSelectedDocument(selectedITR.Ca_doc2);
-                            setShowDocumentModal(true);
-                          }}
-                        >
-                          <iframe
-                            src={selectedITR.Ca_doc2}
-                            className="w-full h-full object-cover"
-                            title="CA Doc2 Preview"
-                          />
-                        </div>
-                      </div>
-                    )}
-                    {selectedITR.Ca_doc3 && (
-                      <div className="border border-gray-300 rounded-lg p-2">
-                        <label className="block text-sm font-medium text-gray-700 mb-2">CA Doc3</label>
-                        <div
-                          className="w-full h-32 border border-gray-200 rounded cursor-pointer overflow-hidden"
-                          onClick={() => {
-                            setSelectedDocument(selectedITR.Ca_doc3);
-                            setShowDocumentModal(true);
-                          }}
-                        >
-                          <iframe
-                            src={selectedITR.Ca_doc3}
-                            className="w-full h-full object-cover"
-                            title="CA Doc3 Preview"
-                          />
-                        </div>
-                      </div>
-                    )}
+                <div className="mb-8">
+                  <h5 className="text-md font-semibold text-blue-700 mb-3 flex items-center">
+                    <span className="w-2 h-2 bg-blue-700 rounded-full mr-2"></span>
+                    CA Documents
+                  </h5>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {['Ca_doc1', 'Ca_doc2', 'Ca_doc3'].map((field, idx) => (
+                      <DocumentDisplay
+                        key={field}
+                        label={`CA Doc ${idx + 1}`}
+                        fieldName={field}
+                        url={selectedITR[field]}
+                        itrId={selectedITR.id}
+                        onUpdate={refreshSelectedITR}
+                      />
+                    ))}
                   </div>
                 </div>
 
                 {/* Superadmin Uploads */}
                 <div className="mb-6">
-                  <h5 className="text-md font-medium text-gray-700 mb-2">Superadmin Uploads</h5>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {selectedITR.Superadmin_doc1 && (
-                      <div className="border border-gray-300 rounded-lg p-2">
-                        <label className="block text-sm font-medium text-gray-700 mb-2">Superadmin Doc1</label>
-                        <div
-                          className="w-full h-32 border border-gray-200 rounded cursor-pointer overflow-hidden"
-                          onClick={() => {
-                            setSelectedDocument(selectedITR.Superadmin_doc1);
-                            setShowDocumentModal(true);
-                          }}
-                        >
-                          <iframe
-                            src={selectedITR.Superadmin_doc1}
-                            className="w-full h-full object-cover"
-                            title="Superadmin Doc1 Preview"
-                          />
-                        </div>
-                      </div>
-                    )}
+                  <h5 className="text-md font-semibold text-purple-700 mb-3 flex items-center">
+                    <span className="w-2 h-2 bg-purple-700 rounded-full mr-2"></span>
+                    Superadmin Documents
+                  </h5>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {['Superadmin_doc1'].map((field, idx) => (
+                      <DocumentDisplay
+                        key={field}
+                        label="Superadmin Doc"
+                        fieldName={field}
+                        url={selectedITR[field]}
+                        itrId={selectedITR.id}
+                        onUpdate={refreshSelectedITR}
+                      />
+                    ))}
                   </div>
                 </div>
               </div>

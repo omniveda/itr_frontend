@@ -30,6 +30,7 @@ export default function SubadminCustomers() {
   const [rejectingItrId, setRejectingItrId] = useState(null);
   const [takenItrs, setTakenItrs] = useState([]);
   const [wbalance, setWbalance] = useState('');
+  const [user,setUser] = useState('');
 
   useEffect(() => {
     const fetchData = async () => {
@@ -45,6 +46,7 @@ export default function SubadminCustomers() {
         setTakenItrs(takenResult.data || []);
         const account = JSON.parse(localStorage.getItem('user'));
         setWbalance(account?.wbalance || '');
+        setUser(account);
       } catch (err) {
         setError(err);
       } finally {
@@ -240,7 +242,7 @@ export default function SubadminCustomers() {
                         >
                           {row.agentedit ? 'Disable Edit' : 'Enable Edit'}
                         </button>
-                        {row.status === 'In Progress' && (
+                        {row.status === 'In Progress' && user.reject && (
                           <button
                             onClick={() => {
                               setRejectingItrId(row.itr_id || row.id);
