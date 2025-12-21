@@ -30,6 +30,7 @@ export default function Ca() {
   const [rejectReason, setRejectReason] = useState('');
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  // const [userCa,setUserCa]=useState("");
 
   useEffect(() => {
     // Fetch ITRs assigned to this CA
@@ -37,7 +38,9 @@ export default function Ca() {
       try {
         const caId = user?.id;
         const response = await API.get(`/ca/assigned-itrs/${caId}`);
+        
         setAssignedItrs(response.data);
+       
       } catch (error) {
         setAssignedItrs([]);
       }
@@ -204,7 +207,7 @@ export default function Ca() {
                         </button>
                       )
                     )}
-                  </td>{!(item.itr_status === "Completed" || item.itr_status === "E-verification") &&
+                  </td>{ (user.reject) && !(item.itr_status === "Completed" || item.itr_status === "E-verification") &&
                     ((item.itr_status !== "Rejected") ? <td className="p-3 text-left border-b border-gray-200">
                       <button
                         className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-xs"

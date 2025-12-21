@@ -91,6 +91,11 @@ export const toggleSubadminRejectPermission = async (subadminId) => {
   return response.data;
 };
 
+export const toggleCaRejectPermission = async (caId) => {
+  const response = await axios.put(`/superadmin/cas/${caId}/reject-permission`);
+  return response.data;
+};
+
 export const createCA = async (name, username, email, password) => {
   const response = await axios.post('/superadmin/cas', { name, username, email, password });
   return response.data;
