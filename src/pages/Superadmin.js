@@ -211,6 +211,10 @@ const Superadmin = () => {
   const [otpCheckForm, setOtpCheckForm] = useState({ otpChecked: false, document: null, documentUrl: null });
   const [showFilledDocumentModal, setShowFilledDocumentModal] = useState(false);
   const [selectedFilledDocument, setSelectedFilledDocument] = useState(null);
+  const [showCAViewModal, setShowCAViewModal] = useState(false);
+  const [selectedCAForView, setSelectedCAForView] = useState(null);
+  const [showSubadminViewModal, setShowSubadminViewModal] = useState(false);
+  const [selectedSubadminForView, setSelectedSubadminForView] = useState(null);
 
   const handleUpdateFileCharge = async () => {
     if (!newFileCharge || isNaN(newFileCharge)) {
@@ -246,7 +250,7 @@ const Superadmin = () => {
     else if (path === '/superadmin/chat-rooms') setActiveSection('chat-rooms');
   }, [location.pathname]);
 
-  console.log("subadmins",subadmins);
+  // console.log("subadmins", subadmins);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -408,6 +412,16 @@ const Superadmin = () => {
   const handleViewAgent = (agent) => {
     setSelectedAgent(agent);
     setShowAgentViewModal(true);
+  };
+
+  const handleViewCA = (ca) => {
+    setSelectedCAForView(ca);
+    setShowCAViewModal(true);
+  };
+
+  const handleViewSubadmin = (subadmin) => {
+    setSelectedSubadminForView(subadmin);
+    setShowSubadminViewModal(true);
   };
 
   const handleCreateSubadmin = async () => {
@@ -1162,8 +1176,190 @@ const Superadmin = () => {
     );
   };
 
+  const renderSubadminViewModal = () => {
+    if (!showSubadminViewModal || !selectedSubadminForView) return null;
+
+    return (
+      <div className="fixed z-10 inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+          <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" aria-hidden="true" onClick={() => setShowSubadminViewModal(false)}></div>
+          <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+          <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+            <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+              <div className="sm:flex sm:items-start">
+                <div className="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left w-full">
+                  <h3 className="text-lg leading-6 font-medium text-gray-900" id="modal-title">
+                    Subadmin Details: {selectedSubadminForView.username}
+                  </h3>
+                  <div className="mt-4 space-y-4">
+                    <p><strong>Username:</strong> {selectedSubadminForView.username}</p>
+                    <p><strong>Status:</strong> <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedSubadminForView.issubadmin ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>{selectedSubadminForView.issubadmin ? 'Active' : 'Inactive'}</span></p>
+
+                    <div>
+                      <strong>Permissions:</strong>
+                      <div className="flex flex-wrap gap-2 mt-1">
+                        {selectedSubadminForView.permissions && selectedSubadminForView.permissions.length > 0 ? (
+                          selectedSubadminForView.permissions.map(perm => (
+                            <span key={perm} className="bg-blue-100 text-blue-800 px-2 py-1 rounded-md text-xs">{perm}</span>
+                          ))
+                        ) : <span className="text-gray-500 text-sm">No permissions assigned</span>}
+                      </div>
+                    </div>
+
+                    <div className="border-t pt-4">
+                      <h4 className="font-medium mb-2">Actions</h4>
+                      <div className="grid grid-cols-2 gap-3">
+                        <button
+                          onClick={() => {
+                            handleEditSubadmin(selectedSubadminForView);
+                            setShowSubadminViewModal(false);
+                          }}
+                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:text-sm"
+                        >
+                          Edit Profile
+                        </button>
+                        <button
+                          onClick={async () => {
+                            try {
+                              await toggleSubadminStatus(selectedSubadminForView.id);
+                              // Refresh subadmins list
+                              const subadminsData = await getSubadmins();
+                              setSubadmins(subadminsData);
+                              const updatedSubadmin = subadminsData.find(s => s.id === selectedSubadminForView.id);
+                              if (updatedSubadmin) setSelectedSubadminForView(updatedSubadmin);
+                              alert(`Status ${updatedSubadmin?.issubadmin ? 'Enabled' : 'Disabled'}`);
+                            } catch (error) {
+                              console.error('Error toggling subadmin status:', error);
+                              alert('Failed to toggle subadmin status');
+                            }
+                          }}
+                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-yellow-50 text-base font-medium text-yellow-700 hover:bg-yellow-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-yellow-500 sm:text-sm"
+                        >
+                          Toggle Status
+                        </button>
+                        <button
+                          onClick={() => {
+                            handleManagePermissions(selectedSubadminForView);
+                            setShowSubadminViewModal(false);
+                          }}
+                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:text-sm"
+                        >
+                          Nav Permissions
+                        </button>
+                        {selectedSubadminForView.permissions.includes('manage_agents') && (
+                          <button
+                            onClick={() => {
+                              handleManageSubadminAgentPermissions(selectedSubadminForView);
+                              setShowSubadminViewModal(false);
+                            }}
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:text-sm"
+                          >
+                            Manage Agents
+                          </button>
+                        )}
+                        {selectedSubadminForView.permissions.includes('manage_itr') && (
+                          <button
+                            onClick={() => {
+                              handleManageSubadminCustomerPermissions(selectedSubadminForView);
+                              setShowSubadminViewModal(false);
+                            }}
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:text-sm"
+                          >
+                            Manage Customers
+                          </button>
+                        )}
+                        <button
+                          onClick={() => {
+                            setSelectedSubadmin(selectedSubadminForView);
+                            setDuplicateForm({ username: '', password: '' });
+                            setShowDuplicateModal(true);
+                            setShowSubadminViewModal(false);
+                          }}
+                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:text-sm"
+                        >
+                          Duplicate
+                        </button>
+                        <button
+                          onClick={async () => {
+                            try {
+                              const passwordData = await getSubadminPassword(selectedSubadminForView.id);
+                              setSelectedSubadmin(selectedSubadminForView);
+                              setViewPasswordData({ username: passwordData.username, password: passwordData.password });
+                              setShowViewPasswordModal(true);
+                              // Don't close main modal so they return to it? Or close it? Let's close it for now as ViewPassword is a modal too.
+                              setShowSubadminViewModal(false);
+                            } catch (error) {
+                              console.error('Error fetching password:', error);
+                              alert('Failed to fetch password');
+                            }
+                          }}
+                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:text-sm"
+                        >
+                          View Password
+                        </button>
+                        <button
+                          onClick={() => {
+                            setSelectedSubadmin(selectedSubadminForView);
+                            setChangePasswordForm({ password: '' });
+                            setShowChangePasswordModal(true);
+                            setShowSubadminViewModal(false);
+                          }}
+                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-purple-50 text-base font-medium text-purple-700 hover:bg-purple-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 sm:text-sm"
+                        >
+                          Change Password
+                        </button>
+                        <button
+                          onClick={() => {
+                            handleDeleteSubadmin(selectedSubadminForView.id);
+                            setShowSubadminViewModal(false);
+                          }}
+                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-red-50 text-base font-medium text-red-700 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 sm:text-sm"
+                        >
+                          Delete Subadmin
+                        </button>
+                      </div>
+
+                      <div className="mt-4 border-t pt-4">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-medium text-gray-700">Reject Permission: <span className={selectedSubadminForView.reject ? 'text-green-600' : 'text-red-600'}>{selectedSubadminForView.reject ? 'Enabled' : 'Disabled'}</span></span>
+                          <button
+                            onClick={async () => {
+                              await toggleSubadminRejectPermission(selectedSubadminForView.id);
+                              const subadminsData = await getSubadmins();
+                              setSubadmins(subadminsData);
+                              const updated = subadminsData.find(s => s.id === selectedSubadminForView.id);
+                              if (updated) setSelectedSubadminForView(updated);
+                              alert(`Reject permission ${updated?.reject ? 'enabled' : 'disabled'}`);
+                            }}
+                            className={`inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 text-base font-medium sm:text-sm ${selectedSubadminForView.reject ? 'bg-red-50 text-red-700 hover:bg-red-100' : 'bg-green-50 text-green-700 hover:bg-green-100'}`}
+                          >
+                            {selectedSubadminForView.reject ? 'Disable' : 'Enable'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+              <button
+                type="button"
+                className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
+                onClick={() => setShowSubadminViewModal(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const renderSubadmins = () => (
     <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+      {renderSubadminViewModal()}
       <div className="px-4 py-6 sm:px-0">
         <div className="bg-white shadow rounded-lg">
           <div className="px-4 py-5 sm:p-6">
@@ -1191,7 +1387,6 @@ const Superadmin = () => {
                     <tr>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Username</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Permissions</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
@@ -1200,146 +1395,17 @@ const Superadmin = () => {
                       <tr key={subadmin.id}>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{subadmin.username}</td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <button
-                            onClick={async () => {
-                              try {
-                                await toggleSubadminStatus(subadmin.id);
-                                // Refresh subadmins list
-                                const subadminsData = await getSubadmins();
-                                setSubadmins(subadminsData);
-                              } catch (error) {
-                                console.error('Error toggling subadmin status:', error);
-                                alert('Failed to toggle subadmin status');
-                              }
-                            }}
-                            className={`px-2 py-1 text-xs leading-5 font-semibold rounded-full ${subadmin.issubadmin ? 'bg-green-100 text-green-800 hover:bg-green-200' : 'bg-red-100 text-red-800 hover:bg-red-200'
-                              }`}
-                          >
+                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${subadmin.issubadmin ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
                             {subadmin.issubadmin ? 'Active' : 'Inactive'}
-                          </button>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          {subadmin.permissions && subadmin.permissions.length > 0 ? (
-                            <div className="flex flex-col space-y-1">
-                              {subadmin.permissions.map(perm => {
-                                if (perm === 'manage_agents') {
-                                  return (
-                                    <button
-                                      key={perm}
-                                      onClick={() => handleManageSubadminAgentPermissions(subadmin)}
-                                      className="text-white hover:text-blue-900 bg-green-600 hover:bg-green-500 rounded-xl px-2 py-2 "
-                                    >
-                                      {perm}
-                                    </button>
-                                  );
-                                } else if (perm === 'manage_itr') {
-                                  return (
-                                    <button
-                                      key={perm}
-                                      onClick={() => handleManageSubadminCustomerPermissions(subadmin)}
-                                      className="text-white hover:text-blue-900  bg-green-600 hover:bg-green-500 px-2 py-2 rounded-xl"
-                                    >
-                                      {perm}
-                                    </button>
-                                  );
-                                } else {
-                                  return (
-                                    <span key={perm} className="text-white text-center items-center  bg-blue-600 px-2 py-2 rounded-xl">{perm}</span>
-                                  );
-                                }
-                              })}
-                            </div>
-                          ) : 'No permissions'}
+                          </span>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                           <button
-                            onClick={() => handleEditSubadmin(subadmin)}
-                            className="text-indigo-600 hover:text-indigo-900 mr-4"
+                            onClick={() => handleViewSubadmin(subadmin)}
+                            className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1 rounded-md text-sm"
                           >
-                            Edit
+                            View
                           </button>
-                          <div className="relative inline-block mr-4">
-                            <button
-                              onClick={() => setDropdownSubadminId(dropdownSubadminId === subadmin.id ? null : subadmin.id)}
-                              className="text-blue-600 hover:text-blue-900"
-                            >
-                              Permissions ▼
-                            </button>
-                            {dropdownSubadminId === subadmin.id && (
-                              <div className="absolute z-10 mt-1 w-48 bg-white border border-gray-300 rounded-md shadow-lg">
-                                <button
-                                  onClick={() => {
-                                    handleManagePermissions(subadmin);
-                                    setDropdownSubadminId(null);
-                                  }}
-                                  className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                                >
-                                  Nav Permissions
-                                </button>
-
-                                {/* <button
-                                  onClick={() => {
-                                    setSelectedSubadminForAllot(subadmin);
-                                    setShowCustomerAllotModal(true);
-                                    setDropdownSubadminId(null);
-                                  }}
-                                  className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                                >
-                                  Customer Allot
-                                </button> */}
-                              </div>
-                            )}
-                          </div>
-                          <button
-                            onClick={() => {
-                              setSelectedSubadmin(subadmin);
-                              setDuplicateForm({ username: '', password: '' });
-                              setShowDuplicateModal(true);
-                            }}
-                            className="text-green-600 hover:text-green-900 mr-4"
-                          >
-                            Duplicate
-                          </button>
-                          <button
-                            onClick={async () => {
-                              try {
-                                const passwordData = await getSubadminPassword(subadmin.id);
-                                setSelectedSubadmin(subadmin);
-                                setViewPasswordData({ username: passwordData.username, password: passwordData.password });
-                                setShowViewPasswordModal(true);
-                              } catch (error) {
-                                console.error('Error fetching password:', error);
-                                alert('Failed to fetch password');
-                              }
-                            }}
-                            className="text-blue-600 hover:text-blue-900 mr-4"
-                          >
-                            View Password
-                          </button>
-                          <button
-                            onClick={() => {
-                              setSelectedSubadmin(subadmin);
-                              setChangePasswordForm({ password: '' });
-                              setShowChangePasswordModal(true);
-                            }}
-                            className="text-purple-600 hover:text-purple-900 ml-4 mr-4"
-                          >
-                            Change Password
-                          </button>
-                          <button
-                            onClick={() => handleDeleteSubadmin(subadmin.id)}
-                            className="text-red-600 hover:text-red-900"
-                          >
-                            Delete
-                          </button>
-                          <span className='ml-4 bg-red-100 px-2 py-1 text-red-600 rounded'>{subadmin.reject === 0 ? 'Rejected' : 'Accepted'}</span>
-                          
-                            <button
-                              onClick={() => toggleSubadminRejectPermission(subadmin.id)}
-                              className="text-green-600 ml-2 hover:text-green-900"
-                            >
-                              Toggle Status
-                            </button>
                         </td>
                       </tr>
                     ))}
@@ -1353,8 +1419,129 @@ const Superadmin = () => {
     </div>
   );
 
+  const renderCaViewModal = () => {
+    if (!showCAViewModal || !selectedCAForView) return null;
+
+    return (
+      <div className="fixed z-10 inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+          <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" aria-hidden="true" onClick={() => setShowCAViewModal(false)}></div>
+          <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+          <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+            <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+              <div className="sm:flex sm:items-start">
+                <div className="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left w-full">
+                  <h3 className="text-lg leading-6 font-medium text-gray-900" id="modal-title">
+                    CA Details: {selectedCAForView.name}
+                  </h3>
+                  <div className="mt-4 space-y-4">
+                    <p><strong>Username:</strong> {selectedCAForView.username}</p>
+                    <p><strong>Email:</strong> {selectedCAForView.email}</p>
+                    <p><strong>Status:</strong> <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedCAForView.isca ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>{selectedCAForView.isca ? 'Active' : 'Inactive'}</span></p>
+
+                    <div>
+                      <strong>Permissions:</strong>
+                      <div className="flex flex-wrap gap-2 mt-1">
+                        <button className='bg-green-600 px-3 py-1 text-white rounded-md text-sm' onClick={() => {
+                          handleManageCACustomerPermissions(selectedCAForView);
+                          setShowCAViewModal(false);
+                        }}>{selectedCAForView.permissions}</button>
+                      </div>
+                    </div>
+
+                    <div className="border-t pt-4">
+                      <h4 className="font-medium mb-2">Actions</h4>
+                      <div className="grid grid-cols-2 gap-3">
+                        <button
+                          onClick={() => {
+                            handleEditCA(selectedCAForView);
+                            setShowCAViewModal(false);
+                          }}
+                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:text-sm"
+                        >
+                          Edit Profile
+                        </button>
+                        <button
+                          onClick={() => {
+                            handleToggleCAStatus(selectedCAForView.id);
+                            setShowCAViewModal(false);
+                          }}
+                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-yellow-50 text-base font-medium text-yellow-700 hover:bg-yellow-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-yellow-500 sm:text-sm"
+                        >
+                          Toggle Status
+                        </button>
+                        <button
+                          onClick={() => {
+                            handleManageCAPermissions(selectedCAForView);
+                            setShowCAViewModal(false);
+                          }}
+                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:text-sm"
+                        >
+                          Manage Permissions
+                        </button>
+                        <button
+                          onClick={() => {
+                            setSelectedCAForAllot(selectedCAForView);
+                            setShowCACustomerAllotModal(true);
+                            setShowCAViewModal(false);
+                          }}
+                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:text-sm"
+                        >
+                          Assign Customers
+                        </button>
+                        <button
+                          onClick={() => {
+                            handleDeleteCA(selectedCAForView.id);
+                            setShowCAViewModal(false);
+                          }}
+                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-red-50 text-base font-medium text-red-700 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 sm:text-sm"
+                        >
+                          Delete CA
+                        </button>
+                      </div>
+
+                      <div className="mt-4 border-t pt-4">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-medium text-gray-700">Reject Permission: <span className={selectedCAForView.reject ? 'text-green-600' : 'text-red-600'}>{selectedCAForView.reject ? 'Enabled' : 'Disabled'}</span></span>
+                          <button
+                            onClick={async () => {
+                              await toggleCaRejectPermission(selectedCAForView.id);
+                              // Refresh CA list and update view
+                              const casData = await getCAs();
+                              setCas(casData);
+                              const updatedCA = casData.find(c => c.id === selectedCAForView.id);
+                              if (updatedCA) setSelectedCAForView(updatedCA);
+                              alert(`Reject permission ${updatedCA?.reject ? 'enabled' : 'disabled'}`);
+                            }}
+                            className={`inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 text-base font-medium sm:text-sm ${selectedCAForView.reject ? 'bg-red-50 text-red-700 hover:bg-red-100' : 'bg-green-50 text-green-700 hover:bg-green-100'}`}
+                          >
+                            {selectedCAForView.reject ? 'Disable' : 'Enable'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+              <button
+                type="button"
+                className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
+                onClick={() => setShowCAViewModal(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   const renderCas = () => (
     <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+      {renderCaViewModal()}
       <div className="px-4 py-6 sm:px-0">
         <div className="bg-white shadow h-[100%] rounded-lg">
           <div className="px-4 py-5 sm:p-6">
@@ -1378,7 +1565,6 @@ const Superadmin = () => {
                     <tr>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Username</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Permissions</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
@@ -1388,81 +1574,17 @@ const Superadmin = () => {
                       <tr key={ca.id}>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{ca.name}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.username}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          <button className='bg-green-600 p-2 text-white rounded-xl hover:text-blue-300 mr-2' onClick={() => handleManageCACustomerPermissions(ca)}>{ca.permissions}</button>
-                          {ca.permissions && ca.permissions.includes('manage_itr') && (
-                            <button
-                              onClick={() => {
-                                setSelectedCAForAllot(ca);
-                                setShowCACustomerAllotModal(true);
-                              }}
-                              className="bg-blue-600 p-2 text-white rounded-xl hover:bg-blue-700"
-                            >
-                              Customer Permissions
-                            </button>
-                          )}
-                        </td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
+                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${ca.isca ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
                             {ca.isca ? 'Active' : 'Inactive'}
                           </span>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                           <button
-                            onClick={() => handleEditCA(ca)}
-                            className="text-indigo-600 hover:text-indigo-900 mr-4"
+                            onClick={() => handleViewCA(ca)}
+                            className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1 rounded-md text-sm"
                           >
-                            Edit
-                          </button>
-                          <div className="relative inline-block mr-4">
-                            <button
-                              onClick={() => setDropdownCAId(dropdownCAId === ca.id ? null : ca.id)}
-                              className="text-blue-600 hover:text-blue-900"
-                            >
-                              Permissions ▼
-                            </button>
-                            {dropdownCAId === ca.id && (
-                              <div className="absolute z-10 mt-1 w-48 bg-white border border-gray-300 rounded-md shadow-lg">
-                                <button
-                                  onClick={() => {
-                                    handleManageCAPermissions(ca);
-                                    setDropdownCAId(null);
-                                  }}
-                                  className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                                >
-                                  Manage Permissions
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    setSelectedCAForAllot(ca);
-                                    setShowCACustomerAllotModal(true);
-                                    setDropdownCAId(null);
-                                  }}
-                                  className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                                >
-                                  Assign Customers
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                          <button
-                            onClick={() => handleToggleCAStatus(ca.id)}
-                            className="text-yellow-600 hover:text-yellow-900 mr-4"
-                          >
-                            Toggle Status
-                          </button>
-                          <button
-                            onClick={() => handleDeleteCA(ca.id)}
-                            className="text-red-600 hover:text-red-900"
-                          >
-                            Delete
-                          </button>
-                          <p className="text-red-600 hover:text-red-900 ml-4">{ca.reject ? 'Approve' : 'Reject'}</p>
-                          <button
-                            onClick={() => toggleCaRejectPermission(ca.id)}
-                            className="text-red-600 hover:text-red-900 ml-4"
-                          >
-                            Toggle Permission
+                            View
                           </button>
                         </td>
                       </tr>
@@ -1577,9 +1699,9 @@ const Superadmin = () => {
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
-                    {payments.map((payment) => (
+                    {payments.map((payment, index) => (
                       <tr key={payment.id}>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{payment.id}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{index + 1}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{payment.amount}</td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${payment.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
@@ -2090,9 +2212,9 @@ const Superadmin = () => {
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
-                      {filteredItrs.map((itr) => (
+                      {filteredItrs.map((itr, index) => (
                         <tr key={itr.id}>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{itr.id}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{index + 1}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.customer_name || 'N/A'}</td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${itr.status === 'Completed' ? 'bg-green-100 p-2 text-green-800' : 'bg-yellow-100 p-2 text-yellow-800'
