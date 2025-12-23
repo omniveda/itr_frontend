@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { createCustomer, createCustomerWithPayment, sendCustomersToSubadmin } from '../api/customer';
+import { createCustomer, createCustomerWithPayment, sendCustomersToSubadmin, checkDuplicatePan } from '../api/customer';
 import { processPayment, completeRazorpayPayment, getWalletBalance } from '../api/payment';
 import { getCustomerFormFieldsPublic } from '../api/superadmin';
 import { ImBin } from "react-icons/im";
@@ -50,6 +50,7 @@ export default function CustomerForm() {
   const [customerFormFields, setCustomerFormFields] = useState([]);
   const [agentinfo, setAgentInfo] = useState({});
   const [feesCharge, setFeesCharge] = useState('');
+  const [panError, setPanError] = useState('');
   const navigate = useNavigate();
 
   // Memoize blob URLs for attachments to prevent repeated creation
@@ -101,7 +102,13 @@ export default function CustomerForm() {
     const fetchFormFields = async () => {
       try {
         const fields = await getCustomerFormFieldsPublic();
-        setCustomerFormFields(fields);
+        // Sort fields: pan_number first
+        const sortedFields = fields.sort((a, b) => {
+          if (a.field_name === 'pan_number') return -1;
+          if (b.field_name === 'pan_number') return 1;
+          return 0;
+        });
+        setCustomerFormFields(sortedFields);
       } catch (error) {
         console.error('Error fetching customer form fields:', error);
       }
@@ -110,10 +117,22 @@ export default function CustomerForm() {
   }, []);
 
   const handleChange = (e) => {
-    const { name, value, files } = e.target;
+    let { name, value, files } = e.target;
+
     if (files) {
       setFormData(prev => ({ ...prev, [name]: files[0] }));
     } else {
+      // Input Validation
+      if (name === 'pan_number') {
+        value = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+      } else if (name === 'ifsc_code') {
+        value = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11);
+      } else if (name === 'adhar_number') {
+        value = value.replace(/[^0-9]/g, '').slice(0, 12);
+      } else if (name === 'mobile_no') {
+        value = value.replace(/[^0-9]/g, '').slice(0, 10);
+      }
+
       setFormData(prev => ({ ...prev, [name]: value }));
     }
   };
@@ -139,6 +158,23 @@ export default function CustomerForm() {
 
   const handlePrevious = () => {
     setCurrentStep(prev => prev - 1);
+  };
+
+  const handlePanBlur = async () => {
+    if (formData.pan_number && formData.pan_number.length === 10) {
+      try {
+        const result = await checkDuplicatePan(formData.pan_number);
+        if (result.exists) {
+          setPanError('This PAN number is already registered.');
+          setMessage('This PAN number is already registered.');
+        } else {
+          setPanError('');
+          if (message === 'This PAN number is already registered.') setMessage('');
+        }
+      } catch (error) {
+        console.error('Error checking PAN:', error);
+      }
+    }
   };
 
   const handleView = (file, num) => {
@@ -305,15 +341,19 @@ export default function CustomerForm() {
         case 'url':
         case 'number':
           inputElement = (
-            <input
-              type={type}
-              name={fieldName}
-              value={formData[fieldName] || ''}
-              onChange={handleChange}
-              className="w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required={required}
-              step={type === 'number' ? '0.01' : undefined}
-            />
+            <>
+              <input
+                type={type}
+                name={fieldName}
+                value={formData[fieldName] || ''}
+                onChange={handleChange}
+                onBlur={fieldName === 'pan_number' ? handlePanBlur : undefined}
+                className={`w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${fieldName === 'pan_number' && panError ? 'border-red-500 ring-2 ring-red-500' : ''}`}
+                required={required}
+                step={type === 'number' ? '0.01' : undefined}
+              />
+              {fieldName === 'pan_number' && panError && <p className="text-red-500 text-xs mt-1">{panError}</p>}
+            </>
           );
           break;
         case 'date':
@@ -403,33 +443,20 @@ export default function CustomerForm() {
         return (
           <>
             {/* Basic Information */}
-            <div className="md:col-span-2">
+            <div className="md:col-span-3">
               <h2 className="text-xl font-semibold text-gray-800 mb-4">Basic Information</h2>
             </div>
 
             {/* Render fields dynamically based on settings */}
             {customerFormFields.map(field => renderField(field))}
 
-            {/* File Charge - readonly */}
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-2">File Charge</label>
-              <input
-                type="number"
-                name="file_charge"
-                value={feesCharge || ''}
-                readOnly
-                className="w-[48%] px-3 py-2 border border-gray-300 rounded-md focus:outline-none"
-                step="0.01"
-              />
-            </div>
-
-            <div className="md:col-span-2">
+            <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Assessment Year</label>
               <select
                 name="asst_year_3yr"
                 value={formData.asst_year_3yr || ''}
                 onChange={handleChange}
-                className="w-[48%] px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Select Assessment Year</option>
                 <option value="2023-24">2023-24</option>
@@ -437,6 +464,19 @@ export default function CustomerForm() {
                 <option value="2025-26">2025-26</option>
               </select>
             </div>
+            {/* File Charge - readonly */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">File Charge</label>
+              <input
+                type="number"
+                name="file_charge"
+                value={feesCharge || ''}
+                readOnly
+                className="w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                step="0.01"
+              />
+            </div>
+
 
             {/* Comments - always show if recommended or required */}
             {customerFormFields.find(f => f.field_name === 'comment_box' && (f.is_required || f.is_recommended)) && (
@@ -605,7 +645,7 @@ export default function CustomerForm() {
         <form className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {renderStepContent()}
 
-          <div className="md:col-span-2 flex justify-between">
+          <div className="md:col-span-3 flex justify-between">
             {currentStep > 1 && (
               <button
                 type="button"

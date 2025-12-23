@@ -117,3 +117,12 @@ export const getSentCustomers = async () => {
     throw error.response.data.message || "Failed to fetch sent customers";
   }
 };
+export const checkDuplicatePan = async (panNumber) => {
+  try {
+    const response = await API.get(`/customer/check-pan/${panNumber}`);
+    return response.data;
+  } catch (error) {
+    console.error("Error checking checkDuplicatePan:", error);
+    throw error.response?.data?.message || "Failed to check PAN";
+  }
+};

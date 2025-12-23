@@ -30,7 +30,7 @@ export default function SubadminCustomers() {
   const [rejectingItrId, setRejectingItrId] = useState(null);
   const [takenItrs, setTakenItrs] = useState([]);
   const [wbalance, setWbalance] = useState('');
-  const [user,setUser] = useState('');
+  const [user, setUser] = useState('');
 
   useEffect(() => {
     const fetchData = async () => {
@@ -210,7 +210,32 @@ export default function SubadminCustomers() {
                   return (
                     <tr key={index} className={`hover:bg-gray-50`}>
                       {itrFields.map(field => (
-                        <td key={field} className="py-2 px-4 border-b">{row[field]}</td>
+                        <td key={field} className="py-2 px-4 border-b">
+                          {field === 'status' ? (
+                            (() => {
+                              const status = row[field] || 'Pending';
+                              let bgColor = '#FFA500'; // Default Pending
+
+                              if (status === 'Pending') bgColor = '#FFA500';
+                              else if (status === 'In Progress') bgColor = '#2196F3';
+                              else if (status === 'Filled') bgColor = '#9C27B0';
+                              else if (status === 'E-verification') bgColor = '#00BCD4';
+                              else if (status === 'Completed') bgColor = '#4CAF50';
+                              else if (status === 'Rejected') bgColor = '#F44336';
+
+                              return (
+                                <span
+                                  className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full p-2 text-white"
+                                  style={{ backgroundColor: bgColor }}
+                                >
+                                  {status}
+                                </span>
+                              );
+                            })()
+                          ) : (
+                            row[field]
+                          )}
+                        </td>
                       ))}
                       <td className="py-2 px-4 border-b">
                         {row.ca_id ? (caList.find(ca => ca.id === row.ca_id)?.name || 'Assigned') : ''}

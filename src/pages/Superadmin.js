@@ -2217,10 +2217,26 @@ const Superadmin = () => {
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{index + 1}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.customer_name || 'N/A'}</td>
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${itr.status === 'Completed' ? 'bg-green-100 p-2 text-green-800' : 'bg-yellow-100 p-2 text-yellow-800'
-                              }`}>
-                              {itr.status || 'Pending'}
-                            </span>
+                            {(() => {
+                              const status = itr.status || 'Pending';
+                              let bgColor = '#FFA500'; // Default Pending
+
+                              if (status === 'Pending') bgColor = '#FFA500';
+                              else if (status.includes('Progress')) bgColor = '#2196F3';
+                              else if (status === 'Filled') bgColor = '#9C27B0';
+                              else if (status === 'E-verification') bgColor = '#00BCD4';
+                              else if (status === 'Completed') bgColor = '#4CAF50';
+                              else if (status === 'Rejected') bgColor = '#F44336';
+
+                              return (
+                                <span
+                                  className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full p-2 text-white"
+                                  style={{ backgroundColor: bgColor }}
+                                >
+                                  {status}
+                                </span>
+                              );
+                            })()}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.agent_id || 'N/A'}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(itr.created_at).toLocaleDateString()}</td>

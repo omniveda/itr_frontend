@@ -18,7 +18,7 @@ export default function ITRHistory() {
   const [showDownloadModal, setShowDownloadModal] = useState(false);
   const [selectedItrForDocs, setSelectedItrForDocs] = useState(null);
   const [wbalance, setWbalance] = useState('');
-  const[downloadStatus,setDownloadStatus]=useState('');
+  const [downloadStatus, setDownloadStatus] = useState('');
   const [filters, setFilters] = useState({
     customerName: '',
     panNumber: '',
@@ -210,9 +210,26 @@ export default function ITRHistory() {
                         {itr.customer_mobile_no}
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap">
-                        <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
-                          {itr.status}
-                        </span>
+                        {(() => {
+                          const status = itr.status || 'Pending';
+                          let bgColor = '#FFA500'; // Default Pending
+
+                          if (status === 'Pending') bgColor = '#FFA500';
+                          else if (status.includes('Progress')) bgColor = '#2196F3';
+                          else if (status === 'Filled') bgColor = '#9C27B0';
+                          else if (status === 'E-verification') bgColor = '#00BCD4';
+                          else if (status === 'Completed') bgColor = '#4CAF50';
+                          else if (status === 'Rejected') bgColor = '#F44336';
+
+                          return (
+                            <span
+                              className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full p-2 text-white"
+                              style={{ backgroundColor: bgColor }}
+                            >
+                              {status}
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
                         {new Date(itr.created_at).toLocaleDateString()}
@@ -231,7 +248,7 @@ export default function ITRHistory() {
                           >
                             View
                           </button>
-                          {!(wbalance < 20) && (downloadStatus==="verified") && (itr.Superadmin_doc1 || itr.Ca_doc1 || itr.Ca_doc2 || itr.Ca_doc3 || itr.Subadmin_doc1 || itr.Subadmin_doc2) && (
+                          {!(wbalance < 20) && (downloadStatus === "verified") && (itr.Superadmin_doc1 || itr.Ca_doc1 || itr.Ca_doc2 || itr.Ca_doc3 || itr.Subadmin_doc1 || itr.Subadmin_doc2) && (
                             <button onClick={() => {
                               setSelectedItrForDocs(itr);
                               setShowDownloadModal(true);
