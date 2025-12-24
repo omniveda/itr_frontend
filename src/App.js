@@ -18,6 +18,7 @@ const SubadminAgents = lazy(() => import("./pages/SubadminAgents"));
 // const SubadminSettings = lazy(()=>import("./pages/SubadminSettings"));
 const SubadminReports = lazy(() => import("./pages/SubadminReports"));
 const SubadminChatSystem = lazy(() => import("./pages/SubadminChatSystem"));
+const SubadminEverificationOtpcheck = lazy(() => import("./pages/SubadminEverificationOtpcheck"));
 
 
 function App() {
@@ -91,6 +92,7 @@ function App() {
             {/* <Route path="/subadmin/settings" element={<SubadminSettings />} /> */}
             <Route path="/subadmin/reports" element={<SubadminReports />} />
             <Route path="/subadmin/settings" element={<SubadminChatSystem />} />
+            <Route path="/subadmin/everification-otpcheck" element={<SubadminEverificationOtpcheck />} />
             <Route path="*" element={() => window.location.href = "/subadmin/customers"} />
           </>
         ) : user.isca ? (

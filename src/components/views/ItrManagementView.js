@@ -120,7 +120,7 @@ const ItrManagementView = ({
                 </div>
                 <div
                     onClick={() => setFilterType('due')}
-                    className={`p-2 flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:translate-y-1 ${filterType === 'due' ? 'bg-[#AF83A7] ring-2 ring-white' : 'bg-[#7A306D] hover:bg-[#95598A]'
+                    className={`p-2 flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out ring-2 ring-yellow-500 hover:translate-y-1 ${filterType === 'due' ? 'bg-yellow-500 ring-2 ring-white' : 'bg-yellow-600 hover:bg-yellow-700'
                         }`}
                 >
                     <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
@@ -129,7 +129,7 @@ const ItrManagementView = ({
                 </div>
                 <div
                     onClick={() => setFilterType('filled')}
-                    className={`p-2 flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:translate-y-1 ${filterType === 'filled' ? 'bg-[#AF83A7] ring-2 ring-white' : 'bg-[#7A306D] hover:bg-[#95598A]'
+                    className={`p-2 flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ring-2 ring-blue-500 ease-in-out hover:translate-y-1 ${filterType === 'filled' ? 'bg-blue-600 ring-2 ring-white' : 'bg-blue-600 hover:bg-blue-700'
                         }`}
                 >
                     <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
@@ -172,7 +172,7 @@ const ItrManagementView = ({
                 </thead>
                 <tbody>
                     {filteredCustomers.map((customer) => (
-                        <tr key={customer.id}>
+                        <tr key={customer.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
                             <td className="px-4 py-3 text-left border-b border-gray-300">
                                 {(handlesubadminsend(customer.id)) ? (
                                     <span className="text-green-600">✓ Send</span>

@@ -5,9 +5,9 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
 
     return (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
-            <div className="bg-white rounded-lg p-6 w-full max-w-3xl max-h-full overflow-auto">
+            <div className="bg-white rounded-lg p-6 w-full max-w-5xl max-h-full overflow-auto">
                 <h2 className="text-2xl font-semibold mb-4">Edit Customer</h2>
-                <form onSubmit={handleEditSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <form onSubmit={handleEditSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     {Object.keys(editFormData).map((key) => {
                         if (key === 'id' || key === 'agent_id' || key === 'created_at' || key === 'updated_at' || key === 'customer_id' || key === 'agentedit' || key === 'ca_upload' || key === 'subadmin_send' ||key === 'ca_send' || key=== 'ca_id' || key === 'superadmin_send' || key === 'otp_check' || key === 'Subadmin_doc1' || key === 'Subadmin_doc2' || key === 'status' || key === 'updated_date' || key === 'profile_photo'
                         ) return null;

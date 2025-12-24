@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { getITRs } from '../api/itr';
-import { FaFileDownload, FaDownload, FaCheckSquare, FaSquare } from "react-icons/fa";
+import { FaFileDownload, FaDownload, FaCheckSquare, FaSquare, FaRegCopy } from "react-icons/fa";
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import { CiFilter } from "react-icons/ci";
 import { getWalletBalance } from '../api/wallet';
 import LowBalanceAlert from '../components/wallet/LowBalanceAlert';
+import Swal from 'sweetalert2';
 
 export default function ITRHistory() {
   const [itrs, setItrs] = useState([]);
@@ -59,8 +60,28 @@ export default function ITRHistory() {
     return itrs.reduce((acc, itr) => {
       acc[itr.status] = (acc[itr.status] || 0) + 1;
       return acc;
-    }, { Completed: 0, Rejected: 0, Pending: 0, 'E-Verify': 0 });
+    }, { Completed: 0, Rejected: 0, Pending: 0, 'E-verification': 0, Filled: 0 });
   }, [itrs]);
+
+  const copyToClipboard = (text) => {
+    navigator.clipboard.writeText(text);
+    const Toast = Swal.mixin({
+      toast: true,
+      position: 'top-end',
+      showConfirmButton: false,
+      timer: 3000,
+      timerProgressBar: true,
+      didOpen: (toast) => {
+        toast.addEventListener('mouseenter', Swal.stopTimer)
+        toast.addEventListener('mouseleave', Swal.resumeTimer)
+      }
+    });
+
+    Toast.fire({
+      icon: 'success',
+      title: 'Copied successfully'
+    });
+  };
 
 
   if (loading) {
@@ -120,11 +141,11 @@ export default function ITRHistory() {
         />
 
         <div className="bg-white rounded-xl shadow-lg p-6">
-          <h1 className="text-3xl font-bold text-gray-900 mb-6">ITR History</h1>
+          <h1 className="text-3xl font-bold text-center text-gray-900 mb-6">ITR History</h1>
 
           {/* Search Box */}
           <div className="mb-6 flex justify-between">
-            <div>
+            <div className=''>
               <label htmlFor="pan-search" className="block text-sm font-medium text-gray-700 mb-2">
                 Search by PAN, Name, or Mobile
               </label>
@@ -134,7 +155,7 @@ export default function ITRHistory() {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Enter PAN, Name, or Mobile..."
-                className="w-full max-w-xl px-3 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
+                className="w-full max-w-xl px-6 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
               /></div>
             <div className='flex gap-2 items-end'>
               <div
@@ -145,23 +166,36 @@ export default function ITRHistory() {
               </div>
               <div
                 onClick={() => setFilters(prev => ({ ...prev, status: 'Completed' }))}
-                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Completed' ? 'bg-green-600 ring-2 ring-green-300' : 'bg-[#7A306D]'}`}
+                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Completed' ? 'bg-green-600 ring-2 ring-green-300' : 'bg-green-600 ring-2 ring-green-300'} hover:bg-green-800 hover:ring-green-300`}
               >
                 <div className="text-white text-sm font-medium">Completed ({statusCounts.Completed})</div>
               </div>
               <div
                 onClick={() => setFilters(prev => ({ ...prev, status: 'Rejected' }))}
-                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Rejected' ? 'bg-red-600 ring-2 ring-red-300' : 'bg-[#7A306D]'}`}
+                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Rejected' ? 'bg-red-600 ring-2 ring-red-300' : 'bg-red-600 ring-2 ring-red-300'} hover:bg-red-800 hover:ring-red-300`}
               >
                 <div className="text-white text-sm font-medium">Rejected ({statusCounts.Rejected})</div>
               </div>
               <div
                 onClick={() => setFilters(prev => ({ ...prev, status: 'Pending' }))}
-                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Pending' ? 'bg-yellow-600 ring-2 ring-yellow-300' : 'bg-[#7A306D]'}`}
+                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Pending' ? 'bg-yellow-600 ring-2 ring-yellow-300' : 'bg-yellow-600 ring-2 ring-yellow-300'} hover:bg-yellow-800 hover:ring-yellow-300`}
               >
                 <div className="text-white text-sm font-medium">Pending ({statusCounts.Pending})</div>
               </div>
+              <div
+                onClick={() => setFilters(prev => ({ ...prev, status: 'E-verification' }))}
+                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'E-verification' ? 'bg-[#00BCD4] ring-2 ring-[#00BCD5]' : 'bg-[#00BCD4] ring-2 ring-[#00BCD4]'} hover:bg-[#00BCD5] hover:ring-[#00BCD5]`}
+              >
+                <div className="text-white text-sm font-medium">E-verification ({statusCounts['E-verification']})</div>
+              </div>
+              <div
+                onClick={() => setFilters(prev => ({ ...prev, status: 'Filled' }))}
+                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Filled' ? 'bg-[#9C27B0] ring-2 ring-[#9C27B0]' : 'bg-[#9C27B0] ring-2 ring-[#9C27B0]'} hover:bg-[#9C27B1] hover:ring-[#9C27B1]`}
+              >
+                <div className="text-white text-sm font-medium">Filled ({statusCounts.Filled})</div>
+              </div>
             </div>
+
 
             <div className=''>
               <label className='block text-sm font-medium text-gray-700 mb-2'>Filter</label>
@@ -180,36 +214,54 @@ export default function ITRHistory() {
               <table className="min-w-full bg-white border border-gray-300">
                 <thead>
                   <tr className="bg-gray-50">
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer Name</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">PAN Number</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Assessment Year</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mobile No.</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created At</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Updated At</th>
-                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">ID</th>
+                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">Customer Name</th>
+                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">PAN Number</th>
+                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">Assessment Year</th>
+                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">Mobile No.</th>
+                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">Status</th>
+                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">Created At</th>
+                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">Updated At</th>
+                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
                   {filteredItrs.map((itr) => (
-                    <tr key={itr.id} className="hover:bg-gray-50">
-                      <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                    <tr key={itr.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
+                      <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-500">
                         {itr.id}
                       </td>
-                      <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                      <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-500">
                         {itr.customer_name}
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
-                        {itr.customer_pan}
+                        <div className="flex items-center space-x-2">
+                          <span>{itr.customer_pan}</span>
+                          <button
+                            onClick={() => copyToClipboard(itr.customer_pan)}
+                            className="text-gray-400 hover:text-purple-600 transition-colors"
+                            title="Copy PAN"
+                          >
+                            <FaRegCopy size={14} />
+                          </button>
+                        </div>
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
                         {itr.asst_year}
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
-                        {itr.customer_mobile_no}
+                        <div className="flex items-center space-x-2">
+                          <span>{itr.customer_mobile_no}</span>
+                          <button
+                            onClick={() => copyToClipboard(itr.customer_mobile_no)}
+                            className="text-gray-400 hover:text-purple-600 transition-colors"
+                            title="Copy Mobile"
+                          >
+                            <FaRegCopy size={14} />
+                          </button>
+                        </div>
                       </td>
-                      <td className="px-4 py-4 whitespace-nowrap">
+                      <td className="px-4  py-4 whitespace-nowrap">
                         {(() => {
                           const status = itr.status || 'Pending';
                           let bgColor = '#FFA500'; // Default Pending
@@ -223,7 +275,7 @@ export default function ITRHistory() {
 
                           return (
                             <span
-                              className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full p-2 text-white"
+                              className="px-2 inline-block w-24 text-center text-xs leading-5 font-semibold rounded-full p-2 text-white"
                               style={{ backgroundColor: bgColor }}
                             >
                               {status}

@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { getWalletTransactions } from '../../api/wallet';
 import { CiSearch, CiFilter, CiCalendar, CiCircleInfo } from "react-icons/ci";
+import { FaFilePdf } from "react-icons/fa";
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 const TransactionDetailModal = ({ transaction, onClose }) => {
     if (!transaction) return null;
@@ -101,6 +104,61 @@ const WalletTransactionsView = ({ walletBalance }) => {
         }
     };
 
+    const handleDownloadPDF = async () => {
+        try {
+            // Fetch all transactions with current filters but high limit
+            const response = await getWalletTransactions(1, 10000, {
+                searchTerm,
+                transactionType,
+                startDate,
+                endDate
+            });
+            const allTransactions = response.transactions || [];
+
+            if (allTransactions.length === 0) {
+                alert("No transactions to export");
+                return;
+            }
+
+            const doc = new jsPDF();
+
+            // Add Header
+            doc.setFontSize(18);
+            doc.setTextColor(122, 48, 109); // #7A306D
+            doc.text('Wallet Statement', 14, 22);
+
+            doc.setFontSize(10);
+            doc.setTextColor(100);
+            doc.text(`Generated on: ${new Date().toLocaleString()}`, 14, 30);
+
+            if (startDate || endDate) {
+                doc.text(`Period: ${startDate || 'Start'} to ${endDate || 'Present'}`, 14, 36);
+            }
+
+            // Create table using autoTable
+            autoTable(doc, {
+                startY: 45,
+                head: [['Date', 'Type', 'Amount', 'Balance', 'Description', 'Customer']],
+                body: allTransactions.map(tx => [
+                    new Date(tx.created_at).toLocaleDateString(),
+                    tx.transaction_type.toUpperCase(),
+                    `${tx.transaction_type === 'credit' ? '+' : '-'} ${parseFloat(tx.amount).toFixed(2)}`,
+                    parseFloat(tx.balance_after).toFixed(2),
+                    tx.display_description || tx.description || '-',
+                    tx.customer_name ? `${tx.customer_name} (${tx.customer_pan})` : '-'
+                ]),
+                styles: { fontSize: 8 },
+                headStyles: { fillColor: [122, 48, 109] }, // #7A306D
+            });
+
+            doc.save(`Wallet_Stayement_${new Date().toISOString().slice(0, 10)}.pdf`);
+
+        } catch (error) {
+            console.error('Error generating PDF:', error);
+            alert('Failed to generate PDF');
+        }
+    };
+
     useEffect(() => {
         const delayDebounceFn = setTimeout(() => {
             fetchTransactions();
@@ -125,6 +183,15 @@ const WalletTransactionsView = ({ walletBalance }) => {
                     <span className="text-[10px] uppercase font-bold tracking-widest opacity-80">Available Balance</span>
                     <span className="text-2xl font-black">₹ {parseFloat(walletBalance || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                 </div>
+            </div>
+
+            <div className='flex justify-end mb-4'>
+                <button
+                    onClick={handleDownloadPDF}
+                    className="flex items-center gap-2 bg-red-600 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-red-700 transition-colors shadow-md"
+                >
+                    <FaFilePdf /> Download Statement
+                </button>
             </div>
 
             {/* Filters Section */}
@@ -226,8 +293,8 @@ const WalletTransactionsView = ({ walletBalance }) => {
                                         </td>
                                         <td className="px-6 py-5 text-center px-6">
                                             <span className={`inline-block px-3 py-1 rounded-lg text-[9px] uppercase font-black tracking-widest ${tx.transaction_type === 'credit'
-                                                    ? 'bg-green-100 text-green-700'
-                                                    : 'bg-red-100 text-red-700'
+                                                ? 'bg-green-100 text-green-700'
+                                                : 'bg-red-100 text-red-700'
                                                 }`}>
                                                 {tx.transaction_type}
                                             </span>

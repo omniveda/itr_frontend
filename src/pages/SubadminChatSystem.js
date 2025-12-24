@@ -2,6 +2,22 @@ import io from 'socket.io-client';
 import API from '../api/axios';
 import { useState, useEffect, useRef } from 'react';
 
+const getRoleStyles = (role) => {
+  const r = (role || '').toUpperCase();
+  switch (r) {
+    case 'AGENT':
+      return { bg: '#fee2e2', text: '#991b1b' }; // Red
+    case 'CA':
+      return { bg: '#dbeafe', text: '#1e40af' }; // Blue
+    case 'SUBADMIN':
+      return { bg: '#dcfce7', text: '#166534' }; // Green
+    case 'SUPERADMIN':
+      return { bg: '#f3e8ff', text: '#6b21a8' }; // Purple
+    default:
+      return { bg: '#f3f4f6', text: '#374151' }; // Gray
+  }
+};
+
 export default function SubadminChatSystem({ isNested = false }) {
   // Hamburger menu state
   const [openMenuRoomId, setOpenMenuRoomId] = useState(null);
@@ -463,16 +479,37 @@ export default function SubadminChatSystem({ isNested = false }) {
             {selectedRoom && (
               <div>
                 <h3 className="font-semibold mb-2">{selectedRoom.name}</h3>
-                <div className="space-y-2">
-                  {messages.map((msg) => (
-                    <div key={msg.id} className="p-2 rounded border">
-                      <div className="text-sm font-medium">{msg.sender_id}</div>
-                      <div className="text-sm">{msg.message}</div>
-                      <div className="text-xs text-gray-400">{new Date(msg.timestamp).toLocaleString()}</div>
+                {/* Add user detection logic here */}
+                {(() => {
+                  const user = JSON.parse(localStorage.getItem('user'));
+                  const isSubadmin = user && (user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
+                  const isSuperadmin = user && user.issuperadmin;
+                  const myRole = isSuperadmin ? 'Superadmin' : isSubadmin ? 'Subadmin' : 'Agent';
+
+                  return (
+                    <div className="space-y-2">
+                      {messages.map((msg) => {
+                        const isMe = msg.sender_id === user.id && (msg.sender_role || '').toLowerCase() === myRole.toLowerCase();
+                        const roleStyles = getRoleStyles(msg.sender_role);
+                        return (
+                          <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                            <div
+                              className={`max-w-[80%] p-3 rounded-lg border shadow-sm ${isMe ? 'rounded-br-none' : 'rounded-bl-none'}`}
+                              style={{ backgroundColor: isMe ? '#e9d5ff' : roleStyles.bg }}
+                            >
+                              <div className="text-[10px] font-extrabold mb-1" style={{ color: isMe ? '#6b21a8' : roleStyles.text }}>
+                                {msg.sender_role ? msg.sender_role.toUpperCase() : `MEMBER ${msg.sender_id}`} {isMe && '(ME)'}
+                              </div>
+                              <div className="text-sm text-gray-800">{msg.message}</div>
+                              <div className="text-[10px] text-gray-500 mt-1">{new Date(msg.timestamp).toLocaleString()}</div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                      <div ref={messageEndRef} />
                     </div>
-                  ))}
-                  <div ref={messageEndRef} />
-                </div>
+                  );
+                })()}
               </div>
             )}
           </div>

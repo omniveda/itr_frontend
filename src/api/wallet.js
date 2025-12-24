@@ -64,9 +64,18 @@ export const getAllAgentWallets = async (page = 1, limit = 10) => {
 };
 
 // Get specific agent's transactions (superadmin)
-export const getAgentWalletTransactions = async (agentId, page = 1, limit = 10) => {
+export const getAgentWalletTransactions = async (agentId, page = 1, limit = 10, filters = {}) => {
   try {
-    const response = await API.get(`/superadmin/wallet/${agentId}/transactions?page=${page}&limit=${limit}`);
+    const { transactionType, startDate, endDate } = filters;
+    const params = new URLSearchParams({
+      page,
+      limit,
+      ...(transactionType && { transactionType }),
+      ...(startDate && { startDate }),
+      ...(endDate && { endDate })
+    });
+    // Fix: Add wallet/ prefix which is required based on index.js route mounting
+    const response = await API.get(`wallet/superadmin/wallet/${agentId}/transactions?${params.toString()}`);
     return response.data;
   } catch (error) {
     throw error.response?.data?.message || 'Failed to fetch agent transactions';

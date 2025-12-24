@@ -68,7 +68,7 @@ export default function AgentWalletList({ onRechargeClick }) {
             </thead>
             <tbody>
               {filteredWallets.map((wallet) => (
-                <tr key={wallet.id} className="border-b hover:bg-gray-50">
+                <tr key={wallet.id} className="border-b hover:bg-gray-50 hover:bg-gray-100 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer">
                   <td className="px-4 py-2 text-sm font-semibold">{wallet.name}</td>
                   <td className="px-4 py-2 text-sm">{wallet.mail_id}</td>
                   <td className="px-4 py-2 text-sm text-right font-semibold">

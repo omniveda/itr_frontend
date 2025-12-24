@@ -9,6 +9,7 @@ import AgentWalletList from '../components/wallet/AgentWalletList';
 import RechargeModal from '../components/wallet/RechargeModal';
 import SubadminChatSystem from './SubadminChatSystem';
 import { CiWallet } from "react-icons/ci";
+import { IoIosPerson } from "react-icons/io";
 
 const DocumentDisplay = ({ label, fieldName, url, itrId, onUpdate }) => {
   const getFullUrl = (u) => {
@@ -776,16 +777,16 @@ const Superadmin = () => {
   };
 
   const renderDashboard = () => (
-    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+    <div className="max-w-7xl mx-auto py-2 sm:px-6 lg:px-4">
       <div className="px-4 py-6 sm:px-0">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {/* Dashboard Cards */}
-          <div className="bg-white overflow-hidden shadow rounded-lg">
+          <div onClick={() => setActiveSection('agents')} className="bg-white overflow-hidden hover:bg-gray-50 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer shadow rounded-lg">
             <div className="p-5">
               <div className="flex items-center">
                 <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-blue-500 rounded-md flex items-center justify-center">
-                    <span className="text-white text-sm font-medium">A</span>
+                  <div className="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center">
+                    <span className="text-white"><IoIosPerson /></span>
                   </div>
                 </div>
                 <div className="ml-5 w-0 flex-1">
@@ -798,12 +799,12 @@ const Superadmin = () => {
             </div>
           </div>
 
-          <div className="bg-white overflow-hidden shadow rounded-lg">
+          <div onClick={() => setActiveSection('subadmins')} className="bg-white overflow-hidden hover:bg-gray-50 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer shadow rounded-lg">
             <div className="p-5">
               <div className="flex items-center">
                 <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-green-500 rounded-md flex items-center justify-center">
-                    <span className="text-white text-sm font-medium">S</span>
+                  <div className="w-10 h-10 bg-green-500 rounded-full flex items-center justify-center">
+                    <span className="text-white"><IoIosPerson /></span>
                   </div>
                 </div>
                 <div className="ml-5 w-0 flex-1">
@@ -816,12 +817,12 @@ const Superadmin = () => {
             </div>
           </div>
 
-          <div className="bg-white overflow-hidden shadow rounded-lg">
+          <div onClick={() => setActiveSection('cas')} className="bg-white overflow-hidden hover:bg-gray-50 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer shadow rounded-lg">
             <div className="p-5">
               <div className="flex items-center">
                 <div className="flex-shrink-0">
-                  <div className="w-8 h-8 bg-purple-500 rounded-md flex items-center justify-center">
-                    <span className="text-white text-sm font-medium">C</span>
+                  <div className="w-10 h-10 bg-purple-500 rounded-full flex items-center justify-center">
+                    <span className="text-white"><IoIosPerson /></span>
                   </div>
                 </div>
                 <div className="ml-5 w-0 flex-1">
@@ -843,25 +844,25 @@ const Superadmin = () => {
               <div className="space-y-3">
                 <button
                   onClick={() => handleSectionChange('agents')}
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                  className="w-full bg-blue-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium"
                 >
                   View All Agents
                 </button>
                 <button
                   onClick={() => handleSectionChange('wallets')}
-                  className="w-full bg-yellow-600 hover:bg-yellow-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                  className="w-full bg-yellow-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-yellow-700 text-white px-4 py-2 rounded-md text-sm font-medium"
                 >
                   Manage Wallets
                 </button>
                 <button
                   onClick={() => handleSectionChange('subadmins')}
-                  className="w-full bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                  className="w-full bg-green-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm font-medium"
                 >
                   View All Subadmins
                 </button>
                 <button
                   onClick={() => handleSectionChange('cas')}
-                  className="w-full bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                  className="w-full bg-purple-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-purple-700 text-white px-4 py-2 rounded-md text-sm font-medium"
                 >
                   View All CAs
                 </button>
@@ -875,25 +876,25 @@ const Superadmin = () => {
               <div className="space-y-3">
                 <button
                   onClick={() => handleSectionChange('customers')}
-                  className="w-full bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                  className="w-full bg-gray-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-gray-700 text-white px-4 py-2 rounded-md text-sm font-medium"
                 >
                   View Customers
                 </button>
                 <button
                   onClick={() => handleSectionChange('payments')}
-                  className="w-full bg-yellow-600 hover:bg-yellow-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                  className="w-full bg-yellow-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-yellow-700 text-white px-4 py-2 rounded-md text-sm font-medium"
                 >
                   View Payments
                 </button>
                 <button
                   onClick={() => handleSectionChange('messages')}
-                  className="w-full bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                  className="w-full bg-indigo-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-indigo-700 text-white px-4 py-2 rounded-md text-sm font-medium"
                 >
                   View Messages
                 </button>
                 <button
                   onClick={() => handleSectionChange('itr')}
-                  className="w-full bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                  className="w-full bg-teal-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-teal-700 text-white px-4 py-2 rounded-md text-sm font-medium"
                 >
                   View ITRs
                 </button>
@@ -903,149 +904,176 @@ const Superadmin = () => {
         </div>
 
         {/* Recent Reports Data */}
-        <div className="mt-8 space-y-6">
+        <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
           {/* Recent Agents */}
-          <div className="bg-white shadow rounded-lg">
-            <div className="px-4 py-5 sm:p-6">
-              <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Recent Agents</h3>
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mobile</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Wallet Balance</th>
+          <div className="bg-white rounded-2xl shadow-xl overflow-hidden hover:shadow-2xl transition-shadow duration-300 border border-gray-100">
+            <div className="px-6 py-5 bg-gradient-to-r from-purple-50 to-white border-b border-gray-100">
+              <h3 className="text-lg font-bold text-gray-800">Recent Agents</h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-100">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Name</th>
+                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Mobile</th>
+                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-50">
+                  {agents.slice(0, 5).map((agent) => (
+                    <tr key={agent.id} className="group hover:bg-purple-50 transition-all duration-300 hover:scale-[1.02] cursor-pointer">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-700 group-hover:text-purple-700 transition-colors">
+                        {agent.name}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        {agent.mobile_no}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span className={`px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full shadow-sm ${agent.isagent === 'verified'
+                          ? 'bg-green-100 text-green-700 border border-green-200'
+                          : 'bg-red-100 text-red-700 border border-red-200'
+                          }`}>
+                          {agent.isagent === 'verified' ? 'Verified' : 'Unverified'}
+                        </span>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {agents.slice(0, 5).map((agent) => (
-                      <tr key={agent.id}>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{agent.name}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mobile_no}</td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${agent.isagent === 'verified' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                            }`}>
-                            {agent.isagent}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{agent.wbalance}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                  ))}
+                </tbody>
+              </table>
+              {agents.length === 0 && (
+                <div className="text-center py-8 text-gray-400 text-sm">No agents found</div>
+              )}
             </div>
           </div>
 
           {/* Recent Subadmins */}
-          <div className="bg-white shadow rounded-lg">
-            <div className="px-4 py-5 sm:p-6">
-              <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Recent Subadmins</h3>
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Username</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Permissions</th>
+          <div className="bg-white rounded-2xl shadow-xl overflow-hidden hover:shadow-2xl transition-shadow duration-300 border border-gray-100">
+            <div className="px-6 py-5 bg-gradient-to-r from-blue-50 to-white border-b border-gray-100">
+              <h3 className="text-lg font-bold text-gray-800">Recent Subadmins</h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-100">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Username</th>
+                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
+                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Role</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-50">
+                  {subadmins.slice(0, 5).map((subadmin) => (
+                    <tr key={subadmin.id} className="group hover:bg-blue-50 transition-all duration-300 hover:scale-[1.02] cursor-pointer">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-700 group-hover:text-blue-700 transition-colors">
+                        {subadmin.username}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span className={`px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full shadow-sm ${subadmin.issubadmin
+                          ? 'bg-green-100 text-green-700 border border-green-200'
+                          : 'bg-gray-100 text-gray-700 border border-gray-200'
+                          }`}>
+                          {subadmin.issubadmin ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        Subadmin
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {subadmins.slice(0, 5).map((subadmin) => (
-                      <tr key={subadmin.id}>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{subadmin.username}</td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
-                            {subadmin.issubadmin ? 'Active' : 'Inactive'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          {subadmin.permissions && subadmin.permissions.includes('manage_agents') ? (
-                            <button
-                              onClick={() => handleManageSubadminCustomerPermissions(subadmin)}
-                              className="text-blue-600 hover:text-blue-900 underline"
-                            >
-                              {subadmin.permissions.join(', ')}
-                            </button>
-                          ) : (
-                            subadmin.permissions && subadmin.permissions.length > 0 ? subadmin.permissions.join(', ') : 'No permissions'
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                  ))}
+                </tbody>
+              </table>
+              {subadmins.length === 0 && (
+                <div className="text-center py-8 text-gray-400 text-sm">No subadmins found</div>
+              )}
             </div>
           </div>
 
           {/* Recent CAs */}
-          <div className="bg-white shadow rounded-lg">
-            <div className="px-4 py-5 sm:p-6">
-              <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Recent CAs</h3>
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Username</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+          <div className="bg-white rounded-2xl shadow-xl overflow-hidden hover:shadow-2xl transition-shadow duration-300 border border-gray-100">
+            <div className="px-6 py-5 bg-gradient-to-r from-orange-50 to-white border-b border-gray-100">
+              <h3 className="text-lg font-bold text-gray-800">Recent CAs</h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-100">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Name</th>
+                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Email</th>
+                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-50">
+                  {cas.slice(0, 5).map((ca) => (
+                    <tr key={ca.id} className="group hover:bg-orange-50 transition-all duration-300 hover:scale-[1.02] cursor-pointer">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-700 group-hover:text-orange-700 transition-colors">
+                        {ca.name}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        {ca.email}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span className={`px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full shadow-sm ${ca.isca
+                          ? 'bg-green-100 text-green-700 border border-green-200'
+                          : 'bg-gray-100 text-gray-700 border border-gray-200'
+                          }`}>
+                          {ca.isca ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {cas.slice(0, 5).map((ca) => (
-                      <tr key={ca.id}>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{ca.name}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.username}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.email}</td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
-                            {ca.isca ? 'Active' : 'Inactive'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                  ))}
+                </tbody>
+              </table>
+              {cas.length === 0 && (
+                <div className="text-center py-8 text-gray-400 text-sm">No CAs found</div>
+              )}
             </div>
           </div>
 
           {/* Recent ITRs */}
-          <div className="bg-white shadow rounded-lg">
-            <div className="px-4 py-5 sm:p-6">
-              <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Recent ITRs</h3>
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer Name</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Agent ID</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created At</th>
+          <div className="bg-white rounded-2xl shadow-xl overflow-hidden hover:shadow-2xl transition-shadow duration-300 border border-gray-100">
+            <div className="px-6 py-5 bg-gradient-to-r from-teal-50 to-white border-b border-gray-100">
+              <h3 className="text-lg font-bold text-gray-800">Recent ITRs</h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-100">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">ID</th>
+                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Customer Name</th>
+                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
+                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Agent ID</th>
+                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Created At</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-50">
+                  {itrs.slice(0, 5).map((itr) => (
+                    <tr key={itr.id} className="group hover:bg-teal-50 transition-all duration-300 hover:scale-[1.02] cursor-pointer">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-700 group-hover:text-teal-700 transition-colors">
+                        {itr.id}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        {itr.customer_name || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span className={`px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full shadow-sm ${itr.status === 'completed'
+                            ? 'bg-green-100 text-green-700 border border-green-200'
+                            : 'bg-yellow-100 text-yellow-700 border border-yellow-200'
+                          }`}>
+                          {itr.status || 'Pending'}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        {itr.agent_id || 'N/A'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        {new Date(itr.created_at).toLocaleDateString()}
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {itrs.slice(0, 5).map((itr) => (
-                      <tr key={itr.id}>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{itr.id}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.customer_name || 'N/A'}</td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${itr.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                            }`}>
-                            {itr.status || 'Pending'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.agent_id || 'N/A'}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(itr.created_at).toLocaleDateString()}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                  ))}
+                </tbody>
+              </table>
+              {itrs.length === 0 && (
+                <div className="text-center py-8 text-gray-400 text-sm">No ITRs found</div>
+              )}
             </div>
           </div>
         </div>
@@ -1126,7 +1154,7 @@ const Superadmin = () => {
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
                       {filteredAgents.map((agent) => (
-                        <tr key={agent.id}>
+                        <tr key={agent.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{agent.name}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mobile_no}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mail_id}</td>
@@ -1180,7 +1208,7 @@ const Superadmin = () => {
     if (!showSubadminViewModal || !selectedSubadminForView) return null;
 
     return (
-      <div className="fixed z-10 inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+      <div className="fixed z-10 mt-10 inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
         <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
           <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" aria-hidden="true" onClick={() => setShowSubadminViewModal(false)}></div>
           <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
@@ -1392,7 +1420,7 @@ const Superadmin = () => {
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
                     {subadmins.map((subadmin) => (
-                      <tr key={subadmin.id}>
+                      <tr key={subadmin.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{subadmin.username}</td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${subadmin.issubadmin ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
@@ -1423,7 +1451,7 @@ const Superadmin = () => {
     if (!showCAViewModal || !selectedCAForView) return null;
 
     return (
-      <div className="fixed z-10 inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+      <div className="fixed z-10 mt-10 inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
         <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
           <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" aria-hidden="true" onClick={() => setShowCAViewModal(false)}></div>
           <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
@@ -1571,7 +1599,7 @@ const Superadmin = () => {
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
                     {cas.map((ca) => (
-                      <tr key={ca.id}>
+                      <tr key={ca.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{ca.name}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.username}</td>
                         <td className="px-6 py-4 whitespace-nowrap">
@@ -1633,7 +1661,7 @@ const Superadmin = () => {
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
                     {customers.map((customer) => (
-                      <tr key={customer.id}>
+                      <tr key={customer.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{customer.name}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mobile_no}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mail_id}</td>
@@ -1663,8 +1691,8 @@ const Superadmin = () => {
   );
 
   const renderWallets = () => (
-    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-      <div className="px-4 py-6 sm:px-0">
+    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-4">
+      <div className="">
         <AgentWalletList
           onRechargeClick={(wallet) => {
             setSelectedWalletAgent(wallet);
@@ -1675,61 +1703,61 @@ const Superadmin = () => {
     </div>
   );
 
-  const renderPayments = () => (
-    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-      <div className="px-4 py-6 sm:px-0">
-        <div className="bg-white shadow rounded-lg">
-          <div className="px-4 py-5 sm:p-6">
-            <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All Payments</h3>
-            {loading ? (
-              <p>Loading payments...</p>
-            ) : payments.length === 0 ? (
-              <p>No payments found.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-                      <th className='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>Method</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {payments.map((payment, index) => (
-                      <tr key={payment.id}>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{index + 1}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{payment.amount}</td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${payment.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                            }`}>
-                            {payment.paid ? 'Paid' : 'Pending'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(payment.created_at).toLocaleDateString()}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{payment.payment_method}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                          <button
-                            onClick={() => handleViewPayment(payment)}
-                            className="text-indigo-600 hover:text-indigo-900"
-                          >
-                            View
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  // const renderPayments = () => (
+  //   <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+  //     <div className="px-4 py-6 sm:px-0">
+  //       <div className="bg-white shadow rounded-lg">
+  //         <div className="px-4 py-5 sm:p-6">
+  //           <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All Payments</h3>
+  //           {loading ? (
+  //             <p>Loading payments...</p>
+  //           ) : payments.length === 0 ? (
+  //             <p>No payments found.</p>
+  //           ) : (
+  //             <div className="overflow-x-auto">
+  //               <table className="min-w-full divide-y divide-gray-200">
+  //                 <thead className="bg-gray-50">
+  //                   <tr>
+  //                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
+  //                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
+  //                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+  //                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+  //                     <th className='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>Method</th>
+  //                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+  //                   </tr>
+  //                 </thead>
+  //                 <tbody className="bg-white divide-y divide-gray-200">
+  //                   {payments.map((payment, index) => (
+  //                     <tr key={payment.id}>
+  //                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{index + 1}</td>
+  //                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{payment.amount}</td>
+  //                       <td className="px-6 py-4 whitespace-nowrap">
+  //                         <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${payment.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+  //                           }`}>
+  //                           {payment.paid ? 'Paid' : 'Pending'}
+  //                         </span>
+  //                       </td>
+  //                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(payment.created_at).toLocaleDateString()}</td>
+  //                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{payment.payment_method}</td>
+  //                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+  //                         <button
+  //                           onClick={() => handleViewPayment(payment)}
+  //                           className="text-indigo-600 hover:text-indigo-900"
+  //                         >
+  //                           View
+  //                         </button>
+  //                       </td>
+  //                     </tr>
+  //                   ))}
+  //                 </tbody>
+  //               </table>
+  //             </div>
+  //           )}
+  //         </div>
+  //       </div>
+  //     </div>
+  //   </div>
+  // );
 
   const renderReports = () => (
     <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
@@ -2121,16 +2149,21 @@ const Superadmin = () => {
   const renderITR = () => {
     const normalize = (s) => (s || '').toLowerCase();
     const completedCount = itrs.filter(i => normalize(i.status) === 'completed').length;
-    const inProgressCount = itrs.filter(i => normalize(i.status).includes('progress') || normalize(i.status) === 'e-verification').length;
-    const pendingCount = itrs.length - completedCount - inProgressCount;
+    const inProgressCount = itrs.filter(i => normalize(i.status).includes('progress')).length;
+    const eVerificationCount = itrs.filter(i => normalize(i.status) === 'e-verification').length;
+    const pendingCount = itrs.length - completedCount - inProgressCount - eVerificationCount;
     const FilledCount = itrs.filter(i => normalize(i.status) === 'filled').length;
+    const rejectedCount = itrs.filter(i => normalize(i.status) === 'rejected').length;
+
     const filteredItrs = itrs.filter(itr => {
       const s = normalize(itr.status);
       if (itrFilter === 'all') return true;
       if (itrFilter === 'completed') return s === 'completed';
-      if (itrFilter === 'inprogress') return s.includes('progress') || s === 'e-verification';
+      if (itrFilter === 'inprogress') return s.includes('progress');
+      if (itrFilter === 'e-verification') return s === 'e-verification';
       if (itrFilter === 'pending') return s === 'pending';
       if (itrFilter === 'Filled') return s === 'filled';
+      if (itrFilter === 'rejected') return s === 'rejected';
       return true;
     });
     return (
@@ -2144,7 +2177,7 @@ const Superadmin = () => {
                   role="button"
                   aria-pressed={itrFilter === 'all'}
                   onClick={() => setItrFilter('all')}
-                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'all' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                  className={`bg-[#7A306D] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'all' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
                 >
                   <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
                   <div className="text-white text-sm">Total ITR</div>
@@ -2152,19 +2185,9 @@ const Superadmin = () => {
                 </div>
                 <div
                   role="button"
-                  aria-pressed={itrFilter === 'completed'}
-                  onClick={() => setItrFilter('completed')}
-                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'completed' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
-                >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
-                  <div className="text-white text-sm">Completed</div>
-                  <div className="text-3xl font-bold text-white mb-1">{completedCount}</div>
-                </div>
-                <div
-                  role="button"
                   aria-pressed={itrFilter === 'inprogress'}
                   onClick={() => setItrFilter('inprogress')}
-                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'inprogress' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                  className={`bg-blue-600 hover:bg-blue-700 ring-2 ring-blue-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'inprogress' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
                 >
                   <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
                   <div className="text-white text-sm">In Progress</div>
@@ -2174,7 +2197,7 @@ const Superadmin = () => {
                   role="button"
                   aria-pressed={itrFilter === 'pending'}
                   onClick={() => setItrFilter('pending')}
-                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'pending' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                  className={`bg-yellow-600 hover:bg-yellow-700 ring-2 ring-yellow-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'pending' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
                 >
                   <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
                   <div className="text-white text-sm">Pending</div>
@@ -2184,11 +2207,41 @@ const Superadmin = () => {
                   role="button"
                   aria-pressed={itrFilter === 'Filled'}
                   onClick={() => setItrFilter('Filled')}
-                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'Filled' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                  className={`bg-purple-600 hover:bg-purple-700 ring-2 ring-purple-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'Filled' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
                 >
                   <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
                   <div className="text-white text-sm">Filled</div>
                   <div className="text-3xl font-bold text-white mb-1">{FilledCount}</div>
+                </div>
+                <div
+                  role="button"
+                  aria-pressed={itrFilter === 'e-verification'}
+                  onClick={() => setItrFilter('e-verification')}
+                  className={`bg-teal-500 hover:bg-teal-600 ring-2 ring-teal-400 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'e-verification' ? 'ring-2 ring-offset-2 ring-teal-300' : ''}`}
+                >
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-check-circle"></i></div>
+                  <div className="text-white text-sm">E-verify</div>
+                  <div className="text-3xl font-bold text-white mb-1">{eVerificationCount}</div>
+                </div>
+                <div
+                  role="button"
+                  aria-pressed={itrFilter === 'completed'}
+                  onClick={() => setItrFilter('completed')}
+                  className={`bg-green-600 hover:bg-green-700 ring-2 ring-green-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'completed' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                >
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-white text-sm">Completed</div>
+                  <div className="text-3xl font-bold text-white mb-1">{completedCount}</div>
+                </div>
+                <div
+                  role="button"
+                  aria-pressed={itrFilter === 'rejected'}
+                  onClick={() => setItrFilter('rejected')}
+                  className={`bg-red-600 hover:bg-red-700 ring-2 ring-red-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'rejected' ? 'ring-2 ring-offset-2 ring-bg-red-400' : ''}`}
+                >
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-times-circle"></i></div>
+                  <div className="text-white text-sm">Rejected</div>
+                  <div className="text-3xl font-bold text-white mb-1">{rejectedCount}</div>
                 </div>
               </div>
               {loading ? (
@@ -2213,7 +2266,7 @@ const Superadmin = () => {
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
                       {filteredItrs.map((itr, index) => (
-                        <tr key={itr.id}>
+                        <tr key={itr.id} className='cursor-pointer hover:scale-105 hover:bg-gray-100 transition-all duration-300'>
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{index + 1}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.customer_name || 'N/A'}</td>
                           <td className="px-6 py-4 whitespace-nowrap">
@@ -2230,7 +2283,7 @@ const Superadmin = () => {
 
                               return (
                                 <span
-                                  className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full p-2 text-white"
+                                  className="px-2 inline-block w-24 text-center text-xs leading-5 font-semibold rounded-full p-2 text-white"
                                   style={{ backgroundColor: bgColor }}
                                 >
                                   {status}
@@ -2240,10 +2293,10 @@ const Superadmin = () => {
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.agent_id || 'N/A'}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(itr.created_at).toLocaleDateString()}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                          <td className="px-6 py-4 hover:scale-105 cursor-pointer transition-all duration-300 whitespace-nowrap text-sm text-gray-500">
                             {itr.status === 'Filled' ? (
                               <select
-                                className="bg-white border border-gray-300 rounded-md px-2 py-1 focus:ring-indigo-500 focus:border-indigo-500"
+                                className="bg-white border border-gray-300 rounded-md px-2 py-1 focus:ring-indigo-500 focus:border-indigo-500 hover:scale-105 cursor-pointer transition-all duration-300"
                                 value={itr.ca_id || ''}
                                 onChange={(e) => handleUpdateAssignCA(itr.id, e.target.value)}
                               >
@@ -2253,7 +2306,7 @@ const Superadmin = () => {
                                 ))}
                               </select>
                             ) : (
-                              <span>{cas.find(ca => ca.id === itr.ca_id)?.name || 'N/A'}</span>
+                              <span className='bg-pink-400 text-white text-md py-2 ring-2 ring-pink-600 font-bold rounded-md w-24 inline-block text-center'>{cas.find(ca => ca.id === itr.ca_id)?.name || 'N/A'}</span>
                             )}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
@@ -2262,7 +2315,7 @@ const Superadmin = () => {
                                 setSelectedITR(itr);
                                 setShowITRModal(true);
                               }}
-                              className="m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A]"
+                              className="m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A] transition-all duration-300 hover:scale-105"
                             >
                               View
                             </button>
@@ -2271,18 +2324,18 @@ const Superadmin = () => {
                                 setSelectedITRFlow(itr);
                                 setShowITRFlowModal(true);
                               }}
-                              className="m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A]"
+                              className="m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A] transition-all duration-300 hover:scale-105"
                             >
                               Flow
                             </button>
                             {(itr.status === "E-verification") && <button onClick={() => {
                               setSelectedITRForOtp(itr);
                               setShowOtpCheckModal(true);
-                            }} className={`m-2 p-2 text-white rounded-[10px] hover:opacity-80 ${itr.Superadmin_doc1 ? 'bg-green-600' : 'bg-[#7A306D] hover:bg-[#95598A]'}`}>OTP check</button>}
+                            }} className={`m-2 p-2 text-white hover:scale-105 transition-all duration-300 rounded-[10px] hover:opacity-80 ${itr.Superadmin_doc1 ? 'bg-green-600' : 'bg-[#7A306D] hover:bg-[#95598A]'}`}>OTP check</button>}
                             {(itr.status === "Completed") && <button onClick={() => {
                               setSelectedFilledDocument(itr.Superadmin_doc1);
                               setShowFilledDocumentModal(true);
-                            }} className={`m-2 p-2 text-white rounded-[10px] hover:opacity-80 ${itr.Superadmin_doc1 ? 'bg-green-600' : 'bg-[#7A306D] hover:bg-[#95598A]'}`}>Filled</button>}
+                            }} className={`m-2 p-2 text-white hover:scale-105 transition-all duration-300 rounded-[10px] hover:opacity-80 ${itr.Superadmin_doc1 ? 'bg-green-600' : 'bg-[#7A306D] hover:bg-[#95598A]'}`}>Filled</button>}
                           </td>
                         </tr>
                       ))}
@@ -2299,8 +2352,8 @@ const Superadmin = () => {
 
   const renderContent = () => {
     switch (activeSection) {
-      // case 'dashboard':
-      //   return renderDashboard();
+      case 'dashboard':
+        return renderDashboard();
       case 'agents':
         return renderAgents();
       case 'subadmins':
@@ -2309,8 +2362,8 @@ const Superadmin = () => {
         return renderCas();
       case 'customers':
         return renderCustomers();
-      case 'payments':
-        return renderPayments();
+      // case 'payments':
+      //   return renderPayments();
       case 'reports':
         return renderReports();
       case 'messages':
@@ -2409,7 +2462,7 @@ const Superadmin = () => {
                 Manage Permissions for {selectedSubadmin?.username}
               </h3>
               <div className="space-y-4">
-                {['manage_agents', 'view_reports', 'manage_payments', 'manage_itr', 'manage_chat_room'].map((permission) => (
+                {['manage_agents', 'view_reports', 'manage_payments', 'manage_itr', 'manage_chat_room', 'manage_everification_otpcheck'].map((permission) => (
                   <div key={permission} className="flex items-center">
                     <input
                       type="checkbox"
@@ -4083,7 +4136,7 @@ const Superadmin = () => {
       {/* OTP Check Modal */}
       {showOtpCheckModal && selectedITRForOtp && (
         <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-full max-w-2xl shadow-lg rounded-md bg-white">
+          <div className="relative top-20 mx-auto p-5 border w-full max-w-lg max-h-xl shadow-lg rounded-md bg-white">
             <div className="mt-3">
               <h3 className="text-lg font-medium text-gray-900 mb-4">OTP Check for ITR #{selectedITRForOtp.id}</h3>
               <div className="space-y-4">

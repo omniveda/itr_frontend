@@ -11,6 +11,36 @@ import { IoMdChatboxes } from "react-icons/io";
 import { getChatRooms, getChatMessages, sendChatMessage } from '../api/chat';
 import { IoIosArrowBack, IoMdSend } from "react-icons/io";
 
+const getRoleStyles = (role) => {
+  const r = (role || '').toUpperCase();
+  switch (r) {
+    case 'AGENT':
+      return { bg: '#fee2e2', text: '#991b1b' }; // Red
+    case 'CA':
+      return { bg: '#dbeafe', text: '#1e40af' }; // Blue
+    case 'SUBADMIN':
+      return { bg: '#dcfce7', text: '#166534' }; // Green
+    case 'SUPERADMIN':
+      return { bg: '#f3e8ff', text: '#6b21a8' }; // Purple
+    default:
+      return { bg: '#f3f4f6', text: '#374151' }; // Gray
+  }
+};
+
+const getColorForSender = (senderId, role) => {
+  if (role) return getRoleStyles(role).bg;
+
+  const colors = [
+    '#E1ECC8', '#E0F4FF', '#F0E4FF', '#FFE4E4', '#FFF4E0', '#E0FFE4', '#FFF0F5', '#F5F5DC'
+  ];
+  let hash = 0;
+  const strId = String(senderId);
+  for (let i = 0; i < strId.length; i++) {
+    hash = strId.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  return colors[Math.abs(hash) % colors.length];
+};
+
 const Navbar = () => {
   const { logout } = useContext(AuthContext);
   const navigate = useNavigate();
@@ -175,6 +205,8 @@ const Navbar = () => {
   // Superadmin role check
   const isSuperadmin = user && user.issuperadmin;
 
+  const myRole = isSuperadmin ? 'Superadmin' : isCA ? 'CA' : isSubadmin ? 'Subadmin' : 'Agent';
+
   return (
     <div>
       {/* Top Navbar */}
@@ -278,15 +310,23 @@ const Navbar = () => {
                           </div>
                         ) : messages.length > 0 ? (
                           messages.map((msg) => {
-                            const isMe = msg.sender_id === user.id;
+                            const isMe = msg.sender_id === user.id && (msg.sender_role || '').toLowerCase() === myRole.toLowerCase();
+                            const roleStyles = getRoleStyles(msg.sender_role);
+                            const bubbleColor = isMe ? '#7A306D' : roleStyles.bg;
+
                             return (
                               <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
-                                <div className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${isMe
-                                  ? 'bg-[#7A306D] text-white rounded-br-none'
-                                  : 'bg-white border text-gray-800 rounded-bl-none shadow-sm'
-                                  }`}>
+                                <div
+                                  className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${isMe ? 'rounded-br-none text-white' : 'rounded-bl-none shadow-sm text-gray-800'}`}
+                                  style={{ backgroundColor: bubbleColor }}
+                                >
+                                  {!isMe && (
+                                    <p className="text-[10px] font-bold mb-1" style={{ color: roleStyles.text }}>
+                                      {msg.sender_role ? msg.sender_role.toUpperCase() : `MEMBER ${msg.sender_id}`}
+                                    </p>
+                                  )}
                                   <p>{msg.message}</p>
-                                  <p className={`text-[10px] mt-1 ${isMe ? 'text-purple-200' : 'text-gray-400'}`}>
+                                  <p className={`text-[10px] mt-1 ${isMe ? 'text-purple-200' : 'text-gray-500'}`}>
                                     {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                   </p>
                                 </div>
@@ -435,15 +475,23 @@ const Navbar = () => {
                           </div>
                         ) : messages.length > 0 ? (
                           messages.map((msg) => {
-                            const isMe = msg.sender_id === user.id;
+                            const isMe = msg.sender_id === user.id && (msg.sender_role || '').toLowerCase() === myRole.toLowerCase();
+                            const roleStyles = getRoleStyles(msg.sender_role);
+                            const bubbleColor = isMe ? '#7A306D' : roleStyles.bg;
+
                             return (
                               <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
-                                <div className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${isMe
-                                  ? 'bg-[#7A306D] text-white rounded-br-none'
-                                  : 'bg-white border text-gray-800 rounded-bl-none shadow-sm'
-                                  }`}>
+                                <div
+                                  className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${isMe ? 'rounded-br-none text-white' : 'rounded-bl-none shadow-sm text-gray-800'}`}
+                                  style={{ backgroundColor: bubbleColor }}
+                                >
+                                  {!isMe && (
+                                    <p className="text-[10px] font-bold mb-1" style={{ color: roleStyles.text }}>
+                                      {msg.sender_role ? msg.sender_role.toUpperCase() : `MEMBER ${msg.sender_id}`}
+                                    </p>
+                                  )}
                                   <p>{msg.message}</p>
-                                  <p className={`text-[10px] mt-1 ${isMe ? 'text-purple-200' : 'text-gray-400'}`}>
+                                  <p className={`text-[10px] mt-1 ${isMe ? 'text-purple-200' : 'text-gray-500'}`}>
                                     {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                   </p>
                                 </div>
@@ -515,26 +563,17 @@ const Navbar = () => {
         // Superadmin left-nav: show superadmin specific links
         <aside className="fixed top-16 left-0 h-[calc(100vh-4rem)] w-64 bg-white text-black flex flex-col pt-6 space-y-1 z-40 border-r">
 
-          {/* <button
+          <button
             onClick={() => navigate('/superadmin')}
-            className={`text-left px-4 py-3 mx-2 rounded-md transition ${
-              activeNav === 'superadmin' ? 'bg-[#7A306D] text-white' : 'hover:bg-[#7A306D] hover:text-white'
-            }`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition bg-[#7A306D] hover:bg-purple-900 ring-2 ring-purple-900 hover:ring-[#7A306D] hover:scale-105 text-white`}
           >
             <i className="fas fa-tachometer-alt mr-3"></i>
-            Dashboard
-          </button> */}
-          <button
-            onClick={() => navigate('/superadmin/reports')}
-            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
-          >
-            <i className="fas fa-chart-bar mr-3"></i>
             Dashboard
           </button>
           <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/agents')}
-            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition bg-[#7A306D] hover:bg-purple-900 ring-2 ring-purple-900 hover:ring-[#7A306D] hover:scale-105 text-white`}
           >
             <i className="fas fa-user-tie mr-3"></i>
             Agents
@@ -542,7 +581,7 @@ const Navbar = () => {
           <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/wallets')}
-            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition bg-[#7A306D] hover:bg-purple-900 ring-2 ring-purple-900 hover:ring-[#7A306D] hover:scale-105 text-white`}
           >
             <i className="fas fa-user-tie mr-3"></i>
             Wallets
@@ -550,15 +589,23 @@ const Navbar = () => {
           <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/subadmins')}
-            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition bg-[#7A306D] hover:bg-purple-900 ring-2 ring-purple-900 hover:ring-[#7A306D] hover:scale-105 text-white`}
           >
             <i className="fas fa-users-cog mr-3"></i>
             Subadmins
           </button>
           <p className='border'></p>
           <button
+            onClick={() => navigate('/superadmin/reports')}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition bg-[#7A306D] hover:bg-purple-900 ring-2 ring-purple-900 hover:ring-[#7A306D] hover:scale-105 text-white`}
+          >
+            <i className="fas fa-chart-bar mr-3"></i>
+            Reports
+          </button>
+          <p className='border'></p>
+          <button
             onClick={() => navigate('/superadmin/cas')}
-            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition bg-[#7A306D] hover:bg-purple-900 ring-2 ring-purple-900 hover:ring-[#7A306D] hover:scale-105 text-white`}
           >
             <i className="fas fa-user-graduate mr-3"></i>
             CAs
@@ -566,24 +613,24 @@ const Navbar = () => {
           <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/customers')}
-            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition bg-[#7A306D] hover:bg-purple-900 ring-2 ring-purple-900 hover:ring-[#7A306D] hover:scale-105 text-white`}
           >
             <i className="fas fa-users mr-3"></i>
             Customers
           </button>
           <p className='border'></p>
-          <button
+          {/* <button
             onClick={() => navigate('/superadmin/payments')}
-            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition bg-[#7A306D] hover:bg-purple-900 ring-2 ring-purple-900 hover:ring-[#7A306D] hover:scale-105 text-white`}
           >
             <i className="fas fa-credit-card mr-3"></i>
             Payments
-          </button>
+          </button> */}
 
           <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/customer-form-fields')}
-            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition bg-[#7A306D] hover:bg-purple-900 ring-2 ring-purple-900 hover:ring-[#7A306D] hover:scale-105 text-white`}
           >
             <i className="fas fa-list-alt mr-3"></i>
             Customer Form Fields
@@ -591,7 +638,7 @@ const Navbar = () => {
           <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/ITR')}
-            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition bg-[#7A306D] hover:bg-purple-900 ring-2 ring-purple-900 hover:ring-[#7A306D] hover:scale-105 text-white`}
           >
             <i className="fas fa-list-alt mr-3"></i>
             ITR
@@ -599,7 +646,7 @@ const Navbar = () => {
           <p className='border'></p>
           <button
             onClick={() => navigate('/superadmin/chat-rooms')}
-            className={`text-left px-4 py-3 mx-2 rounded-md transition hover:bg-[#7A306D] hover:text-white`}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition bg-[#7A306D] hover:bg-purple-900 ring-2 ring-purple-900 hover:ring-[#7A306D] hover:scale-105 text-white`}
           >
             <i className="fas fa-list-alt mr-3"></i>
             Chat Rooms
@@ -638,8 +685,7 @@ const Navbar = () => {
           {subadminPermissions.includes('manage_itr') && (
             <button
               onClick={() => window.location.href = "/subadmin/customers"}
-              className={`text-left px-4 mx-2 py-3 rounded-md transition ${activeNav2 === 'manage-itr' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
-                }`}
+              className={`text-left px-4 mx-2 py-3 rounded-md transition bg-[#7A306D] hover:bg-purple-900 hover:scale-105 text-white`}
             >
               <i className="fas fa-cogs mr-3"></i>
               Manage ITRs
@@ -649,8 +695,7 @@ const Navbar = () => {
           {subadminPermissions.includes('manage_customers') && (
             <button
               onClick={() => window.location.href = ('/subadmin/customers')}
-              className={`text-left px-4 py-3 rounded-md transition ${activeNav2 === 'manage-customer' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
-                }`}
+              className={`text-left px-4 py-3 rounded-md transition bg-[#7A306D] hover:bg-purple-900 hover:scale-105 text-white`}
             >
               <i className="fas fa-users mr-3"></i>
               Customers
@@ -660,8 +705,7 @@ const Navbar = () => {
           {subadminPermissions.includes('manage_agents') && (
             <button
               onClick={() => window.location.href = ('/subadmin/agents')}
-              className={`text-left px-4 mx-2 py-3 rounded-md transition ${activeNav2 === 'manage-agent' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
-                }`}
+              className={`text-left px-4 mx-2 py-3 rounded-md transition bg-[#7A306D] hover:bg-purple-900 hover:scale-105 text-white`}
             >
               <i className="fas fa-user-tie mr-3"></i>
               Agents
@@ -671,8 +715,7 @@ const Navbar = () => {
           {subadminPermissions.includes('manage_chat_room') && (
             <button
               onClick={() => window.location.href = ('/subadmin/settings')}
-              className={`text-left px-4 mx-2 py-3 rounded-md transition ${activeNav2 === 'manage-settings' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
-                }`}
+              className={`text-left px-4 mx-2 py-3 rounded-md transition bg-[#7A306D] hover:bg-purple-900 hover:scale-105 text-white`}
             >
               <i className="fas fa-sliders-h mr-3"></i>
               Manage Chat Room
@@ -682,8 +725,7 @@ const Navbar = () => {
           {subadminPermissions.includes('view_reports') && (
             <button
               onClick={() => window.location.href = ('/subadmin/reports')}
-              className={`text-left px-4 mx-2 py-3 rounded-md transition ${activeNav2 === 'manage-reports' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
-                }`}
+              className={`text-left px-4 mx-2 py-3 rounded-md transition bg-[#7A306D] hover:bg-purple-900 hover:scale-105 text-white`}
             >
               <i className="fas fa-chart-bar mr-3"></i>
               Reports
@@ -693,11 +735,19 @@ const Navbar = () => {
           {subadminPermissions.includes('manage_payments') && (
             <button
               onClick={() => window.location.href = ('/subadmin/payments')}
-              className={`text-left px-4 py-3 rounded-md transition ${activeNav2 === 'manage-payment' ? 'hover:bg-[#7A306D] hover:text-white' : 'hover:bg-[#7A306D] hover:text-white'
-                }`}
+              className={`text-left px-4 py-3 rounded-md transition bg-[#7A306D] hover:bg-purple-900 hover:scale-105 text-white`}
             >
               <i className="fas fa-chart-bar mr-3"></i>
               Payments
+            </button>
+          )}
+          {subadminPermissions.includes('manage_everification_otpcheck') && (
+            <button
+              onClick={() => window.location.href = ('/subadmin/everification-otpcheck')}
+              className={`text-left px-4 mx-2 py-3 rounded-md transition bg-[#7A306D] hover:bg-purple-900 hover:scale-105 text-white`}
+            >
+              <i className="fas fa-chart-bar mr-3"></i>
+              Manage Everification OTP Check
             </button>
           )}
         </aside>
@@ -745,6 +795,15 @@ const Navbar = () => {
               >
                 <i className="fas fa-history"></i>
                 ITR History
+              </button>
+              <p className='border' />
+              <button
+                onClick={() => window.location.href = '/wallet'}
+                className={`flex items-center gap-3 px-4 py-3 mx-2 rounded-md transition ${activeNav === 'wallet' ? 'bg-[#7A306D] text-white' : 'hover:bg-[#7A306D] hover:text-white'
+                  }`}
+              >
+                <i className="fas fa-wallet"></i>
+                Wallet
               </button>
             </>
           )}

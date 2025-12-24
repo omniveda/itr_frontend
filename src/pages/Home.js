@@ -299,8 +299,8 @@ export default function Home() {
                     <Navbar />
                 </div>
                 <div className="flex-1 ml-64">
-                    <div className="bg-white flex p-5 gap-2 rounded-xl shadow-lg mb-2">
-                        <h4 className="text-3xl font-semibold text-gray-900 mb-2">Agent Dashboard</h4>
+                    <div className="bg-white flex p-5 gap-2 rounded-xl justify-center shadow-lg mb-2">
+                        <h4 className="text-3xl font-semibold text-center text-gray-900 mb-2">Agent Dashboard</h4>
 
                     </div>
 
