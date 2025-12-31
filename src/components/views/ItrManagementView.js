@@ -172,7 +172,7 @@ const ItrManagementView = ({
                 </thead>
                 <tbody>
                     {filteredCustomers.map((customer) => (
-                        <tr key={customer.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
+                        <tr key={customer.id} className='hover:bg-gray-100 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
                             <td className="px-4 py-3 text-left border-b border-gray-300">
                                 {(handlesubadminsend(customer.id)) ? (
                                     <span className="text-green-600">✓ Send</span>
@@ -207,12 +207,12 @@ const ItrManagementView = ({
                                 >
                                     View Details
                                 </button>
-                                {(handleAgentEditPermission(customer.id)) ? <button
+                                {/* {(handleAgentEditPermission(customer.id)) ? <button
                                     onClick={() => openEditModal(customer)}
                                     className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm mr-2"
                                 >
                                     Edit
-                                </button> : <button className='bg-gray-300 text-white border rounded-md text-sm mr-2 px-2 py-1'>Edit</button>}
+                                </button> : <button className='bg-gray-300 text-white border rounded-md text-sm mr-2 px-2 py-1'>Edit</button>} */}
                                 <select className="px-2 w-[40%] py-1 border border-gray-300 rounded text-sm">
                                     <option value="">ITR History</option>
                                     {itrs.filter(itr => itr.customer_id === customer.id).map(itr => (

@@ -1,17 +1,541 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { getEverificationITRs, updateSubadminOtpCheck, getSubadminPermissions, getAllCAs, assignCAtoITR } from '../api/subadmin';
+import { FaCheckCircle, FaUpload, FaSearch, FaHistory, FaUserCircle, FaEye } from 'react-icons/fa';
+import { MdOutlineVerified } from "react-icons/md";
+import axios from '../api/axios'; // Import axios for document management if not in subadmin api
+
+const DocumentDisplay = ({ label, fieldName, url, itrId, onUpdate }) => {
+    const getFullUrl = (u) => {
+        if (!u) return '';
+        if (u.startsWith('http') || u.startsWith('blob:')) return u;
+        const baseUrl = 'http://localhost:3000/uploads';
+        return `${baseUrl}${u.startsWith('/') ? '' : '/'}${u}`;
+    };
+
+    const fullUrl = getFullUrl(url);
+    const lowerUrl = (url || '').toLowerCase();
+    const isPDF = lowerUrl.endsWith('.pdf');
+    const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(lowerUrl);
+
+    const handleDelete = async () => {
+        if (window.confirm(`Are you sure you want to delete ${label}?`)) {
+            try {
+                // Pointing to a new subadmin-specific endpoint we'll create
+                await axios.delete(`/subadmin-everification/itr/${itrId}/document/${fieldName}`);
+                onUpdate();
+                alert(`${label} deleted successfully`);
+            } catch (error) {
+                console.error('Error deleting document:', error);
+                alert(`Failed to delete ${label}`);
+            }
+        }
+    };
+
+    const handleFileChange = async (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            try {
+                const formData = new FormData();
+                formData.append('document', file);
+                await axios.put(`/subadmin-everification/itr/${itrId}/document/${fieldName}`, formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' },
+                });
+                onUpdate();
+                alert(`${label} uploaded successfully`);
+            } catch (error) {
+                console.error('Error uploading document:', error);
+                alert(`Failed to upload ${label}`);
+            }
+        }
+    };
+
+    return (
+        <div className="border border-gray-300 rounded-lg p-3 bg-purple-100 shadow-sm hover:shadow-md transition-shadow">
+            <div className="flex justify-between items-center mb-2">
+                <label className="block text-sm font-semibold text-gray-800">{label}</label>
+                <div className="flex space-x-2">
+                    {url && (
+                        <>
+                            <a href={fullUrl} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:text-indigo-800 text-xs font-medium underline">
+                                View
+                            </a>
+                            <button onClick={handleDelete} className="text-red-500 hover:text-red-700 text-xs font-medium">Delete</button>
+                        </>
+                    )}
+                </div>
+            </div>
+
+            {url ? (
+                <div className="relative w-full h-40 border border-gray-200 rounded overflow-hidden bg-gray-50 flex items-center justify-center">
+                    {isPDF ? (
+                        <iframe src={fullUrl} className="w-full h-full border-none" title={`${label} Preview`} />
+                    ) : isImage ? (
+                        <img src={fullUrl} alt={label} className="max-w-full max-h-full object-contain" />
+                    ) : (
+                        <div className="flex flex-col items-center text-gray-400 text-xs text-center p-2">
+                            <span className="mb-1 text-2xl">📄</span>
+                            <span>No Preview Available</span>
+                        </div>
+                    )}
+                </div>
+            ) : (
+                <div className="w-full h-40 border-2 border-dashed border-gray-200 rounded flex flex-col items-center justify-center bg-gray-50 hover:bg-gray-100 transition-colors cursor-pointer relative">
+                    <input type="file" onChange={handleFileChange} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+                    <span className="text-gray-400 text-xs text-center px-4">Click to upload {label}</span>
+                </div>
+            )}
+        </div>
+    );
+};
 
 export default function SubadminEverificationOtpcheck() {
-  return (
-    <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16">
-      <div className="max-w-7xl mx-auto p-5">
-        <div className="bg-white p-6 rounded-xl shadow-lg">
-          <div className="text-xl text-gray-800 mb-5 flex items-center gap-2.5">
-            <i className="fas fa-chart-bar"></i>
-            Everification otp check 
-          </div>
-          <p>everification and otp check related data na content goes here </p>
+    const [itrs, setItrs] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [showITRModal, setShowITRModal] = useState(false);
+    const [selectedITR, setSelectedITR] = useState(null);
+    const [isActionModalOpen, setIsActionModalOpen] = useState(false);
+    const [uploadFile, setUploadFile] = useState(null);
+    const [submitting, setSubmitting] = useState(false);
+    const [caList, setCaList] = useState([]);
+
+    const fetchData = async () => {
+        try {
+            setLoading(true);
+            const [itrsData, casData] = await Promise.all([
+                getEverificationITRs(),
+                getAllCAs()
+            ]);
+            setItrs(itrsData);
+            setCaList(casData);
+
+            // If modal is open, update the selected ITR data
+            if (selectedITR) {
+                const updated = itrsData.find(i => i.id === selectedITR.id);
+                if (updated) setSelectedITR(updated);
+            }
+        } catch (err) {
+            console.error('Error fetching data:', err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const refreshSelectedITR = () => {
+        fetchData();
+    };
+
+    useEffect(() => {
+        fetchData();
+    }, []);
+
+    const filteredItrs = itrs.filter(itr =>
+        (itr.customer_name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (itr.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (itr.pan_number || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (itr.agent_name || '').toLowerCase().includes(searchQuery.toLowerCase())
+    );
+
+    const handleOtpSuccess = async (e) => {
+        e.preventDefault();
+        setSubmitting(true);
+        try {
+            const formData = new FormData();
+            if (uploadFile) {
+                formData.append('document', uploadFile);
+            }
+            await updateSubadminOtpCheck(selectedITR.id, formData);
+            alert('OTP Check marked as successful and status updated to Completed!');
+            setIsActionModalOpen(false);
+            setShowITRModal(false);
+            setUploadFile(null);
+            fetchData();
+        } catch (err) {
+            alert(err || 'Failed to update status');
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    if (loading && itrs.length === 0) return <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16 p-10 text-center">Loading...</div>;
+
+    const stats = {
+        total: itrs.length,
+        everify: itrs.filter(i => i.status === 'E-verification').length
+    };
+
+    return (
+        <div className="block font-sans bg-gray-50 min-h-screen ml-64 mt-16 p-4">
+            <div className="max-w-7xl mx-auto">
+                {/* Header & Stats */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8 items-center">
+                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-purple-100 flex items-center gap-4">
+                        <div className="p-4 bg-purple-100 rounded-xl text-purple-600">
+                            <FaHistory size={24} />
+                        </div>
+                        <div>
+                            <p className="text-sm text-gray-500 font-medium">Pending Actions</p>
+                            <p className="text-2xl font-bold text-gray-800">{stats.total}</p>
+                        </div>
+                    </div>
+                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-cyan-100 flex items-center gap-4">
+                        <div className="p-4 bg-cyan-100 rounded-xl text-cyan-600">
+                            <MdOutlineVerified size={24} />
+                        </div>
+                        <div>
+                            <p className="text-sm text-gray-500 font-medium">E-verification Needed</p>
+                            <p className="text-2xl font-bold text-gray-800">{stats.everify}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div className="p-6 border-b border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div className="relative">
+                            <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                            <input
+                                type="text"
+                                placeholder="Search customers, PAN, or agents..."
+                                className="pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 min-w-[350px]"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-gray-50 text-gray-500 text-xs font-bold uppercase tracking-wider">
+                                    <th className="px-6 py-4 border-b">Customer & Contact</th>
+                                    <th className="px-6 py-4 border-b">PAN Number</th>
+                                    <th className="px-6 py-4 border-b">Agent</th>
+                                    <th className="px-6 py-4 border-b">AY</th>
+                                    <th className="px-6 py-4 border-b">Status</th>
+                                    <th className="px-6 py-4 border-b text-center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {filteredItrs.map((itr) => (
+                                    <tr key={itr.id} className="hover:bg-purple-50/30 transition-colors group">
+                                        <td className="px-6 py-4">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-500 to-indigo-600 flex items-center justify-center text-white font-bold">
+                                                    {(itr.customer_name || itr.name || 'C')[0].toUpperCase()}
+                                                </div>
+                                                <button
+                                                    onClick={() => {
+                                                        setSelectedITR(itr);
+                                                        setShowITRModal(true);
+                                                    }}
+                                                    className="font-bold text-gray-800 hover:text-purple-600 transition-colors text-sm flex items-center gap-1.5"
+                                                >
+                                                    {itr.customer_name || itr.name}
+                                                    <FaEye className="text-gray-400 group-hover:opacity-100 transition-opacity" size={12} />
+                                                </button>
+                                            </div>
+                                        </td>
+                                        <td className="px-6 py-4">
+                                            <span className="font-mono text-sm font-bold text-gray-700 bg-gray-100 px-2 py-1 rounded">
+                                                {itr.pan_number}
+                                            </span>
+                                        </td>
+                                        <td className="px-6 py-4 text-xs font-semibold text-gray-600">
+                                            {itr.agent_name}
+                                        </td>
+                                        <td className="px-6 py-4 text-sm font-medium text-gray-600">
+                                            {itr.asst_year}
+                                        </td>
+                                        <td className="px-6 py-4">
+                                            <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${itr.status === 'E-verification' ? 'bg-cyan-100 text-cyan-700 border border-cyan-200' :
+                                                    'bg-green-100 text-green-700 border border-green-200'
+                                                }`}>
+                                                {itr.status}
+                                            </span>
+                                        </td>
+                                        <td className="px-6 py-4 text-center">
+                                           {(itr.status === 'E-verification')? <button
+                                                onClick={() => {
+                                                    setSelectedITR(itr);
+                                                    setIsActionModalOpen(true);
+                                                }}
+                                                className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 mx-auto active:scale-95 shadow-sm"
+                                            >
+                                                <MdOutlineVerified size={16} />
+                                                Action / Success
+                                            </button>:<button onClick={() => {
+                                                        setSelectedITR(itr);
+                                                        setShowITRModal(true);
+                                                    }} className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 mx-auto active:scale-95 shadow-sm"> <MdOutlineVerified size={16} /> Uploaded Document</button>}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            {/* ITR Details Modal */}
+            {showITRModal && selectedITR && (
+                <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+                    <div className="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white max-h-[85vh] overflow-y-auto">
+                        <div className="mt-3">
+                            <h3 className="text-xl font-bold text-gray-900 mb-6 border-b pb-4 flex items-center gap-2">
+                                <span className="bg-purple-600 text-white p-2 rounded-lg"><FaUserCircle /></span>
+                                ITR Details: {selectedITR.customer_name || selectedITR.name}
+                            </h3>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">ID</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.id}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Customer Name</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.customer_name || 'N/A'}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Status</label>
+                                    <div className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50">
+                                        <span className={`px-3 py-1 inline-flex text-xs leading-5 font-black uppercase tracking-widest rounded-full ${selectedITR.status === 'Completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                                            }`}>
+                                            {selectedITR.status || 'Pending'}
+                                        </span>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Agent Name</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.agent_name || 'N/A'}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Created At</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{new Date(selectedITR.created_at).toLocaleString()}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Updated At</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.updated_at ? new Date(selectedITR.updated_at).toLocaleString() : 'N/A'}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Name</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.name || 'N/A'}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Father's Name</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.father_name || 'N/A'}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Date of Birth</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.dob || 'N/A'}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">PAN Number</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-mono font-bold text-purple-700">{selectedITR.pan_number || 'N/A'}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Aadhaar Number</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.adhar_number || 'N/A'}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Account Number</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.account_number || 'N/A'}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Bank Name</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.bank_name || 'N/A'}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">IFSC Code</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.ifsc_code || 'N/A'}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">ITR Password</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.itr_password || 'N/A'}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Assessment Year</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.asst_year || 'N/A'}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Contact Number</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.mobile_no || 'N/A'}</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Email</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.mail_id || 'N/A'}</p>
+                                </div>
+                                <div className="md:col-span-2">
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Income Slab</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700">{selectedITR.income_slab || 'N/A'}</p>
+                                </div>
+                                <div className="md:col-span-2">
+                                    <label className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Comment Box</label>
+                                    <p className="mt-1 block w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50 font-semibold text-gray-700 min-h-[60px]">{selectedITR.comment_box || 'N/A'}</p>
+                                </div>
+                            </div>
+
+                            {/* Uploads Section */}
+                            <div className="mt-10">
+                                <h4 className="text-xl font-black text-gray-900 border-b-4 border-purple-600 pb-2 mb-6">DOCUMENT MANAGEMENT</h4>
+
+                                {/* Customer Uploads */}
+                                <div className="mb-8">
+                                    <h5 className="text-sm font-black text-indigo-700 mb-4 flex items-center p-2 bg-indigo-50 rounded-lg">
+                                        <span className="w-3 h-3 bg-indigo-700 rounded-full mr-2"></span>
+                                        CUSTOMER DOCUMENTS
+                                    </h5>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                        {['attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5'].map((field, idx) => (
+                                            <DocumentDisplay
+                                                key={field}
+                                                label={`Customer Doc ${idx + 1}`}
+                                                fieldName={field}
+                                                url={selectedITR[field]}
+                                                itrId={selectedITR.id}
+                                                onUpdate={refreshSelectedITR}
+                                            />
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Subadmin Uploads */}
+                                <div className="mb-8">
+                                    <h5 className="text-sm font-black text-green-700 mb-4 flex items-center p-2 bg-green-50 rounded-lg">
+                                        <span className="w-3 h-3 bg-green-700 rounded-full mr-2"></span>
+                                        SUBADMIN DOCUMENTS
+                                    </h5>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                        {['Subadmin_doc1', 'Subadmin_doc2'].map((field, idx) => (
+                                            <DocumentDisplay
+                                                key={field}
+                                                label={`Subadmin Doc ${idx + 1}`}
+                                                fieldName={field}
+                                                url={selectedITR[field]}
+                                                itrId={selectedITR.id}
+                                                onUpdate={refreshSelectedITR}
+                                            />
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* CA Uploads */}
+                                <div className="mb-8">
+                                    <h5 className="text-sm font-black text-blue-700 mb-4 flex items-center p-2 bg-blue-50 rounded-lg">
+                                        <span className="w-3 h-3 bg-blue-700 rounded-full mr-2"></span>
+                                        CA DOCUMENTS
+                                    </h5>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                        {['Ca_doc1', 'Ca_doc2', 'Ca_doc3'].map((field, idx) => (
+                                            <DocumentDisplay
+                                                key={field}
+                                                label={`CA Doc ${idx + 1}`}
+                                                fieldName={field}
+                                                url={selectedITR[field]}
+                                                itrId={selectedITR.id}
+                                                onUpdate={refreshSelectedITR}
+                                            />
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Superadmin Uploads */}
+                                <div className="mb-6">
+                                    <h5 className="text-sm font-black text-purple-700 mb-4 flex items-center p-2 bg-purple-50 rounded-lg">
+                                        <span className="w-3 h-3 bg-purple-700 rounded-full mr-2"></span>
+                                        SUPERADMIN DOCUMENTS
+                                    </h5>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                        {['Superadmin_doc1'].map((field, idx) => (
+                                            <DocumentDisplay
+                                                key={field}
+                                                label="Superadmin Doc"
+                                                fieldName={field}
+                                                url={selectedITR[field]}
+                                                itrId={selectedITR.id}
+                                                onUpdate={refreshSelectedITR}
+                                            />
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end space-x-3 mt-10 p-4 border-t border-gray-100">
+                                <button
+                                    onClick={() => {
+                                        setShowITRModal(false);
+                                        setSelectedITR(null);
+                                    }}
+                                    className="px-8 py-2.5 bg-gray-100 text-gray-700 font-bold rounded-xl hover:bg-gray-200 transition-colors"
+                                >
+                                    Close
+                                </button>
+                                {selectedITR.status !== 'Completed' && (
+                                    <button
+                                        onClick={() => setIsActionModalOpen(true)}
+                                        className="px-8 py-2.5 bg-purple-600 text-white font-bold rounded-xl hover:bg-purple-700 transition-all shadow-md active:scale-95"
+                                    >
+                                        Verify & Complete
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Action Modal */}
+            {isActionModalOpen && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+                    <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm transition-opacity" onClick={() => setIsActionModalOpen(false)}></div>
+                    <div className="bg-white rounded-3xl shadow-2xl overflow-hidden max-w-md w-full relative transform transition-all">
+                        <div className="p-8">
+                            <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center text-green-600 mx-auto mb-6">
+                                <FaCheckCircle size={32} />
+                            </div>
+                            <h3 className="text-xl font-bold text-center text-gray-900 mb-2">Finalize Verification</h3>
+                            <p className="text-gray-500 text-center text-sm mb-8 px-4">
+                                Is the OTP check or E-verification for <span className="text-purple-600 font-bold">{selectedITR?.customer_name || selectedITR?.name}</span> successful?
+                            </p>
+
+                            <div className="space-y-4">
+                                <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                                    <label className="block text-sm font-bold text-gray-700 mb-3">
+                                        Upload Acknowledgement (Optional)
+                                    </label>
+                                    <div className="relative group cursor-pointer">
+                                        <input
+                                            type="file"
+                                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                                            onChange={(e) => setUploadFile(e.target.files[0])}
+                                        />
+                                        <div className="p-4 border-2 border-dashed border-gray-200 rounded-xl flex flex-col items-center gap-2 group-hover:border-purple-400 transition-colors bg-white">
+                                            <FaUpload className="text-gray-400 group-hover:text-purple-500" />
+                                            <span className="text-xs text-gray-500 font-medium text-center">
+                                                {uploadFile ? uploadFile.name : 'Click to select or drag and drop'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4 mt-8">
+                                <button
+                                    onClick={() => setIsActionModalOpen(false)}
+                                    className="px-6 py-3 bg-gray-100 text-gray-700 font-bold rounded-2xl hover:bg-gray-200 transition-colors text-sm"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    disabled={submitting}
+                                    onClick={handleOtpSuccess}
+                                    className="px-6 py-3 bg-purple-600 text-white font-bold rounded-2xl hover:bg-purple-700 transition-all text-sm shadow-md hover:shadow-xl active:scale-95 disabled:opacity-50"
+                                >
+                                    {submitting ? 'Processing...' : 'Mark Success'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
-      </div>
-    </div>
-  );
+    );
 }

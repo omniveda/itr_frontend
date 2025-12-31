@@ -175,3 +175,25 @@ export const getTakenITRs = async () => {
     throw (error.response?.data?.message) || 'Failed to fetch taken ITRs';
   }
 };
+
+export const getEverificationITRs = async () => {
+  try {
+    const response = await API.get('/subadmin-everification/list');
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to fetch everification list';
+  }
+};
+
+export const updateSubadminOtpCheck = async (itrId, formData) => {
+  try {
+    const response = await API.put(`/subadmin-everification/otp-check/${itrId}`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to update OTP check';
+  }
+};

@@ -580,6 +580,14 @@ const Navbar = () => {
           </button>
           <p className='border'></p>
           <button
+            onClick={() => navigate('/superadmin/ratecard')}
+            className={`text-left px-4 py-3 mx-2 rounded-md transition bg-[#7A306D] hover:bg-purple-900 ring-2 ring-purple-900 hover:ring-[#7A306D] hover:scale-105 text-white`}
+          >
+            <i className="fas fa-user-tie mr-3"></i>
+            Rate Card/Panelty
+          </button>
+          <p className='border'></p>
+          <button
             onClick={() => navigate('/superadmin/wallets')}
             className={`text-left px-4 py-3 mx-2 rounded-md transition bg-[#7A306D] hover:bg-purple-900 ring-2 ring-purple-900 hover:ring-[#7A306D] hover:scale-105 text-white`}
           >
