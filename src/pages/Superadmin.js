@@ -7,6 +7,7 @@ import { getSentMessages, getRecipients, sendMessage } from '../api/messages';
 import { getAllAgentWallets, getAgentWalletTransactions } from '../api/wallet';
 import AgentWalletList from '../components/wallet/AgentWalletList';
 import RechargeModal from '../components/wallet/RechargeModal';
+import Ratecard from '../components/Ratecard';
 import SubadminChatSystem from './SubadminChatSystem';
 import { CiWallet } from "react-icons/ci";
 import { IoIosPerson } from "react-icons/io";
@@ -249,6 +250,7 @@ const Superadmin = () => {
     else if (path === '/superadmin/wallets') setActiveSection('wallets');
     else if (path === '/superadmin/ITR') setActiveSection('itr');
     else if (path === '/superadmin/chat-rooms') setActiveSection('chat-rooms');
+    else if (path === '/superadmin/ratecard') setActiveSection('ratecard');
   }, [location.pathname]);
 
   // console.log("subadmins", subadmins);
@@ -1055,8 +1057,8 @@ const Superadmin = () => {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <span className={`px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full shadow-sm ${itr.status === 'completed'
-                            ? 'bg-green-100 text-green-700 border border-green-200'
-                            : 'bg-yellow-100 text-yellow-700 border border-yellow-200'
+                          ? 'bg-green-100 text-green-700 border border-green-200'
+                          : 'bg-yellow-100 text-yellow-700 border border-yellow-200'
                           }`}>
                           {itr.status || 'Pending'}
                         </span>
@@ -1701,6 +1703,10 @@ const Superadmin = () => {
         />
       </div>
     </div>
+  );
+
+  const renderRatecard = () => (
+    <Ratecard />
   );
 
   // const renderPayments = () => (
@@ -2374,6 +2380,8 @@ const Superadmin = () => {
         return renderITR();
       case 'wallets':
         return renderWallets();
+      case 'ratecard':
+        return renderRatecard();
       case 'chat-rooms':
         return (
           <div className="w-full">

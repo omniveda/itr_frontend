@@ -4,6 +4,7 @@ import { createCustomer, createCustomerWithPayment, sendCustomersToSubadmin, che
 import { processPayment, completeRazorpayPayment, getWalletBalance } from '../api/payment';
 import { getCustomerFormFieldsPublic } from '../api/superadmin';
 import { ImBin } from "react-icons/im";
+import axios from 'axios';
 
 const initialFormState = {
   name: '',
@@ -198,17 +199,40 @@ export default function CustomerForm() {
     setPreviewType('');
   };
 
+  const [penaltyAmount, setPenaltyAmount] = useState(0);
+
   useEffect(() => {
-    const calculateLateFee = () => {
+    const calculateLateFee = async () => {
       const baseCharge = parseFloat(agentinfo.file_charge) || 0;
       let totalCharge = baseCharge;
 
+      // Basic late fee based on AY
       if (formData.asst_year_3yr === '2023-24') {
-        totalCharge = baseCharge + 200;
+        totalCharge += 0;
       } else if (formData.asst_year_3yr === '2024-25') {
-        totalCharge = baseCharge + 100;
-      } else if (formData.asst_year_3yr === '2025-26') {
-        totalCharge = baseCharge;
+        totalCharge += 0;
+      }
+
+      // Check for additional penalty from Ratecard
+      if (formData.income_slab && formData.asst_year_3yr) {
+        try {
+          const token = localStorage.getItem('token');
+          const response = await axios.post('http://localhost:3000/ratecard/check-penalty', {
+            income_slab: formData.income_slab,
+            assessment_year: formData.asst_year_3yr
+          }, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+
+          const penalty = parseFloat(response.data.penalty_amount) || 0;
+          setPenaltyAmount(penalty);
+          totalCharge += penalty;
+        } catch (error) {
+          console.error('Error checking penalty:', error);
+          setPenaltyAmount(0);
+        }
+      } else {
+        setPenaltyAmount(0);
       }
 
       setFeesCharge(totalCharge);
@@ -216,7 +240,7 @@ export default function CustomerForm() {
     };
 
     calculateLateFee();
-  }, [formData.asst_year_3yr, agentinfo.file_charge]);
+  }, [formData.asst_year_3yr, formData.income_slab, agentinfo.file_charge]);
 
 
 
@@ -248,7 +272,7 @@ export default function CustomerForm() {
 
         // Send customer to subadmin after successful payment
         if (response.customerId && formData.asst_year_3yr) {
-          await sendCustomersToSubadmin([{ customerId: response.customerId, asstYear: formData.asst_year_3yr }]);
+          await sendCustomersToSubadmin([{ customerId: response.customerId, asstYear: formData.asst_year_3yr, formData: formData }]);
         }
 
         setMessage('Customer added successfully via wallet payment!');
@@ -475,6 +499,11 @@ export default function CustomerForm() {
                 className="w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                 step="0.01"
               />
+              {penaltyAmount > 0 && (
+                <p className="text-red-500 text-sm mt-1">
+                  {agentinfo.file_charge} + {penaltyAmount}(Includes a penalty of ₹{penaltyAmount} due to late filing.)
+                </p>
+              )}
             </div>
 
 
