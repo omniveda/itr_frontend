@@ -1,4 +1,4 @@
-import { React, useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { FaSearch } from "react-icons/fa";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -21,7 +21,6 @@ const ItrManagementView = ({
     const [itrsData, setItrsData] = useState({});
     const [searchQuery, setSearchQuery] = useState('');
     const [filterType, setFilterType] = useState('all');
-    const [year, setYear] = useState('2025-26');
     useEffect(() => {
         setItrsData(itrs.length > 0 ? itrs[0] : {});
     }, [itrs]);
@@ -51,7 +50,8 @@ const ItrManagementView = ({
     }).sort((a, b) => b.id - a.id);
 
     const handlesubadminsend = (id) => {
-        return itrs.some(itr => itr.customer_id === id && itr.asst_year === year);
+        const currentYear = customerAsstYears[id] || selectedAsstYear;
+        return itrs.some(itr => itr.customer_id === id && itr.asst_year === currentYear);
     };
 
     const handleAgentEditPermission = (customerId) => {
@@ -73,7 +73,7 @@ const ItrManagementView = ({
 
         // Title
         doc.setFontSize(18);
-        doc.text(`Due Customers List - ${year}`, 14, 22);
+        doc.text(`Due Customers List - ${selectedAsstYear}`, 14, 22);
         doc.setFontSize(11);
         doc.setTextColor(100);
 
@@ -99,7 +99,7 @@ const ItrManagementView = ({
             headStyles: { fillColor: [122, 48, 109] }, // Matching theme color #7A306D
         });
 
-        doc.save(`Due_Customers_${year}.pdf`);
+        doc.save(`Due_Customers_${selectedAsstYear}.pdf`);
     };
 
     console.log("customerPaymentStatuses", customerPaymentStatuses);
@@ -175,7 +175,7 @@ const ItrManagementView = ({
                         <tr key={customer.id} className='hover:bg-gray-100 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
                             <td className="px-4 py-3 text-left border-b border-gray-300">
                                 {(handlesubadminsend(customer.id)) ? (
-                                    <span className="text-green-600">✓ Send</span>
+                                    <span className="text-green-600 font-bold">✓</span>
                                 ) : (
                                     <input
                                         type="checkbox"
@@ -189,9 +189,7 @@ const ItrManagementView = ({
                                 <select
                                     value={customerAsstYears[customer.id] || selectedAsstYear}
                                     onChange={(e) => {
-                                        const year = e.target.value;
                                         handleAsstYearChange(customer.id, e.target.value)
-                                        setYear(year)
                                     }}
                                     className="px-2 py-1 border border-gray-300 rounded text-sm"
                                 >
@@ -201,18 +199,38 @@ const ItrManagementView = ({
                                 </select>
                             </td>
                             <td className="px-4 py-3 text-left border-b border-gray-300">
-                                <button
-                                    onClick={() => openCustomerViewModal(customer)}
-                                    className="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded-md text-sm mr-2"
-                                >
-                                    View Details
-                                </button>
-                                {/* {(handleAgentEditPermission(customer.id)) ? <button
-                                    onClick={() => openEditModal(customer)}
-                                    className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-sm mr-2"
-                                >
-                                    Edit
-                                </button> : <button className='bg-gray-300 text-white border rounded-md text-sm mr-2 px-2 py-1'>Edit</button>} */}
+                                {!handlesubadminsend(customer.id) ? (
+                                    <button
+                                        onClick={() => openCustomerViewModal(customer)}
+                                        className="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded-md text-sm mr-2"
+                                    >
+                                        View Details
+                                    </button>
+                                ) : (
+                                    <div className="relative group inline-block">
+                                        <button
+                                            className="bg-gray-500 text-white px-3 py-1 rounded-md text-sm mr-2 cursor-help"
+                                        >
+                                            ITR Applied
+                                        </button>
+                                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 pb-3 w-72 hidden group-hover:block z-50">
+                                            <div className="bg-white border border-gray-200 rounded-xl shadow-2xl p-4 transform transition-all duration-300 ease-out">
+                                                <div className="relative">
+                                                    <p className="text-gray-700 text-xs leading-relaxed mb-3">
+                                                        <span className="font-semibold text-[#7A306D]">Notice:</span> ITR is filled for this year. To see the details regarding the ITR, you need to go to the ITR history.
+                                                    </p>
+                                                    <button
+                                                        onClick={() => window.location.href = '/itr-history'}
+                                                        className="w-full bg-[#7A306D] hover:bg-[#95598A] text-white text-[10px] uppercase tracking-wider font-bold py-2 rounded-lg transition-colors flex items-center justify-center gap-2"
+                                                    >
+                                                        <i className="fas fa-history"></i> View ITR History
+                                                    </button>
+                                                    <div className="absolute -bottom-5 left-1/2 -translate-x-1/2 border-8 border-transparent border-t-white drop-shadow-md"></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
                                 <select className="px-2 w-[40%] py-1 border border-gray-300 rounded text-sm">
                                     <option value="">ITR History</option>
                                     {itrs.filter(itr => itr.customer_id === customer.id).map(itr => (
@@ -223,7 +241,7 @@ const ItrManagementView = ({
                                 </select>
                             </td>
                             <td className="px-4 py-3 text-left text-[green] border-b border-gray-300">
-                                {customerPaymentStatuses[customer.id]?.some(row => row.paid === 1 && row.asst_year === (year)) ? 'Paid' : ''}
+                                {customerPaymentStatuses[customer.id]?.some(row => row.paid === 1 && row.asst_year === (customerAsstYears[customer.id] || selectedAsstYear)) ? 'Paid' : ''}
                             </td>
                         </tr>
                     ))}

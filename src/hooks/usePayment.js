@@ -1,68 +1,130 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { processPayment, completeRazorpayPayment } from '../api/payment';
+import axios from '../api/axios';
 
-export const usePayment = (walletBalance, getWalletBalance, setWalletBalance, setSelectedCustomers, user, refreshPaymentStatuses, sendCustomers, navigate) => {
-    const [paymentAmount] = useState(user.file_charge);
+export const usePayment = ({
+    walletBalance,
+    getWalletBalance,
+    setWalletBalance,
+    setSelectedCustomers,
+    user,
+    refreshPaymentStatuses,
+    sendCustomers,
+    navigate,
+    customers,
+    customerAsstYears
+}) => {
     const [paymentMethod, setPaymentMethod] = useState('wallet');
     const [currentPaymentCustomer, setCurrentPaymentCustomer] = useState(null);
     const [unpaidCustomers, setUnpaidCustomers] = useState([]);
     const [yearswithcustomers, setYearswithcustomers] = useState([]);
     const [currentPaymentIds, setCurrentPaymentIds] = useState([]);
+    const [totalFees, setTotalFees] = useState(0);
+    const [totalBaseCharges, setTotalBaseCharges] = useState(0);
+    const [totalPenalties, setTotalPenalties] = useState(0);
+    const [isCalculatingFees, setIsCalculatingFees] = useState(false);
 
-    const handlePaymentSubmit = async (e, closePaymentModal, closeVerificationModal, customers, selectedCustomers, customerAsstYears, selectedAsstYear) => {
-        e.preventDefault();
-        console.log("unpaid customers", unpaidCustomers);
-        console.log("yearswithcustomers", yearswithcustomers);
+    const calculateTotalFees = useCallback(async () => {
         const customerIds = unpaidCustomers.length > 0 ? unpaidCustomers : (currentPaymentCustomer ? [currentPaymentCustomer.id] : []);
-        console.log("unpaidCustomers", unpaidCustomers);
-        console.log("customerIds", customerIds);
-        let totalAmount = 0;
-        // let totalFees = 0;
-        Object.keys(customerAsstYears).forEach(key => {
-            if (customerAsstYears[key] === "2023-24") {
-                totalAmount += paymentAmount + 200;
-            } else if (customerAsstYears[key] === "2024-25") {
-                totalAmount += paymentAmount + 100;
-            } else if (customerAsstYears[key] === "2025-26") {
-                totalAmount += paymentAmount;
+        if (customerIds.length === 0) {
+            setTotalFees(0);
+            setTotalBaseCharges(0);
+            setTotalPenalties(0);
+            return;
+        }
+
+        setIsCalculatingFees(true);
+        let total = 0;
+        let baseTotal = 0;
+        let penaltyTotal = 0;
+        const baseCharge = user.file_charge || 0;
+
+        try {
+            for (const id of customerIds) {
+                const customer = customers.find(c => c.id === id);
+                const asstYear = customerAsstYears[id] || '2025-26';
+
+                baseTotal += baseCharge;
+
+                if (customer && customer.income_slab) {
+                    try {
+                        const response = await axios.post('/ratecard/check-penalty', {
+                            income_slab: customer.income_slab,
+                            assessment_year: asstYear
+                        });
+                        const penalty = parseFloat(response.data.penalty_amount) || 0;
+                        penaltyTotal += penalty;
+                        total += baseCharge + penalty;
+                    } catch (err) {
+                        console.error(`Error fetching penalty for customer ${id}:`, err);
+                        total += baseCharge; // Fallback to base charge
+                    }
+                } else {
+                    total += baseCharge;
+                }
             }
-        });
+            setTotalFees(total);
+            setTotalBaseCharges(baseTotal);
+            setTotalPenalties(penaltyTotal);
+        } catch (error) {
+            console.error("Error calculating total fees:", error);
+        } finally {
+            setIsCalculatingFees(false);
+        }
+    }, [unpaidCustomers, currentPaymentCustomer, customers, customerAsstYears, user.file_charge]);
+
+    useEffect(() => {
+        calculateTotalFees();
+    }, [calculateTotalFees]);
+
+    const handlePaymentSubmit = async (e, closePaymentModal, closeVerificationModal, selectedAsstYear) => {
+        e.preventDefault();
+
+        if (isCalculatingFees) {
+            alert('Still calculating fees, please wait...');
+            return;
+        }
+
+        const customerIds = unpaidCustomers.length > 0 ? unpaidCustomers : (currentPaymentCustomer ? [currentPaymentCustomer.id] : []);
+
         if (paymentMethod === 'wallet') {
-            if (walletBalance < totalAmount) {
-                alert('Insufficient wallet balance.');
+            if (walletBalance < totalFees) {
+                alert(`Insufficient wallet balance. Required: ₹${totalFees}, Available: ₹${walletBalance}`);
                 return;
             }
             try {
-                const result = await processPayment({ customerIds, amount: totalAmount, paymentMethod: 'wallet', customerAsstYears, yearswithcustomers });
-                // Removed unnecessary call to payForITR
-                console.log("asstYear", customerAsstYears);
+                const result = await processPayment({
+                    customerIds,
+                    amount: totalFees,
+                    paymentMethod: 'wallet',
+                    customerAsstYears,
+                    yearswithcustomers
+                });
                 alert(result.message);
-                const walletData = await getWalletBalance();
-                console.log("wallet data", walletData);
-                // setWalletBalance(walletData.balance);
-                // Refresh payment statuses
-                console.log("setwalletbalance)");
+                if (getWalletBalance) {
+                    const walletData = await getWalletBalance();
+                    if (setWalletBalance) setWalletBalance(walletData.balance);
+                }
                 await refreshPaymentStatuses();
-                console.log("after refresh payment status");
                 closePaymentModal();
-                console.log("close payment modal");
                 setCurrentPaymentCustomer(null);
-                console.log("set current payemnt customer");
                 setUnpaidCustomers([]);
-                console.log("set unpaidcustomers");
                 setCurrentPaymentIds([]);
-                console.log("setcurrentpaymentids");
                 return true;
             } catch (error) {
                 console.error("Error processing wallet payment:", error);
-                alert('Payment failed by wallet.');
+                alert(error.response?.data?.message || 'Payment failed by wallet.');
                 return false;
             }
         } else if (paymentMethod === 'razorpay') {
             try {
-                const result = await processPayment({ customerIds, amount: totalAmount, paymentMethod: 'razorpay', customerAsstYears });
+                const result = await processPayment({
+                    customerIds,
+                    amount: totalFees,
+                    paymentMethod: 'razorpay',
+                    customerAsstYears
+                });
                 setCurrentPaymentIds(result.paymentIds);
-                // Assuming result contains order details for Razorpay
                 const options = {
                     key: result.key,
                     amount: result.amount,
@@ -73,19 +135,26 @@ export const usePayment = (walletBalance, getWalletBalance, setWalletBalance, se
                     handler: async function (response) {
                         try {
                             const asstYears = unpaidCustomers.map(id => customerAsstYears[id] || selectedAsstYear);
-                            await completeRazorpayPayment({ paymentIds: currentPaymentIds, razorpayPaymentId: response.razorpay_payment_id, asstYears });
+                            await completeRazorpayPayment({
+                                paymentIds: result.paymentIds,
+                                razorpayPaymentId: response.razorpay_payment_id,
+                                asstYears
+                            });
                             alert('Payment successful!');
-                            const walletData = await getWalletBalance();
-                            setWalletBalance(walletData.balance);
-                            // Refresh payment statuses
+                            if (getWalletBalance) {
+                                const walletData = await getWalletBalance();
+                                setWalletBalance(walletData.balance);
+                            }
                             await refreshPaymentStatuses();
-                            // After payment, send paid customers to subadmin
                             if (unpaidCustomers.length > 0) {
-                                const customersWithYears = unpaidCustomers.map(id => ({ customerId: id, asstYear: customerAsstYears[id] || selectedAsstYear }));
+                                const customersWithYears = unpaidCustomers.map(id => ({
+                                    customerId: id,
+                                    asstYear: customerAsstYears[id] || selectedAsstYear
+                                }));
                                 try {
                                     const sendResult = await sendCustomers(customersWithYears);
                                     alert(sendResult.message);
-                                    setSelectedCustomers([]);
+                                    if (setSelectedCustomers) setSelectedCustomers([]);
                                 } catch (sendError) {
                                     console.error("Error sending after payment:", sendError);
                                     alert('Payment successful, but failed to send.');
@@ -122,11 +191,14 @@ export const usePayment = (walletBalance, getWalletBalance, setWalletBalance, se
     };
 
     return {
-        paymentAmount,
+        paymentAmount: totalFees,
+        totalFees,
+        totalBaseCharges,
+        totalPenalties,
+        isCalculatingFees,
         paymentMethod,
         setPaymentMethod,
         currentPaymentCustomer,
-        getWalletBalance,
         setCurrentPaymentCustomer,
         unpaidCustomers,
         setUnpaidCustomers,

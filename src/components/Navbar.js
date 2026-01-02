@@ -58,6 +58,7 @@ const Navbar = () => {
   const [walletTransaction, setWalletTransaction] = useState([]);
   const [showChatDropdown, setShowChatDropdown] = useState(false);
   const [chatRooms, setChatRooms] = useState([]);
+  const [chatRoomCount, setChatRoomCount] = useState(0);
   const [isLoadingChat, setIsLoadingChat] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -180,7 +181,29 @@ const Navbar = () => {
       if (window.subadminInterval) clearInterval(window.subadminInterval);
       if (window.agentInterval) clearInterval(window.agentInterval);
       if (window.walletInterval) clearInterval(window.walletInterval);
+      if (window.chatInterval) clearInterval(window.chatInterval);
     };
+  }, [user]);
+
+  // Effect to fetch chat room count and poll every 15 minutes
+  useEffect(() => {
+    if (!user) return;
+
+    const fetchRooms = async () => {
+      try {
+        const rooms = await getChatRooms();
+        setChatRooms(rooms); // Sync the dropdown list too if needed
+        setChatRoomCount(rooms.length);
+      } catch (error) {
+        console.error("Failed to fetch chat room count", error);
+      }
+    };
+
+    fetchRooms();
+    const interval = setInterval(fetchRooms, 15 * 60 * 1000); // 15 minutes polling
+    window.chatInterval = interval;
+
+    return () => clearInterval(interval);
   }, [user]);
 
   // If no user (logged out), render minimal or empty navbar
@@ -222,13 +245,14 @@ const Navbar = () => {
           {isAgentVerified && (
             <div className='relative'>
               <div
-                className='hover:bg-green-100 rounded-full cursor-pointer p-2'
+                className='hover:bg-green-100 rounded-full cursor-pointer p-2 relative'
                 onClick={async () => {
                   if (!showChatDropdown) {
                     setIsLoadingChat(true);
                     try {
                       const rooms = await getChatRooms();
                       setChatRooms(rooms);
+                      setChatRoomCount(rooms.length);
                     } catch (error) {
                       console.error("Failed to fetch chat rooms", error);
                     } finally {
@@ -239,6 +263,11 @@ const Navbar = () => {
                 }}
               >
                 <IoMdChatboxes className='text-green-600 h-8 w-8 hover:text-green-500' />
+                {chatRoomCount > 0 && (
+                  <span className="absolute top-1 right-1 bg-red-500 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center border-2 border-white shadow-sm">
+                    {chatRoomCount}
+                  </span>
+                )}
               </div>
 
               {showChatDropdown && (
@@ -387,13 +416,14 @@ const Navbar = () => {
           {isCA && (
             <div className='relative'>
               <div
-                className='hover:bg-green-100 rounded-full cursor-pointer p-2'
+                className='hover:bg-green-100 rounded-full cursor-pointer p-2 relative'
                 onClick={async () => {
                   if (!showChatDropdown) {
                     setIsLoadingChat(true);
                     try {
                       const rooms = await getChatRooms();
                       setChatRooms(rooms);
+                      setChatRoomCount(rooms.length);
                     } catch (error) {
                       console.error("Failed to fetch chat rooms", error);
                     } finally {
@@ -404,6 +434,11 @@ const Navbar = () => {
                 }}
               >
                 <IoMdChatboxes className='text-green-600 h-8 w-8 hover:text-green-500' />
+                {chatRoomCount > 0 && (
+                  <span className="absolute top-1 right-1 bg-red-500 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center border-2 border-white shadow-sm">
+                    {chatRoomCount}
+                  </span>
+                )}
               </div>
 
               {showChatDropdown && (

@@ -10,11 +10,29 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
     const [selectedCaId, setSelectedCaId] = useState('');
     const [assigningLoading, setAssigningLoading] = useState(false);
     const [isAgreed, setIsAgreed] = useState(false);
+    const [requiredFields, setRequiredFields] = useState([]);
 
     useEffect(() => {
         const user = JSON.parse(localStorage.getItem('user') || '{}');
         setIsSubadmin(user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
-    }, []);
+
+        const fetchFormFields = async () => {
+            try {
+                const response = await axios.get('http://localhost:3000/superadmin/customer-form-fields/public');
+                // Filter for fields where is_required is exactly 1 (or true)
+                const required = response.data
+                    .filter(field => field.is_required === 1 || field.is_required === true)
+                    .map(field => field.field_name);
+                setRequiredFields(required);
+            } catch (error) {
+                console.error('Error fetching form fields:', error);
+            }
+        };
+
+        if (isOpen) {
+            fetchFormFields();
+        }
+    }, [isOpen]);
 
     const handleFileSelect = (e, docKey) => {
         const file = e.target.files[0];
@@ -98,8 +116,20 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                 <h2 className="text-2xl font-semibold mb-4">View Customer Details</h2>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     {Object.keys(customerViewData).map((key) => {
-                        if (key === 'id' || key === 'agent_id' || key === 'created_at' || key === 'updated_at' || key === 'customer_id' || key === 'otp_check' || key === 'ca_id' || key === 'ca_upload' || key === 'subadmin_send' || key === 'superadmin_send' || key === 'ca_send' || key === 'agentedit' || key === 'Subadmin_doc1' || key === 'Subadmin_doc2' || key === "profile_photo" || key === "filling_type" || key === "password" || key === "Ca_doc1" || key === "Ca_doc2" || key === "Ca_doc3" || key === "Superadmin_doc1" || key === "Superadmin_doc2" || key === "Comment") return null;
-                        if (key.startsWith('attachments_') && customerViewData[key]) {
+                        // Exclude only internal system metadata that is NOT in customer_form_fields
+                        const internalExclusions = ['id', 'agent_id', 'created_at', 'updated_at', 'customer_id', 'otp_check', 'ca_id', 'ca_upload', 'subadmin_send', 'superadmin_send', 'ca_send', 'agentedit'];
+
+                        if (internalExclusions.includes(key)) return null;
+
+                        // Check if this field is required in settings
+                        // User requirement: "show data only those whose permission is given in the table... otherwise won't"
+                        if (!requiredFields.includes(key)) {
+                            return null;
+                        }
+
+                        const isAttachment = key.startsWith('attachments_');
+
+                        if (isAttachment && customerViewData[key]) {
                             const isPdf = customerViewData[key].toLowerCase().endsWith('.pdf');
                             return (
                                 <div key={key} className=":col-span-2">

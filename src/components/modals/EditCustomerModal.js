@@ -1,6 +1,27 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
 
 const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, handleEditSubmit, setPreviewFile, setPreviewType, setShowModal }) => {
+    const [requiredFields, setRequiredFields] = useState([]);
+
+    useEffect(() => {
+        const fetchFormFields = async () => {
+            try {
+                const response = await axios.get('http://localhost:3000/superadmin/customer-form-fields/public');
+                const required = response.data
+                    .filter(field => field.is_required === 1 || field.is_required === true)
+                    .map(field => field.field_name);
+                setRequiredFields(required);
+            } catch (error) {
+                console.error('Error fetching form fields:', error);
+            }
+        };
+
+        if (isOpen) {
+            fetchFormFields();
+        }
+    }, [isOpen]);
+
     if (!isOpen) return null;
 
     return (
@@ -9,8 +30,14 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
                 <h2 className="text-2xl font-semibold mb-4">Edit Customer</h2>
                 <form onSubmit={handleEditSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     {Object.keys(editFormData).map((key) => {
-                        if (key === 'id' || key === 'agent_id' || key === 'created_at' || key === 'updated_at' || key === 'customer_id' || key === 'agentedit' || key === 'ca_upload' || key === 'subadmin_send' ||key === 'ca_send' || key=== 'ca_id' || key === 'superadmin_send' || key === 'otp_check' || key === 'Subadmin_doc1' || key === 'Subadmin_doc2' || key === 'status' || key === 'updated_date' || key === 'profile_photo' || key === 'Ca_doc1' || key === 'Ca_doc2' || key === 'Ca_doc3' || key === 'Superadmin_doc1' || key === "Comment"
-                        ) return null;
+                        // Exclude only internal system metadata that is NOT in customer_form_fields
+                        const internalExclusions = ['id', 'agent_id', 'created_at', 'updated_at', 'customer_id', 'otp_check', 'ca_id', 'ca_upload', 'subadmin_send', 'superadmin_send', 'ca_send', 'agentedit', 'status', 'updated_date'];
+
+                        if (internalExclusions.includes(key)) return null;
+
+                        // Strict filter based on customer_form_fields
+                        if (!requiredFields.includes(key)) return null;
+
                         if (key.startsWith('attachments_') && editFormData[key]) {
                             const isPdf = editFormData[key].toLowerCase().endsWith('.pdf');
                             const fileUrl = `http://localhost:3000/uploads/${editFormData[key]}`;

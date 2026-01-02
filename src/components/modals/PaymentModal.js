@@ -5,6 +5,10 @@ const PaymentModal = ({
     onClose,
     user,
     paymentAmount,
+    totalFees,
+    totalBaseCharges,
+    totalPenalties,
+    isCalculatingFees,
     unpaidCustomers,
     currentPaymentCustomer,
     customerAsstYears,
@@ -14,64 +18,92 @@ const PaymentModal = ({
     handlePaymentSubmit
 }) => {
     if (!isOpen) return null;
-    console.log("Selected Assistant Year ",customerAsstYears);
-    //{5: '2023-24', 21: '2023-24'}
-
-    const totalFeesCalculation = () =>{
-        let totalFees = 0;
-        Object.keys(customerAsstYears).forEach(key => {
-            if(customerAsstYears[key]==="2023-24"){
-                totalFees+=user.file_charge+200;
-            }else if(customerAsstYears[key]==="2024-25"){
-                totalFees+=user.file_charge+100;
-            }else if(customerAsstYears[key]==="2025-26"){
-                totalFees+=user.file_charge;
-            }
-        });
-        return totalFees;
-    }
-
-
 
     return (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
-            <div className="bg-white rounded-lg p-6 w-full max-w-md">
-                <h2 className="text-2xl font-semibold mb-4">Make Payment</h2>
-                {currentPaymentCustomer && <p className="mb-4 text-gray-600">Paying for: {currentPaymentCustomer.name}</p>}
-                <form onSubmit={handlePaymentSubmit}>
-                    <div className="mb-4">
-                        <label className="block text-sm font-medium text-gray-700 mb-2">Payment Amount</label>
-                        <input
-                            type="text"
-                            value={`₹ ${totalFeesCalculation()}`}
-                            disabled
-                            className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100"
-                        />
+            <div className="bg-white rounded-lg p-6 w-full max-w-md shadow-2xl animate-fadeIn">
+                <div className="flex justify-between items-center mb-6">
+                    <h2 className="text-2xl font-bold text-gray-800">Make Payment</h2>
+                    <button onClick={onClose} className="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+                </div>
+
+                {currentPaymentCustomer && (
+                    <div className="mb-4 p-3 bg-blue-50 rounded-lg border border-blue-100">
+                        <p className="text-sm text-blue-800">
+                            <strong>Paying for:</strong> {currentPaymentCustomer.name}
+                        </p>
                     </div>
-                    <div className="mb-4">
-                        <label className="block text-sm font-medium text-gray-700 mb-2">Payment Method</label>
+                )}
+
+                <form onSubmit={handlePaymentSubmit}>
+                    <div className="mb-6">
+                        <label className="block text-sm font-bold text-gray-700 mb-2 uppercase tracking-wide">
+                            Payment Amount
+                        </label>
+                        <div className="relative">
+                            <input
+                                type="text"
+                                value={isCalculatingFees ? 'Calculating...' : `₹ ${totalFees || 0}`}
+                                disabled
+                                className={`w-full px-4 py-3 border border-gray-300 rounded-xl bg-gray-50 text-xl font-black ${isCalculatingFees ? 'text-gray-400 animate-pulse' : 'text-purple-700'}`}
+                            />
+                            {isCalculatingFees && (
+                                <div className="absolute right-4 top-1/2 -translate-y-1/2">
+                                    <div className="animate-spin h-5 w-5 border-2 border-purple-500 border-t-transparent rounded-full"></div>
+                                </div>
+                            )}
+                        </div>
+
+                        {!isCalculatingFees && (
+                            <div className="mt-3 space-y-2 p-3 bg-gray-50 rounded-lg border border-gray-100">
+                                <div className="flex justify-between text-xs font-medium">
+                                    <span className="text-gray-500">File Charge:</span>
+                                    <span className="text-gray-800">₹ {totalBaseCharges || 0}</span>
+                                </div>
+                                <div className="flex justify-between text-xs font-medium">
+                                    <span className="text-gray-500">Penalty:</span>
+                                    <span className="text-red-500">₹ {totalPenalties || 0}</span>
+                                </div>
+                                <div className="border-t border-gray-200 pt-1 flex justify-between text-xs font-bold">
+                                    <span className="text-gray-700">Total:</span>
+                                    <span className="text-purple-700">₹ {totalFees || 0}</span>
+                                </div>
+                            </div>
+                        )}
+
+                        <p className="mt-2 text-[10px] text-gray-500 italic">
+                            * Breakdown based on income slab and assessment year from ratecard.
+                        </p>
+                    </div>
+
+                    <div className="mb-8">
+                        <label className="block text-sm font-bold text-gray-700 mb-2 uppercase tracking-wide">
+                            Payment Method
+                        </label>
                         <select
                             value={paymentMethod}
                             onChange={(e) => setPaymentMethod(e.target.value)}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none transition-all font-medium"
                         >
-                            <option value="wallet">Wallet (Balance: ₹ {walletBalance})</option>
+                            <option value="wallet">Wallet (Available: ₹ {walletBalance})</option>
                             <option value="razorpay">Razorpay</option>
                         </select>
                     </div>
+
                     <div className="flex justify-end gap-4">
                         <button
                             type="button"
                             onClick={onClose}
-                            className="px-4 py-2 bg-gray-300 rounded-md hover:bg-gray-400"
+                            className="px-6 py-3 bg-gray-100 text-gray-700 rounded-xl font-bold hover:bg-gray-200 transition-all border border-gray-200"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
-                            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+                            disabled={isCalculatingFees}
+                            className="px-8 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl font-bold hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            Pay Now
+                            {isCalculatingFees ? 'Please Wait...' : 'Pay Now'}
                         </button>
                     </div>
                 </form>

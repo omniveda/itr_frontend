@@ -372,7 +372,7 @@ export default function CustomerForm() {
                 value={formData[fieldName] || ''}
                 onChange={handleChange}
                 onBlur={fieldName === 'pan_number' ? handlePanBlur : undefined}
-                className={`w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${fieldName === 'pan_number' && panError ? 'border-red-500 ring-2 ring-red-500' : ''}`}
+                className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${fieldName === 'pan_number' && panError ? 'border-red-500 ring-2 ring-red-500' : ''}`}
                 required={required}
                 step={type === 'number' ? '0.01' : undefined}
               />
@@ -387,7 +387,7 @@ export default function CustomerForm() {
               name={fieldName}
               value={formData[fieldName] || ''}
               onChange={handleChange}
-              className="w-full px-3 py-2 bg-gray-200 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2  border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               required={required}
             />
           );
@@ -427,7 +427,7 @@ export default function CustomerForm() {
               name={fieldName}
               value={formData[fieldName] || ''}
               onChange={handleChange}
-              className="w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               required={required}
             >
               {options.map(option => (
@@ -443,7 +443,7 @@ export default function CustomerForm() {
               value={formData[fieldName] || ''}
               onChange={handleChange}
               rows="4"
-              className="w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               required={required}
             />
           );
@@ -480,7 +480,7 @@ export default function CustomerForm() {
                 name="asst_year_3yr"
                 value={formData.asst_year_3yr || ''}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border  border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Select Assessment Year</option>
                 <option value="2023-24">2023-24</option>
@@ -496,7 +496,7 @@ export default function CustomerForm() {
                 name="file_charge"
                 value={feesCharge || ''}
                 readOnly
-                className="w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                 step="0.01"
               />
               {penaltyAmount > 0 && (
@@ -518,7 +518,7 @@ export default function CustomerForm() {
                   value={formData.comment_box}
                   onChange={handleChange}
                   rows="4"
-                  className="w-full px-3 py-2 border bg-gray-200 border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                   required={customerFormFields.find(f => f.field_name === 'comment_box')?.is_required}
                 />
               </div>
@@ -623,7 +623,7 @@ export default function CustomerForm() {
 
   return (
     <div className="bg-purple-100 min-h-screen p-5">
-      <div className="max-w-7xl ml-64 mx-auto bg-white p-8 rounded-xl shadow-lg">
+      <div className="max-w-7xl ml-64 mx-auto bg-gray-50 p-8 rounded-xl shadow-lg">
         <div className="flex justify-between items-center mb-6">
           <h1 className="text-3xl font-bold text-gray-900">Add New Customer</h1>
           <button

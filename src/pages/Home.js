@@ -9,7 +9,7 @@ import { usePayment } from '../hooks/usePayment';
 import { checkUnpaidCustomers } from '../services/paymentService';
 import { updateCustomer, getCustomers, sendCustomersToSubadmin } from '../api/customer';
 import { updateITR, getITRs } from '../api/itr';
-import { checkPaymentStatus } from '../api/payment';
+import { checkPaymentStatus, getWalletBalance } from '../api/payment';
 import DashboardView from '../components/views/DashboardView';
 import ItrManagementView from '../components/views/ItrManagementView';
 import EditCustomerModal from '../components/modals/EditCustomerModal';
@@ -81,6 +81,10 @@ export default function Home() {
 
     const {
         paymentAmount,
+        totalFees,
+        totalBaseCharges,
+        totalPenalties,
+        isCalculatingFees,
         paymentMethod,
         setPaymentMethod,
         currentPaymentCustomer,
@@ -90,7 +94,17 @@ export default function Home() {
         setYearswithcustomers,
         currentPaymentIds,
         handlePaymentSubmit
-    } = usePayment(walletBalance, setWalletBalance, refreshPaymentStatuses, sendCustomers, user, navigate);
+    } = usePayment({
+        walletBalance,
+        getWalletBalance,
+        setWalletBalance,
+        refreshPaymentStatuses,
+        sendCustomers,
+        user,
+        navigate,
+        customers,
+        customerAsstYears
+    });
 
 
 
@@ -281,7 +295,7 @@ export default function Home() {
     };
 
     const handlePaymentSubmitWrapper = async (e) => {
-        const success = await handlePaymentSubmit(e, closePaymentModal, closeVerificationModal, customers, selectedCustomers, customerAsstYears, selectedAsstYear);
+        const success = await handlePaymentSubmit(e, closePaymentModal, closeVerificationModal, selectedAsstYear);
         if (success) {
             // Automatically send to subadmin after successful payment
             await handleSendToSubadmin();
@@ -411,6 +425,10 @@ export default function Home() {
                         onClose={closePaymentModal}
                         user={user}
                         paymentAmount={paymentAmount}
+                        totalFees={totalFees}
+                        totalBaseCharges={totalBaseCharges}
+                        totalPenalties={totalPenalties}
+                        isCalculatingFees={isCalculatingFees}
                         unpaidCustomers={unpaidCustomers}
                         currentPaymentCustomer={currentPaymentCustomer}
                         paymentMethod={paymentMethod}
