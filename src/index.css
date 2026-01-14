@@ -7,16 +7,18 @@
   0% {
     transform: translateX(0);
   }
+
   100% {
     transform: translateX(-50%);
   }
 }
 
 @keyframes scroll-right {
-  0%{
+  0% {
     transform: translateX(-100%);
   }
-  100%{
+
+  100% {
     transform: translateX(0);
   }
 }
@@ -42,3 +44,19 @@
   animation-play-state: paused;
 }
 
+.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #e2e8f0;
+  border-radius: 10px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #cbd5e1;
+}

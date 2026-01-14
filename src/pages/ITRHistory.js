@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { getITRs } from '../api/itr';
+import { getITRs, reapplyWithWallet } from '../api/itr';
+import { getITRHistory } from '../api/subadmin';
 import { FaFileDownload, FaDownload, FaCheckSquare, FaSquare, FaRegCopy } from "react-icons/fa";
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
@@ -7,7 +8,8 @@ import { CiFilter } from "react-icons/ci";
 import { getWalletBalance } from '../api/wallet';
 import LowBalanceAlert from '../components/wallet/LowBalanceAlert';
 import Swal from 'sweetalert2';
-import axios from 'axios';
+import API from '../api/axios';
+import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
 
 export default function ITRHistory() {
   const [itrs, setItrs] = useState([]);
@@ -40,14 +42,21 @@ export default function ITRHistory() {
     updatedFrom: '',
     updatedTo: ''
   });
+  const [showReapplyModal, setShowReapplyModal] = useState(false);
+  const [itrForReapply, setItrForReapply] = useState(null);
+  const [reapplying, setReapplying] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('wallet');
+  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
+  const [selectedItrHistory, setSelectedItrHistory] = useState(null);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  // const [showITRFlowModal, setShowITRFlowModal] = useState(false);
+  // const [selectedITRFlow, setSelectedITRFlow] = useState(null);
+  // const [itrFlowHistory, setItrFlowHistory] = useState(null);
 
   const fetchSnapshot = async (itrId) => {
     setSnapshotLoading(true);
     try {
-      const token = localStorage.getItem('token');
-      const response = await axios.get(`http://localhost:3000/customer/snapshot/${itrId}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const response = await API.get(`/customer/snapshot/${itrId}`);
       setSnapshotData(response.data);
     } catch (err) {
       console.error('Error fetching snapshot:', err);
@@ -61,10 +70,7 @@ export default function ITRHistory() {
     e.preventDefault();
     setSavingEdit(true);
     try {
-      const token = localStorage.getItem('token');
-      await axios.put(`http://localhost:3000/customer/snapshot/${selectedITR.id}`, editFormData, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await API.put(`/customer/snapshot/${selectedITR.id}`, editFormData);
       Swal.fire('Success', 'Snapshot updated successfully!', 'success');
       setShowEditModal(false);
       // Refresh snapshot data
@@ -131,6 +137,147 @@ export default function ITRHistory() {
     });
   };
 
+  // const handleViewITRFlow = async (itr) => {
+  //   setSelectedITRFlow(itr);
+  //   try {
+  //     const token = localStorage.getItem('token');
+  //     const response = await axios.get(`http://85.217.170.83/customer/itr-flow/${itr.id}`, {
+  //       headers: { Authorization: `Bearer ${token}` }
+  //     });
+  //     setItrFlowHistory(response.data);
+  //   } catch (error) {
+  //     console.error('Error fetching ITR flow history:', error);
+  //     setItrFlowHistory(null);
+  //   }
+  //   setShowITRFlowModal(true);
+  // };
+
+  const handleViewHistory = async (itrId) => {
+    setLoadingHistory(true);
+    setIsHistoryModalOpen(true);
+    try {
+      const result = await getITRHistory(itrId);
+      setSelectedItrHistory(result);
+    } catch (err) {
+      console.error('Error fetching history:', err);
+      Swal.fire('Error', 'Failed to fetch payment history.', 'error');
+      setIsHistoryModalOpen(false);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  const PaymentHistoryModal = ({ isOpen, onClose, historyData, loading }) => {
+    if (!isOpen) return null;
+
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[70]">
+        <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden animate-slideUp">
+          <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+            <div>
+              <h3 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+                <i className="fas fa-history text-purple-600"></i>
+                ITR Payment & Rejection History
+              </h3>
+              {historyData && (
+                <p className="text-xs text-gray-500 mt-1">
+                  ITR ID: #{historyData.itrDetails.itrId} | Asst. Year: {historyData.itrDetails.asst_year}
+                </p>
+              )}
+            </div>
+            <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
+              <i className="fas fa-times text-xl"></i>
+            </button>
+          </div>
+
+          <div className="p-6 overflow-y-auto flex-1 bg-white border-t border-b">
+            {loading ? (
+              <div className="flex flex-col items-center justify-center py-10">
+                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-600 mb-4"></div>
+                <p className="text-gray-500">Loading history...</p>
+              </div>
+            ) : historyData && historyData.history.length > 0 ? (
+              <div className="relative">
+                {/* Timeline vertical line */}
+                <div className="absolute left-4 top-2 bottom-2 w-0.5 bg-gray-200"></div>
+
+                <div className="space-y-8">
+                  {historyData.history.map((item, idx) => (
+                    <div key={idx} className="relative pl-10">
+                      {/* Timeline dot */}
+                      <div className={`absolute left-0 w-8 h-8 rounded-full flex items-center justify-center z-10 -ml-0
+                        ${item.type === 'payment' ? 'bg-green-100' : 'bg-red-100'}`}>
+                        <i className={`fas ${item.type === 'payment' ? 'fa-wallet text-green-600' : 'fa-exclamation-circle text-red-600'} text-xs`}></i>
+                      </div>
+
+                      <div className={`p-4 rounded-lg border shadow-sm
+                        ${item.type === 'payment' ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
+                        <div className="flex justify-between items-start mb-2">
+                          <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full
+                            ${item.type === 'payment' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>
+                            {item.type === 'payment' ? (item.amount > 0 ? 'Payment Received' : 'Payment Status') : 'Rejection Recorded'}
+                          </span>
+                          <span className="text-xs text-gray-500">
+                            {new Date(item.created_at).toLocaleString()}
+                          </span>
+                        </div>
+
+                        {item.type === 'payment' ? (
+                          <div className="space-y-1">
+                            <div className="flex justify-between">
+                              <span className="text-sm font-semibold text-gray-700">Amount:</span>
+                              <span className="text-sm font-bold text-green-700">₹{item.amount}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-sm text-gray-600">Method:</span>
+                              <span className="text-sm font-medium text-gray-700 capitalize">{item.payment_method}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-sm text-gray-600">Status:</span>
+                              <span className={`text-sm font-bold ${item.paid ? 'text-green-600' : 'text-red-600'}`}>
+                                {item.paid ? 'Success' : 'Pending'}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <div>
+                              <span className="text-sm font-semibold text-gray-700 block mb-1">Reason:</span>
+                              <p className="text-sm text-gray-600 bg-white p-2 rounded border border-red-50 italic">
+                                "{item.reason}"
+                              </p>
+                            </div>
+                            {item.extra_charge && (
+                              <div className="flex justify-between items-center bg-red-100 px-3 py-1 rounded">
+                                <span className="text-xs font-bold text-red-700 uppercase tracking-wider">Extra Charge Set:</span>
+                                <span className="text-sm font-bold text-red-700">₹{item.extra_charge}</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="text-center py-10">
+                <i className="fas fa-info-circle text-4xl text-gray-300 mb-4"></i>
+                <p className="text-gray-500">No payment or rejection history found for this ITR.</p>
+              </div>
+            )}
+          </div>
+
+          <div className="px-6 py-4 bg-gray-50 flex justify-end">
+            <button onClick={onClose} className="px-6 py-2 bg-purple-600 text-white font-bold rounded-lg hover:bg-purple-700 transition-colors shadow-md">
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
 
   if (loading) {
     return (
@@ -179,7 +326,7 @@ export default function ITRHistory() {
   });
 
   return (
-    <div className="flex-1 ml-64 bg-purple-100 min-h-screen p-5">
+    <div className="flex-1 ml-64 bg-purple-100 min-h-screen p-5 pt-24">
       <div className="max-w-7xl mx-auto">
         {/* Low Balance Alert */}
         <LowBalanceAlert
@@ -258,7 +405,7 @@ export default function ITRHistory() {
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="">
               <table className="min-w-full bg-white border border-gray-300">
                 <thead>
                   <tr className="bg-gray-50">
@@ -309,10 +456,10 @@ export default function ITRHistory() {
                           </button>
                         </div>
                       </td>
-                      <td className="px-4  py-4 whitespace-nowrap">
+                      <td className="px-4 py-4 whitespace-nowrap relative group/status">
                         {(() => {
                           const status = itr.status || 'Pending';
-                          let bgColor = '#FFA500'; // Default Pending
+                          let bgColor = '#FFA500';
 
                           if (status === 'Pending') bgColor = '#FFA500';
                           else if (status.includes('Progress')) bgColor = '#2196F3';
@@ -322,12 +469,22 @@ export default function ITRHistory() {
                           else if (status === 'Rejected') bgColor = '#F44336';
 
                           return (
-                            <span
-                              className="px-2 inline-block w-24 text-center text-xs leading-5 font-semibold rounded-full p-2 text-white"
-                              style={{ backgroundColor: bgColor }}
-                            >
-                              {status}
-                            </span>
+                            <div className="relative">
+                              <span
+                                className="px-2 inline-block w-24 text-center text-xs leading-5 font-semibold rounded-full p-2 text-white cursor-help"
+                                style={{ backgroundColor: bgColor }}
+                              >
+                                {status}
+                              </span>
+
+                              {status === 'Rejected' && itr.Comment && (
+                                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 bg-gray-300 text-black text-[12px] p-2 rounded shadow-xl opacity-0 invisible group-hover/status:opacity-100 group-hover/status:visible transition-all z-50">
+                                  <div className="font-bold border-b border-gray-600 pb-1 mb-1 text-red-600">Rejection Reason:</div>
+                                  <div className="whitespace-normal leading-relaxed">{itr.Comment}</div>
+                                  <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-gray-800"></div>
+                                </div>
+                              )}
+                            </div>
                           );
                         })()}
                       </td>
@@ -349,6 +506,23 @@ export default function ITRHistory() {
                           >
                             View
                           </button>
+                          {/* <button
+                            onClick={() => handleViewITRFlow(itr)}
+                            className="bg-[#7A306D] hover:bg-[#95598A] text-white px-3 py-1 rounded-md text-sm font-medium transition duration-150 ease-in-out"
+                          >
+                            Flow
+                          </button> */}
+                          {itr.status === 'Rejected' && itr.extra_charge > 0 && (
+                            <button
+                              onClick={() => {
+                                setItrForReapply(itr);
+                                setShowReapplyModal(true);
+                              }}
+                              className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-md text-sm font-bold transition duration-150 ease-in-out shadow-sm"
+                            >
+                              Pay & Reapply
+                            </button>
+                          )}
                           {!(wbalance < 20) && (downloadStatus === "verified") && (itr.Superadmin_doc1 || itr.Ca_doc1 || itr.Ca_doc2 || itr.Ca_doc3 || itr.Subadmin_doc1 || itr.Subadmin_doc2) && (
                             <button onClick={() => {
                               setSelectedItrForDocs(itr);
@@ -374,11 +548,23 @@ export default function ITRHistory() {
           <div className="relative mx-auto p-5 mt-[26rem] border w-11/12 max-w-4xl shadow-lg rounded-md bg-white my-10">
             <div className="mt-3">
               <div className="flex justify-between items-center mb-6 border-b pb-4">
-                <h3 className="text-2xl font-bold text-gray-900">ITR & Customer Snapshot Details</h3>
+                <h3 className="text-2xl font-bold text-gray-900">ITR & Customer Details</h3>
                 <div className="flex items-center gap-4">
                   <h3 className={`text-lg font-medium px-4 py-1 rounded-full ${selectedITR.status === 'Pending' ? 'text-red-700 bg-yellow-100' : selectedITR.status === 'Completed' ? 'text-green-700 bg-green-100' : 'text-gray-700 bg-gray-100'}`}>
                     {selectedITR.status}
                   </h3>
+                  <button
+                    onClick={() => handleViewHistory(selectedITR.id)}
+                    className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-1 rounded-full text-sm font-bold flex items-center gap-2 transition-all shadow-md active:scale-95"
+                  >
+                    <i className="fas fa-history"></i> Payment History
+                  </button>
+                  {/* <button
+                    onClick={() => handleViewITRFlow(selectedITR)}
+                    className="bg-[#7A306D] hover:bg-[#95598A] text-white px-4 py-1 rounded-full text-sm font-bold flex items-center gap-2 transition-all shadow-md active:scale-95"
+                  >
+                    <i className="fas fa-project-diagram"></i> ITR Flow
+                  </button> */}
                   <button onClick={() => { setShowModal(false); setSelectedITR(null); }} className="text-gray-400 hover:text-gray-600 text-2xl font-bold">×</button>
                 </div>
               </div>
@@ -412,7 +598,7 @@ export default function ITRHistory() {
 
               <div className="border-t pt-6">
                 <div className="flex justify-between items-center mb-4">
-                  <h4 className="text-lg font-semibold text-gray-800">Snapshot Customer Data</h4>
+                  <h4 className="text-lg font-semibold text-gray-800">Customer Data</h4>
                   {selectedITR.agentedit === 1 && (
                     <button
                       onClick={() => {
@@ -421,7 +607,7 @@ export default function ITRHistory() {
                       }}
                       className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-all shadow-md hover:shadow-lg"
                     >
-                      <i className="fas fa-edit"></i> Edit Snapshot
+                      <i className="fas fa-edit"></i> Edit Customer Data
                     </button>
                   )}
                 </div>
@@ -439,7 +625,7 @@ export default function ITRHistory() {
                       const isAttachment = key.startsWith('attachments_') || key === 'profile_photo';
 
                       if (isAttachment) {
-                        const fileUrl = `http://localhost:3000/uploads/${value}`;
+                        const fileUrl = `/api/uploads/${value}`;
                         const isPdf = value.toLowerCase().endsWith('.pdf');
 
                         return (
@@ -493,7 +679,7 @@ export default function ITRHistory() {
                     })}
                   </div>
                 ) : (
-                  <p className="text-center text-gray-500 py-4 italic">No snapshot data available for this ITR.</p>
+                  <p className="text-center text-gray-500 py-4 italic">No data available for this ITR.</p>
                 )}
               </div>
 
@@ -516,7 +702,7 @@ export default function ITRHistory() {
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden animate-slideIn">
             <div className="bg-[#7A306D] p-6 text-white flex justify-between items-center shadow-md">
               <div>
-                <h3 className="text-2xl font-bold">Edit Customer Snapshot</h3>
+                <h3 className="text-2xl font-bold">Edit Customer</h3>
                 <p className="text-purple-200 text-xs mt-1">Updates will ONLY affect this specific ITR entry.</p>
               </div>
               <button onClick={() => setShowEditModal(false)} className="text-white hover:text-purple-200 text-3xl font-light">&times;</button>
@@ -778,6 +964,14 @@ export default function ITRHistory() {
           </div>
         </div>
       )}
+
+      <PaymentHistoryModal
+        isOpen={isHistoryModalOpen}
+        onClose={() => setIsHistoryModalOpen(false)}
+        historyData={selectedItrHistory}
+        loading={loadingHistory}
+      />
+
       {/* Attachment Preview Modal */}
       {showPreviewModal && previewFile && (
         <div className="fixed inset-0 bg-black bg-opacity-80 flex justify-center items-center z-[100] p-4 sm:p-10">
@@ -816,6 +1010,131 @@ export default function ITRHistory() {
           </div>
         </div>
       )}
+
+      {/* Reapply & Payment Modal */}
+      {showReapplyModal && itrForReapply && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[70] p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-slideUp">
+            <div className="bg-red-600 p-6 text-white flex justify-between items-center">
+              <h3 className="text-xl font-bold flex items-center gap-2">
+                <i className="fas fa-credit-card"></i> Pay & Reapply
+              </h3>
+              <button
+                onClick={() => { setShowReapplyModal(false); setItrForReapply(null); }}
+                className="text-white hover:text-red-100 text-3xl font-light"
+              >
+                &times;
+              </button>
+            </div>
+
+            <div className="p-8">
+              <div className="mb-6 p-4 bg-red-50 rounded-xl border border-red-100">
+                <div className="flex justify-between items-center mb-1">
+                  <span className="text-sm text-red-600 font-bold uppercase tracking-wider">Extra Charge</span>
+                  <span className="text-2xl font-black text-red-700">₹{itrForReapply.extra_charge}</span>
+                </div>
+                <p className="text-xs text-red-500 italic">This payment is required to re-process your rejected ITR.</p>
+              </div>
+
+              <div className="space-y-4 mb-8">
+                <label className="block text-sm font-bold text-gray-700 uppercase tracking-tight ml-1">Select Payment Method</label>
+
+                <div
+                  onClick={() => setPaymentMethod('wallet')}
+                  className={`flex items-center gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all ${paymentMethod === 'wallet' ? 'border-purple-600 bg-purple-50' : 'border-gray-100 hover:border-purple-200'}`}
+                >
+                  <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${paymentMethod === 'wallet' ? 'border-purple-600' : 'border-gray-300'}`}>
+                    {paymentMethod === 'wallet' && <div className="w-3 h-3 bg-purple-600 rounded-full"></div>}
+                  </div>
+                  <div className="flex-1">
+                    <p className="font-bold text-gray-800">Agent Wallet</p>
+                    <p className="text-xs text-gray-500">Fast & Secure (Balance: ₹{wbalance})</p>
+                  </div>
+                  <i className="fas fa-wallet text-2xl text-purple-600"></i>
+                </div>
+
+                <div
+                  onClick={() => setPaymentMethod('razorpay')}
+                  className={`flex items-center gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all ${paymentMethod === 'razorpay' ? 'border-blue-600 bg-blue-50' : 'border-gray-100 hover:border-blue-200'}`}
+                >
+                  <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${paymentMethod === 'razorpay' ? 'border-blue-600' : 'border-gray-300'}`}>
+                    {paymentMethod === 'razorpay' && <div className="w-3 h-3 bg-blue-600 rounded-full"></div>}
+                  </div>
+                  <div className="flex-1">
+                    <p className="font-bold text-gray-800">Razorpay</p>
+                    <p className="text-xs text-gray-500">Cards, UPI, NetBanking</p>
+                  </div>
+                  <i className="fab fa-razorpay text-2xl text-blue-600"></i>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-3">
+                <button
+                  disabled={reapplying}
+                  onClick={async () => {
+                    if (paymentMethod === 'razorpay') {
+                      Swal.fire('Info', 'Razorpay integration for extra charges coming soon. Please use Wallet.', 'info');
+                      return;
+                    }
+
+                    if (parseFloat(wbalance) < parseFloat(itrForReapply.extra_charge)) {
+                      Swal.fire('Insufficient Balance', 'Your wallet balance is too low.', 'error');
+                      return;
+                    }
+
+                    setReapplying(true);
+                    try {
+                      const result = await reapplyWithWallet(itrForReapply.id);
+                      Swal.fire({
+                        icon: 'success',
+                        title: 'Success!',
+                        text: result.message,
+                        timer: 2000,
+                        showConfirmButton: false
+                      });
+
+                      const data = await getITRs();
+                      setItrs(data);
+                      const walletData = await getWalletBalance();
+                      setWbalance(walletData.balance);
+
+                      setShowReapplyModal(false);
+                      setItrForReapply(null);
+                    } catch (err) {
+                      Swal.fire('Error', err || 'Reapplication failed', 'error');
+                    } finally {
+                      setReapplying(false);
+                    }
+                  }}
+                  className={`w-full py-4 rounded-xl font-black text-white text-lg shadow-lg transform transition-all active:scale-95 ${reapplying ? 'bg-gray-400 cursor-not-allowed' : 'bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800'}`}
+                >
+                  {reapplying ? (
+                    <div className="flex items-center justify-center gap-2">
+                      <div className="animate-spin h-5 w-5 border-3 border-white border-t-transparent rounded-full font-bold"></div>
+                      Processing...
+                    </div>
+                  ) : (
+                    <>Confirm & Pay ₹{itrForReapply.extra_charge}</>
+                  )}
+                </button>
+                <button
+                  onClick={() => setShowReapplyModal(false)}
+                  className="w-full py-2 text-sm font-bold text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                  Maybe Later
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <DocumentPreviewModal
+        isOpen={showPreviewModal}
+        onClose={() => setShowPreviewModal(false)}
+        previewFile={previewFile}
+        previewType={previewType}
+      />
     </div>
   );
 }

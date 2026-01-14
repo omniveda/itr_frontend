@@ -19,6 +19,7 @@ const SubadminAgents = lazy(() => import("./pages/SubadminAgents"));
 const SubadminReports = lazy(() => import("./pages/SubadminReports"));
 const SubadminChatSystem = lazy(() => import("./pages/SubadminChatSystem"));
 const SubadminEverificationOtpcheck = lazy(() => import("./pages/SubadminEverificationOtpcheck"));
+const CaReports = lazy(() => import("./pages/CaReports"));
 
 
 function App() {
@@ -47,7 +48,7 @@ function App() {
 
   return (
     <Suspense fallback={<div className="w-full h-screen bg-[#1e1e1e] flex justify-center items-center text-white text-2xl">Loading...</div>}>
-      <Navbar />
+      {location.pathname !== '/login' && <Navbar />}
       {showVerificationPopup && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
           <div className="bg-white p-6 rounded-lg shadow-lg max-w-sm text-center">
@@ -99,6 +100,7 @@ function App() {
         ) : user.isca ? (
           <>
             <Route path="/ca" element={<Ca />} />
+            <Route path="/ca/reports" element={<CaReports />} />
             <Route path="*" element={<Navigate to="/ca" replace />} />
           </>
         ) : (

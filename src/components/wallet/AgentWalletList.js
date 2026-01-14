@@ -54,7 +54,7 @@ export default function AgentWalletList({ onRechargeClick }) {
       {filteredWallets.length === 0 ? (
         <p className="text-gray-500 text-center py-4">No wallets found</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="">
           <table className="w-full">
             <thead className="bg-gray-100">
               <tr>

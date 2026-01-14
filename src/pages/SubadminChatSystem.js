@@ -49,6 +49,9 @@ export default function SubadminChatSystem({ isNested = false }) {
   const [cas, setCAs] = useState([]);
   const [loadingAgents, setLoadingAgents] = useState(false);
   const [loadingCAs, setLoadingCAs] = useState(false);
+  const [subadmins, setSubadmins] = useState([]);
+  const [loadingSubadmins, setLoadingSubadmins] = useState(false);
+  const [newRoomSubadminId, setNewRoomSubadminId] = useState('');
 
   // Fetch agents and CAs when Add Member UI is opened or role changes
   useEffect(() => {
@@ -66,7 +69,17 @@ export default function SubadminChatSystem({ isNested = false }) {
         .catch(() => setCAs([]))
         .finally(() => setLoadingCAs(false));
     }
-  }, [showAddMember, memberUserRole, agents.length, cas.length]);
+
+    const user = JSON.parse(localStorage.getItem('user'));
+    const isSuperadmin = user && user.issuperadmin;
+    if (isSuperadmin && subadmins.length === 0) {
+      setLoadingSubadmins(true);
+      API.get('/superadmin/subadmins')
+        .then(res => setSubadmins(res.data))
+        .catch(() => setSubadmins([]))
+        .finally(() => setLoadingSubadmins(false));
+    }
+  }, [showAddMember, memberUserRole, agents.length, cas.length, subadmins.length]);
 
   // Remove member from room
   const handleRemoveMember = async (memberId, roomId, isModal = false) => {
@@ -125,7 +138,8 @@ export default function SubadminChatSystem({ isNested = false }) {
   useEffect(() => {
     // connect socket
     const token = localStorage.getItem('token');
-    const socket = io('http://localhost:3000', {
+    const socket = io(window.location.origin, {
+      path: '/api/socket.io',
       auth: { token: token ? token : null },
     });
     socketRef.current = socket;
@@ -211,9 +225,13 @@ export default function SubadminChatSystem({ isNested = false }) {
   const createRoom = async () => {
     if (!newRoomName) return;
     try {
-      const res = await API.post('/chat/rooms', { name: newRoomName });
+      const res = await API.post('/chat/rooms', {
+        name: newRoomName,
+        subadmin_id: newRoomSubadminId || null
+      });
       setRooms(prev => [...prev, { id: res.data.roomId, name: newRoomName, is_active: 1 }]);
       setNewRoomName('');
+      setNewRoomSubadminId('');
     } catch (error) {
       console.error('Failed to create room', error);
     }
@@ -245,12 +263,33 @@ export default function SubadminChatSystem({ isNested = false }) {
   };
 
   return (
-    <div className={`block font-sans bg-purple-100 min-h-screen ${isNested ? '' : 'ml-64'} p-6`}>
+    <div className={`block font-sans bg-purple-100 mt-16  min-h-screen ${isNested ? '' : 'ml-64'} p-6`}>
       <div className="max-w-7xl mx-auto grid grid-cols-3 gap-6">
         <div className="col-span-1 bg-white p-4 rounded-lg shadow">
           <h3 className="text-lg font-semibold mb-3">Chat Rooms</h3>
           <div className="mb-3">
             <input value={newRoomName} onChange={(e) => setNewRoomName(e.target.value)} placeholder="Room name" className="border rounded px-2 py-1 w-full" />
+            {(() => {
+              const user = JSON.parse(localStorage.getItem('user'));
+              if (user && user.issuperadmin) {
+                return (
+                  <div className="mt-2 text-xs">
+                    <label className="block mb-1 font-medium">Assign to Subadmin (Optional)</label>
+                    <select
+                      className="border rounded px-2 py-1 w-full"
+                      value={newRoomSubadminId}
+                      onChange={(e) => setNewRoomSubadminId(e.target.value)}
+                    >
+                      <option value="">No Subadmin (Universal)</option>
+                      {subadmins.map(s => (
+                        <option key={s.id} value={s.id}>{s.username}</option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              }
+              return null;
+            })()}
             <button onClick={createRoom} className="mt-2 w-full bg-blue-500 text-white rounded py-1">Create</button>
           </div>
           <div className="space-y-2 relative">

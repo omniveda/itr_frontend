@@ -26,3 +26,12 @@ export const createITR = async (customerId, asstYear, status = 'Pending') => {
     throw error.response.data.message || "Failed to create ITR";
   }
 };
+
+export const reapplyWithWallet = async (itrId) => {
+  try {
+    const response = await API.post("/itr/reapply-with-wallet", { itrId });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data?.message || "Failed to reapply with wallet";
+  }
+};

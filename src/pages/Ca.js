@@ -6,6 +6,7 @@ import { ImBin } from 'react-icons/im';
 import { saveAs } from 'file-saver';
 import { FaDownload } from 'react-icons/fa';
 import jsPDF from 'jspdf';
+import { getITRHistory } from '../api/subadmin';
 import autoTable from 'jspdf-autotable';
 
 export default function Ca() {
@@ -25,29 +26,44 @@ export default function Ca() {
   const [viewFile, setViewFile] = useState('');
   const [isCaDocsViewOpen, setIsCaDocsViewOpen] = useState(false);
   const [selectedCaDocs, setSelectedCaDocs] = useState(null);
-  const [activeFilter, setActiveFilter] = useState('Filled'); // 'all', 'in-progress', 'filled', 'pending'
+  const [activeFilter, setActiveFilter] = useState('pending'); // 'pending', 'filled', 'rejected'
   const [isRejectOpen, setIsRejectOpen] = useState(false);
   const [isRejectedOpen, setIsRejectedOpen] = useState(false);
   const [selectedForReject, setSelectedForReject] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [isConfirmed, setIsConfirmed] = useState(false);
+  const [rejectType, setRejectType] = useState('reason'); // 'reason' or 'payment'
+  const [extraCharge, setExtraCharge] = useState('');
+  const [rejectChecked, setRejectChecked] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [rejectedData, setRejectedData] = useState([]);
+  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
+  const [selectedItrHistory, setSelectedItrHistory] = useState(null);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   // const [userCa,setUserCa]=useState("");
 
   useEffect(() => {
     // Fetch ITRs assigned to this CA
-    async function fetchAssignedItrs() {
+    async function fetchData() {
       try {
         const caId = user?.id;
-        const response = await API.get(`/ca/assigned-itrs/${caId}`);
+        const [assignedResponse, rejectedResponse] = await Promise.all([
+          API.get(`/ca/assigned-itrs/${caId}`),
+          getRejectedITRs(caId)
+        ]);
 
-        setAssignedItrs(response.data);
+        setAssignedItrs(assignedResponse.data);
+        setRejectedData(rejectedResponse.data || []);
 
       } catch (error) {
+        console.error('Error fetching CA data:', error);
         setAssignedItrs([]);
+        setRejectedData([]);
       }
     }
-    fetchAssignedItrs();
+    if (user?.id) {
+      fetchData();
+    }
   }, [user]);
 
   const handlePreview = (attachmentUrl) => {
@@ -92,8 +108,18 @@ export default function Ca() {
       setUploadFileNames(['', '', '']);
       setUploadFileUrls(['', '', '']);
       setSelectedForUpload(null);
+      setSelectedCustomer(null);
     } catch (error) {
       console.error('Upload failed:', error);
+    }
+  };
+
+  const getRejectedITRs = async (caId) => {
+    try {
+      const response = await API.get('/ca/rejected-itrs', { params: { caId } });
+      return response.data;
+    } catch (error) {
+      throw (error.response?.data?.message) || 'Failed to fetch rejected ITRs';
     }
   };
 
@@ -145,6 +171,138 @@ export default function Ca() {
     doc.save(`CA_History_${user?.name || 'User'}_${Date.now()}.pdf`);
   };
 
+  const handleViewHistory = async (itrId) => {
+    setLoadingHistory(true);
+    setIsHistoryModalOpen(true);
+    try {
+      const result = await getITRHistory(itrId);
+      setSelectedItrHistory(result);
+    } catch (err) {
+      console.error('Error fetching history:', err);
+      alert('Failed to fetch payment history.');
+      setIsHistoryModalOpen(false);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  const PaymentHistoryModal = ({ isOpen, onClose, historyData, loading }) => {
+    if (!isOpen) return null;
+
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60]">
+        <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden">
+          <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+            <div>
+              <h3 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+                <i className="fas fa-history text-purple-600"></i>
+                ITR Payment & Rejection History
+              </h3>
+              {historyData && (
+                <p className="text-xs text-gray-500 mt-1">
+                  ITR ID: #{historyData.itrDetails.itrId} | Asst. Year: {historyData.itrDetails.asst_year}
+                </p>
+              )}
+            </div>
+            <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
+              <i className="fas fa-times text-xl"></i>
+            </button>
+          </div>
+
+          <div className="p-6 overflow-y-auto flex-1 bg-white border-t border-b">
+            {loading ? (
+              <div className="flex flex-col items-center justify-center py-10">
+                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-600 mb-4"></div>
+                <p className="text-gray-500">Loading history...</p>
+              </div>
+            ) : historyData && historyData.history.length > 0 ? (
+              <div className="relative">
+                {/* Timeline vertical line */}
+                <div className="absolute left-4 top-2 bottom-2 w-0.5 bg-gray-200"></div>
+
+                <div className="space-y-8">
+                  {historyData.history.map((item, idx) => (
+                    <div key={idx} className="relative pl-10">
+                      {/* Timeline dot */}
+                      <div className={`absolute left-0 w-8 h-8 rounded-full flex items-center justify-center z-10 -ml-0
+                        ${item.type === 'payment' ? 'bg-green-100' : 'bg-red-100'}`}>
+                        <i className={`fas ${item.type === 'payment' ? 'fa-wallet text-green-600' : 'fa-exclamation-circle text-red-600'} text-xs`}></i>
+                      </div>
+
+                      <div className={`p-4 rounded-lg border shadow-sm
+                        ${item.type === 'payment' ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
+                        <div className="flex justify-between items-start mb-2">
+                          <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full
+                            ${item.type === 'payment' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>
+                            {item.type === 'payment' ? (item.amount > 0 ? 'Payment Received' : 'Payment Status') : 'Rejection Recorded'}
+                          </span>
+                          <span className="text-xs text-gray-500">
+                            {new Date(item.created_at).toLocaleString()}
+                          </span>
+                        </div>
+
+                        {item.type === 'payment' ? (
+                          <div className="space-y-1">
+                            <div className="flex justify-between">
+                              <span className="text-sm font-semibold text-gray-700">Amount:</span>
+                              <span className="text-sm font-bold text-green-700">₹{item.amount}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-sm text-gray-600">Method:</span>
+                              <span className="text-sm font-medium text-gray-700 capitalize">{item.payment_method}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-sm text-gray-600">Status:</span>
+                              <span className={`text-sm font-bold ${item.paid ? 'text-green-600' : 'text-red-600'}`}>
+                                {item.paid ? 'Success' : 'Pending'}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <div className="flex justify-between items-center mb-1">
+                              <span className="text-sm font-semibold text-gray-700">Rejected by:</span>
+                              <span className="text-xs font-bold uppercase px-2 py-0.5 rounded bg-gray-200 text-gray-700">
+                                {item.rejected_by_type === 'subadmin' ? 'Subadmin' : 'CA'}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-sm font-semibold text-gray-700 block mb-1">Reason:</span>
+                              <p className="text-sm text-gray-600 bg-white p-2 rounded border border-red-50 italic">
+                                "{item.reason}"
+                              </p>
+                            </div>
+                            {item.extra_charge && (
+                              <div className="flex justify-between items-center bg-red-100 px-3 py-1 rounded">
+                                <span className="text-xs font-bold text-red-700 uppercase tracking-wider">Extra Charge Set:</span>
+                                <span className="text-sm font-bold text-red-700">₹{item.extra_charge}</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="text-center py-10">
+                <i className="fas fa-info-circle text-4xl text-gray-300 mb-4"></i>
+                <p className="text-gray-500">No payment or rejection history found for this ITR.</p>
+              </div>
+            )}
+          </div>
+
+          <div className="px-6 py-4 bg-gray-50 flex justify-end">
+            <button onClick={onClose} className="px-6 py-2 bg-purple-600 text-white font-bold rounded-lg hover:bg-purple-700 transition-colors shadow-md">
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16">
       <div className="max-w-7xl mx-auto p-5">
@@ -161,89 +319,138 @@ export default function Ca() {
           <div className="text-xl text-gray-800 mb-5 flex items-center gap-2.5">
             <i className="fas fa-file-alt"></i>
             ITRs Assigned to You
-            <div className={`px-2 ${activeFilter === 'Filled' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('Filled')}>
-              <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
+            <div className={`px-2 ${activeFilter === 'pending' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('pending')}>
+              <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
               <div className="text-white text-sm">Pending</div>
               <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'Filled').length}</div>
             </div>
-            <div className={`px-2 ${activeFilter === 'E-verification' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('E-verification')}>
-              <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
-              <div className="text-white text-sm">Filled</div>
-              <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'E-verification').length}</div>
-            </div>
             <div className={`px-2 ${activeFilter === 'filled' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('filled')}>
-              <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-users"></i></div>
+              <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
+              <div className="text-white text-sm">Filled</div>
+              <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'E-verification' || itr.itr_status === 'Completed').length}</div>
+            </div>
+            <div className={`px-2 ${activeFilter === 'rejected' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('rejected')}>
+              <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
               <div className="text-white text-sm">Rejected</div>
-              <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'Rejected').length}</div>
+              <div className="text-3xl font-bold text-white mb-1">{rejectedData.length}</div>
             </div>
           </div>
           <table className="w-full border-collapse mt-4">
             <thead>
-              <tr>
-                <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">PAN Number</th>
-                <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Assessment Year</th>
-                {/* <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Status</th> */}
-                <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Details</th>
-                {/* <th className="p-3 text-left bg-gray-50 text-gray-800 font-semibold">Status</th> */}
+              <tr className="bg-gray-50">
+                {activeFilter === 'rejected' ? (
+                  <>
+                    <th className="p-3 text-left text-gray-800 font-semibold border-b">ITR ID</th>
+                    <th className="p-3 text-left text-gray-800 font-semibold border-b">Customer Name</th>
+                    <th className="p-3 text-left text-gray-800 font-semibold border-b">PAN Number</th>
+                    <th className="p-3 text-left text-gray-800 font-semibold border-b">Asst. Year</th>
+                    <th className="p-3 text-left text-gray-800 font-semibold border-b">Rejection Reason</th>
+                    <th className="p-3 text-left text-gray-800 font-semibold border-b">Actions</th>
+                  </>
+                ) : (
+                  <>
+                    <th className="p-3 text-left text-gray-800 font-semibold border-b">PAN Number</th>
+                    <th className="p-3 text-left text-gray-800 font-semibold border-b">Assessment Year</th>
+                    <th className="p-3 text-left text-gray-800 font-semibold border-b">Details</th>
+                    <th className="p-3 text-left text-gray-800 font-semibold border-b">Status</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
-              {assignedItrs.filter(item => {
-                // if (activeFilter === 'all') return true;
-                if (activeFilter === 'Filled') return item.itr_status === 'Filled';
-                if (activeFilter === 'E-verification') return (item.itr_status === ('E-verification') || item.itr_status === ("Completed"));
-                return true;
-              }).map(item => (
-                <tr key={item.customer_id}>
-                  <td className="p-3 text-left border-b border-gray-200">{item.customer_pan_number}</td>
-                  <td className="p-3 text-left border-b border-gray-200">{item.itr_asst_year}</td>
-                  {/* <td className="p-3 text-left border-b border-gray-200">{item.itr_status}</td> */}
-                  <td className="p-3 text-left border-b border-gray-200">
-                    <button
-                      className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 text-xs"
-                      onClick={() => setSelectedCustomer(item)}
-                    >Details</button>
-                  </td>
-                  <td className="p-3 text-left border-b border-gray-200">
-                    {item.itr_status !== 'Rejected' && (
-                      (item.itr_ca_doc1 || item.itr_ca_doc2 || item.itr_ca_doc3) ? (
-                        <button
-                          className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 text-xs"
-                          onClick={() => {
-                            setSelectedCaDocs(item);
-                            setIsCaDocsViewOpen(true);
-                          }}
+              {activeFilter === 'rejected' ? (
+                rejectedData.map((row, index) => (
+                  <tr key={index} className="hover:bg-red-50 transition-colors duration-150 group">
+                    <td className="p-3 text-left border-b border-gray-100 text-sm font-medium">#{row.itr_id}</td>
+                    <td className="p-3 text-left border-b border-gray-100 text-sm font-semibold text-gray-700">{row.name}</td>
+                    <td className="p-3 text-left border-b border-gray-100 text-sm font-mono">{row.pan_number}</td>
+                    <td className="p-3 text-left border-b border-gray-100 text-sm">{row.asst_year}</td>
+                    <td className="p-3 text-left border-b border-gray-100 text-sm">
+                      <div className="flex flex-col gap-1.5">
+                        <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded self-start ${row.rejected_by_type === 'subadmin' ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'}`}>
+                          {row.rejected_by_type === 'subadmin' ? 'Subadmin' : 'CA'}
+                        </span>
+                        <div
+                          className="bg-red-50 text-red-700 px-3 py-1.5 rounded-lg border border-red-100 relative cursor-help font-medium inline-block max-w-xs"
+                          title={`Rejected on: ${new Date(row.created_at).toLocaleString()}`}
                         >
-                          View Documents
+                          {row.reason}
+                          <div className="hidden group-hover:block absolute top-full left-0 z-10 bg-gray-800 text-white text-[10px] py-1 px-2 rounded mt-1 whitespace-nowrap shadow-lg">
+                            Time: {new Date(row.created_at).toTimeString().split(' ')[0]}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="p-3 text-left border-b border-gray-100 text-sm">
+                      {user.history && (
+                        <button
+                          onClick={() => handleViewHistory(row.itr_id || row.id)}
+                          className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-[10px] font-bold"
+                          title="Payment History"
+                        >
+                          History
                         </button>
-                      ) : ""
-
-                    )}
-                  </td>{(user.reject) && !(item.itr_status === "Completed" || item.itr_status === "E-verification") &&
-                    ((item.itr_status !== "Rejected") ? "" : <td className="p-3 text-left border-b border-gray-200">
+                      )}
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                assignedItrs.filter(item => {
+                  if (activeFilter === 'pending') return item.itr_status === 'Filled';
+                  if (activeFilter === 'filled') return (item.itr_status === 'E-verification' || item.itr_status === 'Completed');
+                  return true;
+                }).map(item => (
+                  <tr key={item.itr_id} className="hover:bg-gray-50">
+                    <td className="p-3 text-left border-b border-gray-200">{item.customer_pan_number}</td>
+                    <td className="p-3 text-left border-b border-gray-200 font-semibold text-purple-600">{item.itr_asst_year}</td>
+                    <td className="p-3 text-left border-b border-gray-200">
                       <button
-                        className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-xs"
-                        onClick={() => {
-                          setSelectedForReject(item);
-                          setIsRejectedOpen(true);
-                        }}
-                      >Rejected</button>
-                    </td>)}
-                  <td className="p-3 text-left border-b border-gray-200">
-                    {/* <button
-                      className={`px-3 py-1 rounded text-xs ${(item.itr_ca_doc1 || item.itr_ca_doc2 || item.itr_ca_doc3) && (item.itr_ca_doc1?.startsWith('http') || item.itr_ca_doc2?.startsWith('http') || item.itr_ca_doc3?.startsWith('http')) ? 'bg-blue-500 text-white hover:bg-blue-600' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}
-                      disabled={!item.itr_ca_upload || !item.itr_ca_upload.startsWith('http')}
-                      onClick={() => {
-                        if (item.itr_ca_upload) {
-                          const fileName = item.itr_ca_upload.split('/').pop();
-                          setViewFile(fileName);
-                          setIsViewOpen(true);
-                        }
-                      }}
-                    >Status</button> */}
-                  </td>
-                </tr>
-              ))}
+                        className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 text-xs font-bold shadow-sm transition-all"
+                        onClick={() => setSelectedCustomer(item)}
+                      >Details</button>
+                    </td>
+                    <td className="p-3 text-left border-b border-gray-200">
+                      <div className="flex items-center gap-2">
+                        {item.itr_status !== 'Rejected' && (
+                          (item.itr_ca_doc1 || item.itr_ca_doc2 || item.itr_ca_doc3) ? (
+                            <button
+                              className="bg-indigo-500 text-white px-3 py-1 rounded hover:bg-indigo-600 text-xs font-bold shadow-sm transition-all"
+                              onClick={() => {
+                                setSelectedCaDocs(item);
+                                setIsCaDocsViewOpen(true);
+                              }}
+                            >
+                              View Docs
+                            </button>
+                          ) : (
+                            <span className="text-gray-400 italic text-[10px]">No Docs</span>
+                          )
+                        )}
+                        {(user.reject) && !(item.itr_status === "Completed" || item.itr_status === "E-verification") && (
+                          item.itr_status === "Rejected" && (
+                            <button
+                              className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-xs font-bold shadow-sm transition-all"
+                              onClick={() => {
+                                setSelectedForReject(item);
+                                setIsRejectedOpen(true);
+                              }}
+                            >Rejected</button>
+                          )
+                        )}
+                        {user.history && (
+                          <button
+                            onClick={() => handleViewHistory(item.itr_id)}
+                            className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-[10px] font-bold"
+                            title="Payment History"
+                          >
+                            History
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
           {/* Details Modal */}
@@ -252,7 +459,7 @@ export default function Ca() {
               <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col relative transform transition-all scale-100">
 
                 {/* Header */}
-                <div className="bg-gradient-to-r from-purple-600 to-blue-600 p-6 flex justify-between items-center shrink-0">
+                <div className="bg-[#7A306D] p-6 flex justify-between items-center shrink-0">
                   <h3 className="text-2xl font-bold text-white flex items-center gap-2">
                     <i className="fas fa-user-circle"></i> Customer Profile
                   </h3>
@@ -685,6 +892,13 @@ export default function Ca() {
         previewFile={viewFile}
         previewType="pdf"
       />
+
+      <PaymentHistoryModal
+        isOpen={isHistoryModalOpen}
+        onClose={() => setIsHistoryModalOpen(false)}
+        historyData={selectedItrHistory}
+        loading={loadingHistory}
+      />
       {/* CA Documents View Modal */}
       {
         isCaDocsViewOpen && selectedCaDocs && (
@@ -748,147 +962,178 @@ export default function Ca() {
         )
       }
       {/* Reject Modal */}
-      {
-        isRejectOpen && selectedForReject && (
-          <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg shadow-lg p-6 min-w-[400px] relative">
-              <button
-                className="absolute top-2 right-2 text-gray-500 hover:text-gray-700 text-xl"
-                onClick={() => {
-                  setIsRejectOpen(false);
-                  setSelectedForReject(null);
-                  setRejectReason('');
-                  setIsConfirmed(false);
-                }}
-              >&times;</button>
-              <h3 className="text-lg font-bold mb-4">Reject Application</h3>
-              <div className="mb-4">
-                <p className="text-sm text-gray-600"><b>Customer PAN:</b> {selectedForReject.customer_pan_number}</p>
-                <p className="text-sm text-gray-600"><b>Assessment Year:</b> {selectedForReject.itr_asst_year}</p>
-              </div>
-              <div className="mb-4">
-                <label className="flex items-center">
-                  <input
-                    type="checkbox"
-                    checked={isConfirmed}
-                    onChange={(e) => setIsConfirmed(e.target.checked)}
-                    className="mr-2"
-                  />
-                  Are you sure you want to reject this application?
-                </label>
-              </div>
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Reason for Rejection</label>
-                <textarea
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  className="w-full p-2 border border-gray-300 rounded"
-                  rows="4"
-                  placeholder="Enter the reason for rejection..."
-                ></textarea>
-              </div>
-              <div className="flex justify-end gap-2">
+      {isRejectOpen && selectedForReject && (
+        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-lg p-6 min-w-[450px] relative">
+            <h3 className="text-xl font-bold mb-4 text-red-600 flex items-center gap-2">
+              <i className="fas fa-exclamation-triangle"></i>
+              Reject ITR Application
+            </h3>
+
+            {/* Rejection Type Switch */}
+            <div className="mb-6">
+              <label className="block text-sm font-medium text-gray-700 mb-2">Rejection Mode</label>
+              <div className="flex p-1 bg-gray-100 rounded-lg w-full max-w-[300px]">
                 <button
-                  className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600"
-                  onClick={() => {
-                    setIsRejectOpen(false);
-                    setSelectedForReject(null);
-                    setRejectReason('');
-                    setIsConfirmed(false);
-                  }}
-                >Cancel</button>
+                  onClick={() => setRejectType('reason')}
+                  className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${rejectType === 'reason' ? 'bg-white shadow-sm text-red-600' : 'text-gray-500 hover:text-gray-700'}`}
+                >
+                  Reason Only
+                </button>
                 <button
-                  className="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600"
-                  onClick={async () => {
-                    if (!isConfirmed) {
-                      alert('Please confirm that you want to reject this application.');
-                      return;
-                    }
-                    if (!rejectReason.trim()) {
-                      alert('Please provide a reason for rejection.');
-                      return;
-                    }
-                    try {
-                      await API.post('/ca/reject-itr', {
-                        itr_id: selectedForReject.itr_id,
-                        reason: rejectReason.trim()
-                      });
-                      // Update local state
-                      setAssignedItrs(prev => prev.map(itr =>
-                        itr.itr_id === selectedForReject.itr_id ? { ...itr, itr_status: 'Rejected' } : itr
-                      ));
-                      setIsRejectOpen(false);
-                      setSelectedForReject(null);
-                      setRejectReason('');
-                      setIsConfirmed(false);
-                      alert('Application rejected successfully.');
-                    } catch (error) {
-                      console.error('Rejection failed:', error);
-                      alert('Failed to reject the application. Please try again.');
-                    }
-                  }}
-                  disabled={!isConfirmed || !rejectReason.trim()}
-                >Reject</button>
+                  onClick={() => setRejectType('payment')}
+                  className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${rejectType === 'payment' ? 'bg-white shadow-sm text-red-600' : 'text-gray-500 hover:text-gray-700'}`}
+                >
+                  Reason + Extra Payment
+                </button>
               </div>
             </div>
-          </div>
-        )
-      }
-      {
-        isRejectedOpen && selectedForReject && (
-          <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg shadow-lg p-6 min-w-[400px] relative">
+
+            {rejectType === 'payment' && (
+              <div className="mb-6 animate-fade-in">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Extra Payment Amount (₹)
+                </label>
+                <input
+                  type="number"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-red-500 outline-none"
+                  placeholder="Enter amount to be charged..."
+                  value={extraCharge}
+                  onChange={(e) => setExtraCharge(e.target.value)}
+                />
+              </div>
+            )}
+
+            <div className="mb-6">
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Reason for Rejection
+              </label>
+              <textarea
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-red-500 outline-none h-32 resize-none"
+                placeholder="Please explain why this ITR is being rejected..."
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+              />
+            </div>
+
+            <div className="mb-6">
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-1 w-4 h-4 text-red-600 border-gray-300 rounded focus:ring-red-500"
+                  checked={rejectChecked}
+                  onChange={(e) => setRejectChecked(e.target.checked)}
+                />
+                <span className="text-sm text-gray-600 font-medium">
+                  I confirm that I want to reject this ITR. This will notify the agent and stop current processing.
+                </span>
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-3 border-t pt-4">
               <button
-                className="absolute top-2 right-2 text-gray-500 hover:text-gray-700 text-xl"
+                onClick={() => {
+                  setIsRejectOpen(false);
+                  setRejectReason('');
+                  setRejectChecked(false);
+                  setSelectedForReject(null);
+                  setRejectType('reason');
+                  setExtraCharge('');
+                }}
+                className="px-4 py-2 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={!rejectChecked || !rejectReason.trim() || (rejectType === 'payment' && !extraCharge)}
+                onClick={async () => {
+                  try {
+                    await API.post('/ca/reject-itr', {
+                      itr_id: selectedForReject.itr_id,
+                      reason: rejectReason.trim(),
+                      extra_charge: rejectType === 'payment' ? extraCharge : null
+                    });
+
+                    // Update local state
+                    setAssignedItrs(prev => prev.map(itr =>
+                      itr.itr_id === selectedForReject.itr_id ? {
+                        ...itr,
+                        itr_status: 'Rejected',
+                        Comment: rejectReason.trim(),
+                        extra_charge: rejectType === 'payment' ? extraCharge : null
+                      } : itr
+                    ));
+
+                    setIsRejectOpen(false);
+                    setRejectReason('');
+                    setRejectChecked(false);
+                    setSelectedForReject(null);
+                    setRejectType('reason');
+                    setExtraCharge('');
+                    setSelectedCustomer(null);
+                    alert('ITR has been rejected.');
+                  } catch (err) {
+                    console.error('Error rejecting ITR:', err);
+                    alert('Failed to reject ITR');
+                  }
+                }}
+                className={`px-4 py-2 rounded-md text-white font-bold transition-all ${rejectChecked && rejectReason.trim() && (rejectType === 'reason' || extraCharge)
+                  ? 'bg-red-600 hover:bg-red-700 shadow-md'
+                  : 'bg-gray-300 cursor-not-allowed'
+                  }`}
+              >
+                Submit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {isRejectedOpen && selectedForReject && (
+        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-lg p-6 min-w-[400px] relative">
+            <h3 className="text-xl font-bold mb-4 text-red-600 flex items-center gap-2">
+              <i className="fas fa-exclamation-circle"></i>
+              Rejected Application
+            </h3>
+            <div className="mb-4 bg-gray-50 p-3 rounded-lg border border-gray-100">
+              <p className="text-sm text-gray-600"><b>Customer PAN:</b> {selectedForReject.customer_pan_number}</p>
+              <p className="text-sm text-gray-600"><b>Assessment Year:</b> {selectedForReject.itr_asst_year}</p>
+            </div>
+
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 mb-2 underline decoration-red-200">Reason for Rejection</label>
+              <div className="p-3 bg-red-50 border border-red-100 rounded-lg text-red-700 font-medium whitespace-pre-wrap">
+                {selectedForReject.Comment || 'No reason provided.'}
+              </div>
+            </div>
+
+            {selectedForReject.extra_charge && (
+              <div className="mb-6 p-4 bg-orange-50 rounded-xl border border-orange-100 shadow-sm animate-pulse-subtle">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm font-bold text-orange-800 uppercase tracking-wider">Extra Charge Applied:</span>
+                  <span className="text-2xl font-black text-orange-600">₹{selectedForReject.extra_charge}</span>
+                </div>
+                <div className="mt-2 text-xs text-orange-500 font-medium flex items-center gap-2">
+                  <div className="w-2 h-2 bg-orange-400 rounded-full"></div>
+                  Payment pending from agent
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end pt-4 border-t">
+              <button
+                className="px-6 py-2 bg-gray-800 text-white rounded-md hover:bg-gray-900 transition-all font-bold shadow-md active:scale-95"
                 onClick={() => {
                   setIsRejectedOpen(false);
                   setSelectedForReject(null);
-                  // setRejectReason('');
-                  // setIsConfirmed(false);
                 }}
-              >&times;</button>
-              <h3 className="text-lg font-bold mb-4">Rejected Application</h3>
-              <div className="mb-4">
-                <p className="text-sm text-gray-600"><b>Customer PAN:</b> {selectedForReject.customer_pan_number}</p>
-                <p className="text-sm text-gray-600"><b>Assessment Year:</b> {selectedForReject.itr_asst_year}</p>
-              </div>
-              {/* <div className="mb-4">
-              <label className="flex items-center">
-                <input
-                  type="checkbox"
-                  checked={isConfirmed}
-                  onChange={(e) => setIsConfirmed(e.target.checked)}
-                  className="mr-2"
-                />
-                Are you sure you want to reject this application?
-              </label>
-            </div> */}
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Reason for Rejection</label>
-                {/* <textarea
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                className="w-full p-2 border border-gray-300 rounded"
-                rows="4"
-                placeholder="Enter the reason for rejection..."
-              ></textarea> */}
-                <p>{selectedForReject.Comment}</p>
-              </div>
-              <div className="flex justify-end gap-2">
-                <button
-                  className="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600"
-                  onClick={() => {
-                    setIsRejectedOpen(false);
-                    setSelectedForReject(null);
-                    // setRejectReason('');
-                    // setIsConfirmed(false);
-                  }}
-                >Cancel</button>
-              </div>
+              >
+                Close
+              </button>
             </div>
           </div>
-        )
-      }
+        </div>
+      )}
 
       {/* History Modal */}
       {

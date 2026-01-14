@@ -28,7 +28,7 @@ export default function Subadmin() {
           let assignedCA = null;
           try {
             assignedCA = await getAssignedCA(row.customer_id);
-          } catch {}
+          } catch { }
           return {
             id: row.id,
             customer: {
@@ -163,7 +163,7 @@ export default function Subadmin() {
                       <div className="mb-2"><b>Date of Birth:</b> {selectedCustomer.customer.dob}</div>
                       {/* Show all available customer fields */}
                       {Object.entries(selectedCustomer.customer).map(([key, value]) => (
-                        ['name','pan_number','mobile','email','dob'].includes(key) ? null : (
+                        ['name', 'pan_number', 'mobile', 'email', 'dob'].includes(key) ? null : (
                           <div className="mb-2" key={key}><b>{key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}:</b> {value}</div>
                         )
                       ))}
@@ -171,7 +171,7 @@ export default function Subadmin() {
                       <div className="mb-2"><b>Agent Mobile:</b> {selectedCustomer.agent.mobile}</div>
                       {/* Show all available agent fields */}
                       {Object.entries(selectedCustomer.agent).map(([key, value]) => (
-                        ['name','mobile'].includes(key) ? null : (
+                        ['name', 'mobile'].includes(key) ? null : (
                           <div className="mb-2" key={key}><b>{key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}:</b> {value}</div>
                         )
                       ))}

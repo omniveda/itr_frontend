@@ -3,8 +3,8 @@ import axios from "axios";
 const API = axios.create({
   baseURL:
     process.env.NODE_ENV === "production"
-    ? "https://backend.mrgamblers.com/api"
-    : "http://localhost:3000",
+      ? `${window.location.origin}/api`
+      : "http://85.217.170.83/api",
 
   withCredentials: true,
   timeout: 10000, // 10 seconds timeout to prevent hanging requests

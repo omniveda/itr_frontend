@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { register } from '../api/auth';
 import { uploadImage } from '../api/upload';
+import API from '../api/axios';
 import loginImage from '../Assets/login/login.png';
 
 const Signup = () => {
@@ -37,12 +38,12 @@ const Signup = () => {
         // Upload image to Cloudinary
         const formDataObj = new FormData();
         formDataObj.append('file', formData.profile_photo);
-        const uploadResponse = await fetch('http://localhost:3000/upload/image', {
-          method: 'POST',
-          body: formDataObj,
+        const uploadResponse = await API.post('/upload/image', formDataObj, {
+          headers: {
+            'Content-Type': 'multipart/form-data',
+          },
         });
-        const uploadData = await uploadResponse.json();
-        profilePhotoUrl = uploadData.url;
+        profilePhotoUrl = uploadResponse.data.url;
       }
 
       const signupData = { ...formData, profile_photo: profilePhotoUrl };

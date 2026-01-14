@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend, PieChart, Pie, Cell } from 'recharts';
 import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { getAgents, getSubadmins, getCAs, updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, toggleSubadminRejectPermission, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions, updatefileCharge, assignCAtoITR, deleteITRDocument, uploadITRDocument, toggleAgentDownloadStatus, toggleCaRejectPermission } from '../api/superadmin';
+import { getAgents, getSubadmins, getCAs, updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, toggleSubadminRejectPermission, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions, updatefileCharge, assignCAtoITR, deleteITRDocument, uploadITRDocument, toggleAgentDownloadStatus, toggleCaRejectPermission, toggleCaHistoryPermission, rejectITR, getITRFlowHistory, getSubadminItrPermissions, toggleSubadminItrPermission, getITRHistory, undoRejectITR } from '../api/superadmin';
 import { getSentMessages, getRecipients, sendMessage } from '../api/messages';
 import { getAllAgentWallets, getAgentWalletTransactions } from '../api/wallet';
 import AgentWalletList from '../components/wallet/AgentWalletList';
@@ -17,7 +18,7 @@ const DocumentDisplay = ({ label, fieldName, url, itrId, onUpdate }) => {
     if (!u) return '';
     if (u.startsWith('http') || u.startsWith('blob:')) return u;
     // If it's a relative path (e.g., starts with backend/uploads or /backend/uploads)
-    const baseUrl = 'http://localhost:3000/uploads';
+    const baseUrl = '/api/uploads';
     return `${baseUrl}${u.startsWith('/') ? '' : '/'}${u}`;
   };
 
@@ -205,6 +206,7 @@ const Superadmin = () => {
   const [selectedITR, setSelectedITR] = useState(null);
   const [showITRFlowModal, setShowITRFlowModal] = useState(false);
   const [selectedITRFlow, setSelectedITRFlow] = useState(null);
+  const [itrFlowHistory, setItrFlowHistory] = useState(null);
   const [newFileCharge, setNewFileCharge] = useState('');
   const [showDocumentModal, setShowDocumentModal] = useState(false);
   const [selectedDocument, setSelectedDocument] = useState(null);
@@ -217,6 +219,229 @@ const Superadmin = () => {
   const [selectedCAForView, setSelectedCAForView] = useState(null);
   const [showSubadminViewModal, setShowSubadminViewModal] = useState(false);
   const [selectedSubadminForView, setSelectedSubadminForView] = useState(null);
+  const [subadminItrPermissions, setSubadminItrPermissions] = useState(null);
+  const [isRejectOpen, setIsRejectOpen] = useState(false);
+  const [selectedForReject, setSelectedForReject] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectType, setRejectType] = useState('reason_only'); // 'reason_only' or 'reason_extra'
+  const [extraCharge, setExtraCharge] = useState('');
+  const [rejectChecked, setRejectChecked] = useState(false);
+  const [subadminSearchQuery, setSubadminSearchQuery] = useState('');
+  const [caSearchQuery, setCaSearchQuery] = useState('');
+  const [customerSearchQuery, setCustomerSearchQuery] = useState('');
+  const [itrSearchQuery, setItrSearchQuery] = useState('');
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [itrHistoryData, setItrHistoryData] = useState(null);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [paymentSearchQuery, setPaymentSearchQuery] = useState('');
+  const [paymentFilters, setPaymentFilters] = useState({ mobile: '', pan: '', agent: '', method: '' });
+  const [revenueTab, setRevenueTab] = useState('daily');
+
+  const filteredPayments = useMemo(() => {
+    return payments.filter(payment => {
+      const searchStr = `${payment.customer_name} ${payment.customer_pan} ${payment.customer_mobile} ${payment.agent_name}`.toLowerCase();
+      const matchesSearch = searchStr.includes(paymentSearchQuery.toLowerCase());
+
+      const matchesMobile = !paymentFilters.mobile || payment.customer_mobile?.includes(paymentFilters.mobile);
+      const matchesPAN = !paymentFilters.pan || payment.customer_pan?.toLowerCase().includes(paymentFilters.pan.toLowerCase());
+      const matchesAgent = !paymentFilters.agent || payment.agent_name?.toLowerCase().includes(paymentFilters.agent.toLowerCase());
+      const matchesMethod = !paymentFilters.method || payment.payment_method === paymentFilters.method;
+      return matchesSearch && matchesMobile && matchesPAN && matchesAgent && matchesMethod;
+    });
+  }, [payments, paymentSearchQuery, paymentFilters]);
+
+  const revenueStats = useMemo(() => {
+    const stats = {
+      daily: [],
+      weekly: [],
+      monthly: [],
+      yearly: [],
+      methodDistribution: []
+    };
+
+    if (!payments.length) return stats;
+
+    const now = new Date();
+
+    // Daily (Last 7 days)
+    const dailyMap = new Map();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(d.getDate() - i);
+      const key = d.toISOString().split('T')[0];
+      dailyMap.set(key, 0);
+    }
+
+    // Weekly (Last 4 weeks)
+    const weeklyMap = new Map();
+    for (let i = 3; i >= 0; i--) {
+      const d = new Date(now);
+      d.setDate(d.getDate() - (i * 7));
+      // Get week start (Sunday)
+      d.setDate(d.getDate() - d.getDay());
+      const key = `Week ${d.getDate()}/${d.getMonth() + 1}`;
+      weeklyMap.set(key, 0);
+    }
+
+    // Monthly (Last 12 months)
+    const monthlyMap = new Map();
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = d.toLocaleString('default', { month: 'short', year: '2-digit' });
+      monthlyMap.set(key, 0);
+    }
+
+    // Yearly (Last 5 years)
+    const yearlyMap = new Map();
+    for (let i = 4; i >= 0; i--) {
+      const key = (now.getFullYear() - i).toString();
+      yearlyMap.set(key, 0);
+    }
+
+    const methodMap = new Map();
+
+    payments.forEach(p => {
+      if (!p.paid) return;
+      const amount = parseFloat(p.amount) || 0;
+      const date = new Date(p.created_at);
+
+      // Daily
+      const dKey = date.toISOString().split('T')[0];
+      if (dailyMap.has(dKey)) dailyMap.set(dKey, dailyMap.get(dKey) + amount);
+
+      // Weekly
+      const wD = new Date(date);
+      wD.setDate(wD.getDate() - wD.getDay());
+      const wKey = `Week ${wD.getDate()}/${wD.getMonth() + 1}`;
+      if (weeklyMap.has(wKey)) weeklyMap.set(wKey, weeklyMap.get(wKey) + amount);
+
+      // Monthly
+      const mKey = date.toLocaleString('default', { month: 'short', year: '2-digit' });
+      if (monthlyMap.has(mKey)) monthlyMap.set(mKey, monthlyMap.get(mKey) + amount);
+
+      // Yearly
+      const yKey = date.getFullYear().toString();
+      if (yearlyMap.has(yKey)) yearlyMap.set(yKey, yearlyMap.get(yKey) + amount);
+
+      // Method
+      const method = p.payment_method || 'other';
+      methodMap.set(method, (methodMap.get(method) || 0) + amount);
+    });
+
+    stats.daily = Array.from(dailyMap).map(([name, value]) => ({ name, value }));
+    stats.weekly = Array.from(weeklyMap).map(([name, value]) => ({ name, value }));
+    stats.monthly = Array.from(monthlyMap).map(([name, value]) => ({ name, value }));
+    stats.yearly = Array.from(yearlyMap).map(([name, value]) => ({ name, value }));
+    stats.methodDistribution = Array.from(methodMap).map(([name, value]) => ({ name, value }));
+
+    return stats;
+  }, [payments]);
+
+  const dashboardAnalytics = useMemo(() => {
+    const stats = {
+      verification: {
+        agents: [
+          { name: 'Verified', value: agents.filter(a => a.isagent === 'verified').length },
+          { name: 'Unverified', value: agents.filter(a => a.isagent !== 'verified').length }
+        ],
+        cas: [
+          { name: 'Active', value: cas.filter(c => c.isca).length },
+          { name: 'Inactive', value: cas.filter(c => !c.isca).length }
+        ],
+        subadmins: [
+          { name: 'Active', value: subadmins.filter(s => s.issubadmin).length },
+          { name: 'Inactive', value: subadmins.filter(s => !s.issubadmin).length }
+        ],
+        customers: [
+          { name: 'Active', value: customers.length },
+          { name: 'Inactive', value: 0 }
+        ]
+      },
+      itrAY: [],
+      itr2025Count: itrs.filter(i => i.asst_year === '2025-26').length,
+      itrStatus: [
+        { name: 'Pending', value: itrs.filter(i => i.status !== 'completed' && i.status !== 'rejected').length },
+        { name: 'Completed', value: itrs.filter(i => i.status === 'completed').length },
+        { name: 'Rejected', value: itrs.filter(i => i.status === 'rejected').length },
+      ],
+      revenueGrowth: revenueStats.monthly.slice(-6)
+    };
+
+    const ayMap = {};
+    itrs.forEach(i => {
+      const ay = i.asst_year || 'N/A';
+      ayMap[ay] = (ayMap[ay] || 0) + 1;
+    });
+    stats.itrAY = Object.entries(ayMap).map(([name, value]) => ({ name, value })).sort((a, b) => b.name.localeCompare(a.name));
+
+    return stats;
+  }, [agents, cas, subadmins, itrs, revenueStats, customers]);
+
+  const reportsAnalytics = useMemo(() => {
+    return {
+      entityDistribution: [
+        { name: 'Agents', value: agents.length, color: '#6366f1' },
+        { name: 'Subadmins', value: subadmins.length, color: '#10b981' },
+        { name: 'CAs', value: cas.length, color: '#8b5cf6' },
+        { name: 'Customers', value: customers.length, color: '#f59e0b' },
+      ],
+      itrPerformance: [
+        { name: 'Pending', count: dashboardStats.itrpending || 0 },
+        { name: 'Completed', count: dashboardStats.itrcompleted || 0 },
+      ],
+      financialSummary: [
+        { name: 'Payments', count: payments.length },
+        { name: 'Revenue (k)', count: (dashboardStats.totalRevenue / 1000) || 0 },
+      ]
+    };
+  }, [agents, subadmins, cas, customers, dashboardStats, payments]);
+
+  const DashboardCard = ({ title, value, icon, color, onClick }) => (
+    <div
+      onClick={onClick}
+      className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 hover:shadow-md transition-all cursor-pointer group flex items-center gap-6"
+    >
+      <div className={`${color} w-14 h-14 rounded-2xl flex items-center justify-center text-white text-2xl shadow-lg group-hover:scale-110 transition-transform`}>
+        {icon}
+      </div>
+      <div>
+        <h4 className="text-gray-500 text-xs font-bold uppercase tracking-wider mb-1">{title}</h4>
+        <div className="text-3xl font-black text-gray-800">{value}</div>
+      </div>
+    </div>
+  );
+
+  const handleRejectITR = async () => {
+    if (!rejectReason) {
+      alert('Please provide a reason for rejection');
+      return;
+    }
+    if (rejectType === 'reason_extra' && (!extraCharge || isNaN(extraCharge))) {
+      alert('Please provide a valid extra charge amount');
+      return;
+    }
+    if (!rejectChecked) {
+      alert('Please confirm the rejection by checking the box');
+      return;
+    }
+
+    try {
+      await rejectITR(selectedForReject.id, rejectReason, rejectType === 'reason_extra' ? parseFloat(extraCharge) : null);
+      // Refresh ITRs list
+      const itrsData = await getITRs();
+      setItrs(itrsData);
+      setIsRejectOpen(false);
+      setSelectedForReject(null);
+      setRejectReason('');
+      setRejectType('reason_only');
+      setExtraCharge('');
+      setRejectChecked(false);
+      alert('ITR rejected successfully');
+    } catch (error) {
+      console.error('Error rejecting ITR:', error);
+      alert('Failed to reject ITR');
+    }
+  };
 
   const handleUpdateFileCharge = async () => {
     if (!newFileCharge || isNaN(newFileCharge)) {
@@ -232,8 +457,187 @@ const Superadmin = () => {
       alert('File charge updated successfully');
     } catch (error) {
       console.error('Error updating file charge:', error);
-      alert('Failed to update file charge');
     }
+  };
+
+  const ReportTable = ({ title, icon, data, columns, onViewAll }) => (
+    <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden flex flex-col">
+      <div className="px-8 py-6 border-b border-gray-50 flex justify-between items-center bg-gray-50/50">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center text-indigo-600 shadow-sm">
+            <i className={`fas ${icon}`}></i>
+          </div>
+          <h3 className="text-lg font-black text-gray-800 tracking-tight">{title}</h3>
+        </div>
+        <button
+          onClick={onViewAll}
+          className="text-[10px] font-black text-indigo-600 hover:text-indigo-800 uppercase tracking-widest transition-colors"
+        >
+          View All
+        </button>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full">
+          <thead>
+            <tr className="bg-white">
+              {columns.map((col, idx) => (
+                <th key={idx} className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                  {col.header}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-50">
+            {data.map((row, rowIdx) => (
+              <tr key={rowIdx} className="hover:bg-indigo-50/30 transition-colors group">
+                {columns.map((col, colIdx) => (
+                  <td key={colIdx} className="px-8 py-4 whitespace-nowrap">
+                    {col.badge ? (
+                      <span className={`px-3 py-1 text-[10px] font-black rounded-full uppercase tracking-widest ${(row[col.key] === 'verified' || row[col.key] === true || col.constant === 'Active')
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-amber-100 text-amber-700'
+                        }`}>
+                        {col.constant || (col.boolean ? (row[col.key] ? 'Active' : 'Inactive') : row[col.key])}
+                      </span>
+                    ) : col.currency ? (
+                      <div className="text-sm font-bold text-gray-700 italic">₹{(row[col.key] || 0).toLocaleString()}</div>
+                    ) : col.array ? (
+                      <div className="flex flex-wrap gap-1">
+                        {row[col.key]?.slice(0, 2).map((item, i) => (
+                          <span key={i} className="px-1.5 py-0.5 bg-gray-100 rounded-[4px] text-[9px] font-bold text-gray-500">{item}</span>
+                        ))}
+                        {row[col.key]?.length > 2 && <span className="text-[9px] text-gray-400">+{row[col.key].length - 2}</span>}
+                      </div>
+                    ) : (
+                      <div className={`text-sm ${col.bold ? 'font-black text-gray-800' : 'font-medium text-gray-500'}`}>
+                        {row[col.key] || 'N/A'}
+                      </div>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+
+  const PaymentHistoryModal = ({ isOpen, onClose, historyData, loading }) => {
+    if (!isOpen) return null;
+
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60]">
+        <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden">
+          <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+            <div>
+              <h3 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+                <i className="fas fa-history text-purple-600"></i>
+                ITR Payment & Rejection History
+              </h3>
+              {historyData && (
+                <p className="text-xs text-gray-500 mt-1">
+                  ITR ID: #{historyData.itrDetails.itrId} | Asst. Year: {historyData.itrDetails.asst_year}
+                </p>
+              )}
+            </div>
+            <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
+              <i className="fas fa-times text-xl"></i>
+            </button>
+          </div>
+
+          <div className="p-6 overflow-y-auto flex-1 bg-white">
+            {loading ? (
+              <div className="flex flex-col items-center justify-center py-10">
+                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-600 mb-4"></div>
+                <p className="text-gray-500">Loading history...</p>
+              </div>
+            ) : historyData && historyData.history.length > 0 ? (
+              <div className="relative">
+                {/* Timeline vertical line */}
+                <div className="absolute left-4 top-2 bottom-2 w-0.5 bg-gray-200"></div>
+
+                <div className="space-y-8">
+                  {historyData.history.map((item, idx) => (
+                    <div key={idx} className="relative pl-10">
+                      {/* Timeline dot */}
+                      <div className={`absolute left-0 w-8 h-8 rounded-full flex items-center justify-center z-10 -ml-0
+                        ${item.type === 'payment' ? 'bg-green-100' : 'bg-red-100'}`}>
+                        <i className={`fas ${item.type === 'payment' ? 'fa-wallet text-green-600' : 'fa-exclamation-circle text-red-600'} text-xs`}></i>
+                      </div>
+
+                      <div className={`p-4 rounded-lg border shadow-sm
+                        ${item.type === 'payment' ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
+                        <div className="flex justify-between items-start mb-2">
+                          <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full
+                            ${item.type === 'payment' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>
+                            {item.type === 'payment' ? (item.amount > 0 ? 'Payment Received' : 'Payment Status') : 'Rejection Recorded'}
+                          </span>
+                          <span className="text-xs text-gray-500">
+                            {new Date(item.created_at).toLocaleString()}
+                          </span>
+                        </div>
+
+                        {item.type === 'payment' ? (
+                          <div className="space-y-1">
+                            <div className="flex justify-between">
+                              <span className="text-sm font-semibold text-gray-700">Amount:</span>
+                              <span className="text-sm font-bold text-green-700">₹{item.amount}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-sm text-gray-600">Method:</span>
+                              <span className="text-sm font-medium text-gray-700 capitalize">{item.payment_method}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span className="text-sm text-gray-600">Status:</span>
+                              <span className={`text-sm font-bold ${item.paid ? 'text-green-600' : 'text-red-600'}`}>
+                                {item.paid ? 'Success' : 'Pending'}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <div className="flex justify-between items-center mb-1">
+                              <span className="text-sm font-semibold text-gray-700">Rejected by:</span>
+                              <span className="text-xs font-bold uppercase px-2 py-0.5 rounded bg-gray-200 text-gray-700">
+                                {item.rejected_by_type === 'subadmin' ? 'Subadmin' : 'CA'}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-sm font-semibold text-gray-700 block mb-1">Reason:</span>
+                              <p className="text-sm text-gray-600 bg-white p-2 rounded border border-red-50 italic">
+                                "{item.reason}"
+                              </p>
+                            </div>
+                            {item.extra_charge && (
+                              <div className="flex justify-between items-center bg-red-100 px-3 py-1 rounded">
+                                <span className="text-xs font-bold text-red-700 uppercase tracking-wider">Extra Charge Set:</span>
+                                <span className="text-sm font-bold text-red-700">₹{item.extra_charge}</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="text-center py-10">
+                <i className="fas fa-info-circle text-4xl text-gray-300 mb-4"></i>
+                <p className="text-gray-500">No payment or rejection history found for this ITR.</p>
+              </div>
+            )}
+          </div>
+
+          <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex justify-end">
+            <button onClick={onClose} className="px-6 py-2 bg-purple-600 text-white font-bold rounded-lg hover:bg-purple-700 transition-colors shadow-md">
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   useEffect(() => {
@@ -422,9 +826,25 @@ const Superadmin = () => {
     setShowCAViewModal(true);
   };
 
-  const handleViewSubadmin = (subadmin) => {
+  const handleViewSubadmin = async (subadmin) => {
     setSelectedSubadminForView(subadmin);
     setShowSubadminViewModal(true);
+    try {
+      const permissions = await getSubadminItrPermissions(subadmin.id);
+      setSubadminItrPermissions(permissions);
+    } catch (error) {
+      console.error('Error fetching ITR permissions:', error);
+    }
+  };
+
+  const handleToggleItrPermission = async (subadminId, field) => {
+    try {
+      const updatedPermissions = await toggleSubadminItrPermission(subadminId, field);
+      setSubadminItrPermissions(updatedPermissions);
+    } catch (error) {
+      console.error('Error toggling ITR permission:', error);
+      alert('Failed to update permission');
+    }
   };
 
   const handleCreateSubadmin = async () => {
@@ -779,303 +1199,245 @@ const Superadmin = () => {
   };
 
   const renderDashboard = () => (
-    <div className="max-w-7xl mx-auto py-2 sm:px-6 lg:px-4">
-      <div className="px-4 py-6 sm:px-0">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {/* Dashboard Cards */}
-          <div onClick={() => setActiveSection('agents')} className="bg-white overflow-hidden hover:bg-gray-50 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer shadow rounded-lg">
-            <div className="p-5">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
-                  <div className="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center">
-                    <span className="text-white"><IoIosPerson /></span>
-                  </div>
-                </div>
-                <div className="ml-5 w-0 flex-1">
-                  <dl>
-                    <dt className="text-sm font-medium text-gray-500 truncate">Total Agents</dt>
-                    <dd className="text-lg font-medium text-gray-900">{agents.length}</dd>
-                  </dl>
-                </div>
+    <div className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8 bg-gray-50/30">
+      <div className="flex flex-col gap-10">
+        {/* Header Section */}
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-black text-gray-900 leading-tight">Superadmin Dashboard</h1>
+            <p className="text-gray-500 font-medium">System-wide performance and user analytics overview.</p>
+          </div>
+          <div className="bg-white px-4 py-2 rounded-xl shadow-sm border border-gray-100 flex items-center gap-3">
+            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+            <span className="text-xs font-bold text-gray-600 uppercase tracking-widest">System Online</span>
+          </div>
+        </div>
+
+        {/* Top Highlight Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <DashboardCard
+            title="Total Agents"
+            value={agents.length}
+            icon={<i className="fas fa-users"></i>}
+            color="bg-gradient-to-br from-blue-500 to-indigo-600"
+            onClick={() => setActiveSection('agents')}
+          />
+          <DashboardCard
+            title="Active Subadmins"
+            value={subadmins.filter(s => s.issubadmin).length}
+            icon={<i className="fas fa-user-shield"></i>}
+            color="bg-gradient-to-br from-green-500 to-emerald-600"
+            onClick={() => setActiveSection('subadmins')}
+          />
+          <DashboardCard
+            title="Chartered Accountants"
+            value={cas.length}
+            icon={<i className="fas fa-user-tie"></i>}
+            color="bg-gradient-to-br from-purple-500 to-violet-600"
+            onClick={() => setActiveSection('cas')}
+          />
+          <DashboardCard
+            title="Total ITR Cases"
+            value={itrs.length}
+            icon={<i className="fas fa-file-invoice-dollar"></i>}
+            color="bg-gradient-to-br from-amber-500 to-orange-600"
+            onClick={() => setActiveSection('itr')}
+          />
+        </div>
+
+        {/* Analytics Section */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* ITR Breakdown */}
+          <div className="lg:col-span-2 bg-white p-8 rounded-3xl shadow-sm border border-gray-100">
+            <div className="flex justify-between items-center mb-10">
+              <h3 className="text-xl font-bold text-gray-800">ITR Performance Metrics</h3>
+              <div className="flex gap-2">
+                <span className="flex items-center gap-1.5 text-[10px] font-bold text-gray-400 uppercase">
+                  <span className="w-2 h-2 rounded-full bg-indigo-500"></span> Status Breakdown
+                </span>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 h-80">
+              <div className="h-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={dashboardAnalytics.itrStatus}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
+                    <XAxis dataKey="name" tick={{ fontSize: 10, fontWeight: 700 }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={{ borderRadius: '15px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }} />
+                    <Bar dataKey="value" radius={[6, 6, 0, 0]} barSize={40}>
+                      {dashboardAnalytics.itrStatus.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.name === 'Completed' ? '#10b981' : entry.name === 'Rejected' ? '#ef4444' : '#6366f1'} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="h-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={dashboardAnalytics.itrAY}
+                      innerRadius={60}
+                      outerRadius={85}
+                      paddingAngle={5}
+                      dataKey="value"
+                      label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                    >
+                      {dashboardAnalytics.itrAY.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip contentStyle={{ borderRadius: '15px' }} />
+                    <Legend verticalAlign="bottom" height={36} />
+                  </PieChart>
+                </ResponsiveContainer>
               </div>
             </div>
           </div>
 
-          <div onClick={() => setActiveSection('subadmins')} className="bg-white overflow-hidden hover:bg-gray-50 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer shadow rounded-lg">
-            <div className="p-5">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
-                  <div className="w-10 h-10 bg-green-500 rounded-full flex items-center justify-center">
-                    <span className="text-white"><IoIosPerson /></span>
-                  </div>
-                </div>
-                <div className="ml-5 w-0 flex-1">
-                  <dl>
-                    <dt className="text-sm font-medium text-gray-500 truncate">Total Subadmins</dt>
-                    <dd className="text-lg font-medium text-gray-900">{subadmins.length}</dd>
-                  </dl>
-                </div>
-              </div>
-            </div>
-          </div>
+          {/* User Verification Pie Charts */}
+          <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 flex flex-col">
+            <h3 className="text-xl font-bold text-gray-800 mb-2">User Verifications</h3>
+            <p className="text-xs text-gray-400 font-bold uppercase tracking-wider mb-8">Verification split by Role</p>
 
-          <div onClick={() => setActiveSection('cas')} className="bg-white overflow-hidden hover:bg-gray-50 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer shadow rounded-lg">
-            <div className="p-5">
-              <div className="flex items-center">
-                <div className="flex-shrink-0">
-                  <div className="w-10 h-10 bg-purple-500 rounded-full flex items-center justify-center">
-                    <span className="text-white"><IoIosPerson /></span>
+            <div className="flex-1 grid grid-cols-1 gap-6 overflow-y-auto pr-2">
+              {Object.entries(dashboardAnalytics.verification).map(([role, data]) => (
+                <div key={role} className="flex flex-col border-b border-gray-50 pb-4 last:border-0">
+                  <div className="flex justify-between items-center mb-2 px-2">
+                    <span className="text-sm font-bold text-gray-700 capitalize">{role}</span>
+                    <span className="text-xs font-bold text-indigo-600">{(data[0].value / (data[0].value + data[1].value) * 100 || 0).toFixed(0)}% Verified</span>
+                  </div>
+                  <div className="h-24">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={data}
+                          innerRadius={25}
+                          outerRadius={40}
+                          paddingAngle={5}
+                          dataKey="value"
+                        >
+                          <Cell fill="#10b981" />
+                          <Cell fill="#f1f5f9" />
+                        </Pie>
+                        <Tooltip contentStyle={{ borderRadius: '10px', fontSize: '10px' }} />
+                      </PieChart>
+                    </ResponsiveContainer>
                   </div>
                 </div>
-                <div className="ml-5 w-0 flex-1">
-                  <dl>
-                    <dt className="text-sm font-medium text-gray-500 truncate">Total CAs</dt>
-                    <dd className="text-lg font-medium text-gray-900">{cas.length}</dd>
-                  </dl>
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         </div>
 
-        {/* Management Sections */}
-        <div className="mt-8 grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white shadow rounded-lg">
-            <div className="px-4 py-5 sm:p-6">
-              <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Manage Users</h3>
-              <div className="space-y-3">
-                <button
-                  onClick={() => handleSectionChange('agents')}
-                  className="w-full bg-blue-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-blue-700 text-white px-4 py-2 rounded-md text-sm font-medium"
-                >
-                  View All Agents
-                </button>
-                <button
-                  onClick={() => handleSectionChange('wallets')}
-                  className="w-full bg-yellow-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-yellow-700 text-white px-4 py-2 rounded-md text-sm font-medium"
-                >
-                  Manage Wallets
-                </button>
-                <button
-                  onClick={() => handleSectionChange('subadmins')}
-                  className="w-full bg-green-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm font-medium"
-                >
-                  View All Subadmins
-                </button>
-                <button
-                  onClick={() => handleSectionChange('cas')}
-                  className="w-full bg-purple-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-purple-700 text-white px-4 py-2 rounded-md text-sm font-medium"
-                >
-                  View All CAs
-                </button>
+        {/* Management Quick Links */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          {[
+            { label: 'Manage Wallets', icon: 'fa-wallet', section: 'wallets', color: 'hover:bg-amber-600 bg-amber-500' },
+            { label: 'System Settings', icon: 'fa-cog', section: 'settings', color: 'hover:bg-gray-700 bg-gray-600' },
+            { label: 'Communications', icon: 'fa-envelope', section: 'messages', color: 'hover:bg-indigo-600 bg-indigo-500' },
+            { label: 'Revenue Logs', icon: 'fa-chart-line', section: 'payments', color: 'hover:bg-purple-600 bg-purple-500' },
+          ].map((link, idx) => (
+            <button
+              key={idx}
+              onClick={() => handleSectionChange(link.section)}
+              className={`${link.color} text-white p-4 rounded-2xl flex items-center justify-between group transition-all transform hover:-translate-y-1 shadow-lg`}
+            >
+              <div className="flex items-center gap-3">
+                <i className={`fas ${link.icon} text-lg`}></i>
+                <span className="font-bold text-sm tracking-tight">{link.label}</span>
               </div>
-            </div>
-          </div>
-
-          <div className="bg-white shadow rounded-lg">
-            <div className="px-4 py-5 sm:p-6">
-              <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">System Settings</h3>
-              <div className="space-y-3">
-                <button
-                  onClick={() => handleSectionChange('customers')}
-                  className="w-full bg-gray-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-gray-700 text-white px-4 py-2 rounded-md text-sm font-medium"
-                >
-                  View Customers
-                </button>
-                <button
-                  onClick={() => handleSectionChange('payments')}
-                  className="w-full bg-yellow-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-yellow-700 text-white px-4 py-2 rounded-md text-sm font-medium"
-                >
-                  View Payments
-                </button>
-                <button
-                  onClick={() => handleSectionChange('messages')}
-                  className="w-full bg-indigo-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-indigo-700 text-white px-4 py-2 rounded-md text-sm font-medium"
-                >
-                  View Messages
-                </button>
-                <button
-                  onClick={() => handleSectionChange('itr')}
-                  className="w-full bg-teal-600 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer hover:bg-teal-700 text-white px-4 py-2 rounded-md text-sm font-medium"
-                >
-                  View ITRs
-                </button>
-              </div>
-            </div>
-          </div>
+              <i className="fas fa-chevron-right text-xs opacity-0 group-hover:opacity-100 transition-opacity"></i>
+            </button>
+          ))}
         </div>
 
-        {/* Recent Reports Data */}
-        <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
-          {/* Recent Agents */}
-          <div className="bg-white rounded-2xl shadow-xl overflow-hidden hover:shadow-2xl transition-shadow duration-300 border border-gray-100">
-            <div className="px-6 py-5 bg-gradient-to-r from-purple-50 to-white border-b border-gray-100">
-              <h3 className="text-lg font-bold text-gray-800">Recent Agents</h3>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-100">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Name</th>
-                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Mobile</th>
-                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-gray-50">
-                  {agents.slice(0, 5).map((agent) => (
-                    <tr key={agent.id} className="group hover:bg-purple-50 transition-all duration-300 hover:scale-[1.02] cursor-pointer">
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-700 group-hover:text-purple-700 transition-colors">
-                        {agent.name}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                        {agent.mobile_no}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full shadow-sm ${agent.isagent === 'verified'
-                          ? 'bg-green-100 text-green-700 border border-green-200'
-                          : 'bg-red-100 text-red-700 border border-red-200'
-                          }`}>
-                          {agent.isagent === 'verified' ? 'Verified' : 'Unverified'}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {agents.length === 0 && (
-                <div className="text-center py-8 text-gray-400 text-sm">No agents found</div>
-              )}
-            </div>
-          </div>
-
-          {/* Recent Subadmins */}
-          <div className="bg-white rounded-2xl shadow-xl overflow-hidden hover:shadow-2xl transition-shadow duration-300 border border-gray-100">
-            <div className="px-6 py-5 bg-gradient-to-r from-blue-50 to-white border-b border-gray-100">
-              <h3 className="text-lg font-bold text-gray-800">Recent Subadmins</h3>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-100">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Username</th>
-                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
-                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Role</th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-gray-50">
-                  {subadmins.slice(0, 5).map((subadmin) => (
-                    <tr key={subadmin.id} className="group hover:bg-blue-50 transition-all duration-300 hover:scale-[1.02] cursor-pointer">
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-700 group-hover:text-blue-700 transition-colors">
-                        {subadmin.username}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full shadow-sm ${subadmin.issubadmin
-                          ? 'bg-green-100 text-green-700 border border-green-200'
-                          : 'bg-gray-100 text-gray-700 border border-gray-200'
-                          }`}>
-                          {subadmin.issubadmin ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                        Subadmin
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {subadmins.length === 0 && (
-                <div className="text-center py-8 text-gray-400 text-sm">No subadmins found</div>
-              )}
-            </div>
-          </div>
-
-          {/* Recent CAs */}
-          <div className="bg-white rounded-2xl shadow-xl overflow-hidden hover:shadow-2xl transition-shadow duration-300 border border-gray-100">
-            <div className="px-6 py-5 bg-gradient-to-r from-orange-50 to-white border-b border-gray-100">
-              <h3 className="text-lg font-bold text-gray-800">Recent CAs</h3>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-100">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Name</th>
-                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Email</th>
-                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-gray-50">
-                  {cas.slice(0, 5).map((ca) => (
-                    <tr key={ca.id} className="group hover:bg-orange-50 transition-all duration-300 hover:scale-[1.02] cursor-pointer">
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-700 group-hover:text-orange-700 transition-colors">
-                        {ca.name}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                        {ca.email}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full shadow-sm ${ca.isca
-                          ? 'bg-green-100 text-green-700 border border-green-200'
-                          : 'bg-gray-100 text-gray-700 border border-gray-200'
-                          }`}>
-                          {ca.isca ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {cas.length === 0 && (
-                <div className="text-center py-8 text-gray-400 text-sm">No CAs found</div>
-              )}
-            </div>
-          </div>
-
+        {/* Recent Activity Mini-Tables */}
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
           {/* Recent ITRs */}
-          <div className="bg-white rounded-2xl shadow-xl overflow-hidden hover:shadow-2xl transition-shadow duration-300 border border-gray-100">
-            <div className="px-6 py-5 bg-gradient-to-r from-teal-50 to-white border-b border-gray-100">
-              <h3 className="text-lg font-bold text-gray-800">Recent ITRs</h3>
+          <div className="xl:col-span-2 bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
+            <div className="px-8 py-6 border-b border-gray-50 flex justify-between items-center bg-gray-50/50">
+              <h3 className="text-lg font-black text-gray-800">Recent ITR Applications</h3>
+              <button onClick={() => setActiveSection('itr')} className="text-xs font-black text-indigo-600 hover:text-indigo-800 uppercase tracking-widest">View All</button>
             </div>
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-100">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">ID</th>
-                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Customer Name</th>
-                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
-                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Agent ID</th>
-                    <th className="px-6 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Created At</th>
+              <table className="w-full">
+                <thead>
+                  <tr className="bg-white">
+                    <th className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">ID</th>
+                    <th className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">Customer</th>
+                    <th className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">AY</th>
+                    <th className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</th>
+                    <th className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">Date</th>
                   </tr>
                 </thead>
-                <tbody className="bg-white divide-y divide-gray-50">
-                  {itrs.slice(0, 5).map((itr) => (
-                    <tr key={itr.id} className="group hover:bg-teal-50 transition-all duration-300 hover:scale-[1.02] cursor-pointer">
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-700 group-hover:text-teal-700 transition-colors">
-                        {itr.id}
+                <tbody className="divide-y divide-gray-50">
+                  {itrs.slice(0, 6).map((itr) => (
+                    <tr key={itr.id} className="hover:bg-indigo-50/30 transition-colors group">
+                      <td className="px-8 py-4 whitespace-nowrap text-sm font-bold text-gray-800">#{itr.id}</td>
+                      <td className="px-8 py-4 whitespace-nowrap">
+                        <div className="text-sm font-bold text-gray-700">{itr.customer_name || 'N/A'}</div>
+                        <div className="text-[10px] text-gray-400 font-medium">Agent ID: {itr.agent_id}</div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                        {itr.customer_name || 'N/A'}
+                      <td className="px-8 py-4 whitespace-nowrap">
+                        <span className="px-2 py-1 bg-gray-100 rounded text-[10px] font-black text-gray-600">{itr.asst_year}</span>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`px-3 py-1 inline-flex text-xs leading-5 font-bold rounded-full shadow-sm ${itr.status === 'completed'
-                          ? 'bg-green-100 text-green-700 border border-green-200'
-                          : 'bg-yellow-100 text-yellow-700 border border-yellow-200'
-                          }`}>
+                      <td className="px-8 py-4 whitespace-nowrap">
+                        <span className={`px-3 py-1 text-[10px] font-black rounded-full uppercase tracking-widest ${itr.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
                           {itr.status || 'Pending'}
                         </span>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                        {itr.agent_id || 'N/A'}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      <td className="px-8 py-4 whitespace-nowrap text-[11px] font-bold text-gray-500">
                         {new Date(itr.created_at).toLocaleDateString()}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              {itrs.length === 0 && (
-                <div className="text-center py-8 text-gray-400 text-sm">No ITRs found</div>
-              )}
+            </div>
+          </div>
+
+          {/* User Status Summary */}
+          <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden flex flex-col">
+            <div className="px-8 py-6 border-b border-gray-50 bg-gray-50/50">
+              <h3 className="text-lg font-black text-gray-800">Quick Stats</h3>
+            </div>
+            <div className="p-8 flex flex-col gap-6">
+              {[
+                { label: 'Verified Agents', count: dashboardAnalytics.verification.agents[0].value, total: agents.length, color: 'bg-indigo-600' },
+                { label: 'Active Subadmins', count: dashboardAnalytics.verification.subadmins[0].value, total: subadmins.length, color: 'bg-green-600' },
+                { label: 'Active CAs', count: dashboardAnalytics.verification.cas[0].value, total: cas.length, color: 'bg-purple-600' },
+              ].map((stat, i) => (
+                <div key={i} className="space-y-2">
+                  <div className="flex justify-between text-xs font-black uppercase tracking-widest">
+                    <span className="text-gray-500">{stat.label}</span>
+                    <span className="text-gray-800">{stat.count}/{stat.total}</span>
+                  </div>
+                  <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
+                    <div
+                      className={`${stat.color} h-full transition-all duration-1000`}
+                      style={{ width: `${(stat.count / stat.total) * 100 || 0}%` }}
+                    ></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-auto p-8 border-t border-gray-50">
+              <div className="flex items-center gap-4 text-xs font-black text-gray-400 uppercase tracking-widest mb-4">
+                <i className="fas fa-info-circle"></i>
+                System Utilization
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="bg-blue-50 p-4 rounded-2xl">
+                  <div className="text-[10px] font-bold text-blue-400 uppercase tracking-widest mb-1">Success Rate</div>
+                  <div className="text-xl font-black text-blue-900">{(itrs.filter(i => i.status === 'completed').length / (itrs.length || 1) * 100).toFixed(1)}%</div>
+                </div>
+                <div className="bg-amber-50 p-4 rounded-2xl">
+                  <div className="text-[10px] font-bold text-amber-400 uppercase tracking-widest mb-1">Avg Load</div>
+                  <div className="text-xl font-black text-amber-900">High</div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1105,7 +1467,7 @@ const Superadmin = () => {
                   onClick={() => setAgentFilter('all')}
                   className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${agentFilter === 'all' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
                 >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
                   <div className="text-white text-sm">Total Agents</div>
                   <div className="text-3xl font-bold text-white mb-1">{agents.length}</div>
                 </div>
@@ -1115,7 +1477,7 @@ const Superadmin = () => {
                   onClick={() => setAgentFilter('verified')}
                   className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${agentFilter === 'verified' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
                 >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
                   <div className="text-white text-sm">Verified Agents</div>
                   <div className="text-3xl font-bold text-white mb-1">{verifiedCount}</div>
                 </div>
@@ -1125,12 +1487,12 @@ const Superadmin = () => {
                   onClick={() => setAgentFilter('unverified')}
                   className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${agentFilter === 'unverified' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
                 >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
                   <div className="text-white text-sm">Unverified Agents</div>
                   <div className="text-3xl font-bold text-white mb-1">{unverifiedCount}</div>
                 </div>
                 <div className="bg-red-700 flex items-center px-2 gap-2 rounded-sm shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl" onClick={() => { navigate("/superadmin/wallets") }}>
-                  <div className="text-4xl mb-1 bg-red-300 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-4xl mb-1 bg-red-300 bg-clip-text text-transparent"></div>
                   <CiWallet className='text-3xl font-bold text-white mb-1 mt-1' />
                   <div className="text-white text-sm">Wallets</div>
                   {/* <div className="text-3xl font-bold text-white mb-1">1</div> */}
@@ -1143,7 +1505,7 @@ const Superadmin = () => {
               ) : filteredAgents.length === 0 ? (
                 <p>No agents match the selected filter.</p>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="">
                   <table className="min-w-full divide-y divide-gray-200">
                     <thead className="bg-gray-50">
                       <tr>
@@ -1211,10 +1573,10 @@ const Superadmin = () => {
 
     return (
       <div className="fixed z-10 mt-10 inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
-        <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+        <div className="flex items-end justify-center min-h-screen lg:pt-8 pt-4 lg:pl-[10rem]  px-4 pb-20 text-center sm:block sm:p-0">
           <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" aria-hidden="true" onClick={() => setShowSubadminViewModal(false)}></div>
           <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-          <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+          <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-4xl sm:w-full lg:max-w-5xl">
             <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
               <div className="sm:flex sm:items-start">
                 <div className="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left w-full">
@@ -1238,115 +1600,176 @@ const Superadmin = () => {
 
                     <div className="border-t pt-4">
                       <h4 className="font-medium mb-2">Actions</h4>
-                      <div className="grid grid-cols-2 gap-3">
-                        <button
-                          onClick={() => {
-                            handleEditSubadmin(selectedSubadminForView);
-                            setShowSubadminViewModal(false);
-                          }}
-                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:text-sm"
-                        >
-                          Edit Profile
-                        </button>
-                        <button
-                          onClick={async () => {
-                            try {
-                              await toggleSubadminStatus(selectedSubadminForView.id);
-                              // Refresh subadmins list
-                              const subadminsData = await getSubadmins();
-                              setSubadmins(subadminsData);
-                              const updatedSubadmin = subadminsData.find(s => s.id === selectedSubadminForView.id);
-                              if (updatedSubadmin) setSelectedSubadminForView(updatedSubadmin);
-                              alert(`Status ${updatedSubadmin?.issubadmin ? 'Enabled' : 'Disabled'}`);
-                            } catch (error) {
-                              console.error('Error toggling subadmin status:', error);
-                              alert('Failed to toggle subadmin status');
-                            }
-                          }}
-                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-yellow-50 text-base font-medium text-yellow-700 hover:bg-yellow-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-yellow-500 sm:text-sm"
-                        >
-                          Toggle Status
-                        </button>
-                        <button
-                          onClick={() => {
-                            handleManagePermissions(selectedSubadminForView);
-                            setShowSubadminViewModal(false);
-                          }}
-                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:text-sm"
-                        >
-                          Nav Permissions
-                        </button>
-                        {selectedSubadminForView.permissions.includes('manage_agents') && (
+                      <div className='flex gap-4'>
+                        <div className='bg-gray-50 p-2 flex flex-col w-[30%] gap-2'>
                           <button
                             onClick={() => {
-                              handleManageSubadminAgentPermissions(selectedSubadminForView);
+                              handleManagePermissions(selectedSubadminForView);
                               setShowSubadminViewModal(false);
                             }}
-                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:text-sm"
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:text-sm"
                           >
-                            Manage Agents
+                            Nav Permissions
                           </button>
-                        )}
-                        {selectedSubadminForView.permissions.includes('manage_itr') && (
+                          {selectedSubadminForView.permissions.includes('manage_agents') && (
+                            <button
+                              onClick={() => {
+                                handleManageSubadminAgentPermissions(selectedSubadminForView);
+                                setShowSubadminViewModal(false);
+                              }}
+                              className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:text-sm"
+                            >
+                              Manage Agents
+                            </button>
+                          )}
+                          {selectedSubadminForView.permissions.includes('manage_itr') && (
+                            <button
+                              onClick={() => {
+                                handleManageSubadminCustomerPermissions(selectedSubadminForView);
+                                setShowSubadminViewModal(false);
+                              }}
+                              className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:text-sm"
+                            >
+                              Manage Customers
+                            </button>
+                          )}
+                        </div>
+                        <div className="p-2 flex flex-col w-[70%] bg-gray-50 gap-2">
                           <button
                             onClick={() => {
-                              handleManageSubadminCustomerPermissions(selectedSubadminForView);
+                              handleEditSubadmin(selectedSubadminForView);
                               setShowSubadminViewModal(false);
                             }}
-                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:text-sm"
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:text-sm"
                           >
-                            Manage Customers
+                            Edit Profile
                           </button>
-                        )}
-                        <button
-                          onClick={() => {
-                            setSelectedSubadmin(selectedSubadminForView);
-                            setDuplicateForm({ username: '', password: '' });
-                            setShowDuplicateModal(true);
-                            setShowSubadminViewModal(false);
-                          }}
-                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:text-sm"
-                        >
-                          Duplicate
-                        </button>
-                        <button
-                          onClick={async () => {
-                            try {
-                              const passwordData = await getSubadminPassword(selectedSubadminForView.id);
+                          <button
+                            onClick={async () => {
+                              try {
+                                await toggleSubadminStatus(selectedSubadminForView.id);
+                                // Refresh subadmins list
+                                const subadminsData = await getSubadmins();
+                                setSubadmins(subadminsData);
+                                const updatedSubadmin = subadminsData.find(s => s.id === selectedSubadminForView.id);
+                                if (updatedSubadmin) setSelectedSubadminForView(updatedSubadmin);
+                                alert(`Status ${updatedSubadmin?.issubadmin ? 'Enabled' : 'Disabled'}`);
+                              } catch (error) {
+                                console.error('Error toggling subadmin status:', error);
+                                alert('Failed to toggle subadmin status');
+                              }
+                            }}
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-yellow-50 text-base font-medium text-yellow-700 hover:bg-yellow-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-yellow-500 sm:text-sm"
+                          >
+                            Toggle Status
+                          </button>
+
+
+
+                          <button
+                            onClick={() => {
                               setSelectedSubadmin(selectedSubadminForView);
-                              setViewPasswordData({ username: passwordData.username, password: passwordData.password });
-                              setShowViewPasswordModal(true);
-                              // Don't close main modal so they return to it? Or close it? Let's close it for now as ViewPassword is a modal too.
+                              setDuplicateForm({ username: '', password: '' });
+                              setShowDuplicateModal(true);
                               setShowSubadminViewModal(false);
-                            } catch (error) {
-                              console.error('Error fetching password:', error);
-                              alert('Failed to fetch password');
-                            }
-                          }}
-                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:text-sm"
-                        >
-                          View Password
-                        </button>
-                        <button
-                          onClick={() => {
-                            setSelectedSubadmin(selectedSubadminForView);
-                            setChangePasswordForm({ password: '' });
-                            setShowChangePasswordModal(true);
-                            setShowSubadminViewModal(false);
-                          }}
-                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-purple-50 text-base font-medium text-purple-700 hover:bg-purple-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 sm:text-sm"
-                        >
-                          Change Password
-                        </button>
-                        <button
-                          onClick={() => {
-                            handleDeleteSubadmin(selectedSubadminForView.id);
-                            setShowSubadminViewModal(false);
-                          }}
-                          className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-red-50 text-base font-medium text-red-700 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 sm:text-sm"
-                        >
-                          Delete Subadmin
-                        </button>
+                            }}
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:text-sm"
+                          >
+                            Duplicate
+                          </button>
+                          <button
+                            onClick={async () => {
+                              try {
+                                const passwordData = await getSubadminPassword(selectedSubadminForView.id);
+                                setSelectedSubadmin(selectedSubadminForView);
+                                setViewPasswordData({ username: passwordData.username, password: passwordData.password });
+                                setShowViewPasswordModal(true);
+                                // Don't close main modal so they return to it? Or close it? Let's close it for now as ViewPassword is a modal too.
+                                setShowSubadminViewModal(false);
+                              } catch (error) {
+                                console.error('Error fetching password:', error);
+                                alert('Failed to fetch password');
+                              }
+                            }}
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:text-sm"
+                          >
+                            View Password
+                          </button>
+                          <button
+                            onClick={() => {
+                              setSelectedSubadmin(selectedSubadminForView);
+                              setChangePasswordForm({ password: '' });
+                              setShowChangePasswordModal(true);
+                              setShowSubadminViewModal(false);
+                            }}
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-purple-50 text-base font-medium text-purple-700 hover:bg-purple-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 sm:text-sm"
+                          >
+                            Change Password
+                          </button>
+                          <button
+                            onClick={() => {
+                              handleDeleteSubadmin(selectedSubadminForView.id);
+                              setShowSubadminViewModal(false);
+                            }}
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-red-50 text-base font-medium text-red-700 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 sm:text-sm"
+                          >
+                            Delete Subadmin
+                          </button>
+                        </div></div>
+
+                      <div className="mt-6 border-t pt-4">
+                        <h4 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
+                          <i className="fas fa-shield-alt text-blue-600"></i>
+                          Detailed ITR Flow Permissions
+                        </h4>
+                        {!subadminItrPermissions ? (
+                          <div className="flex justify-center p-4">
+                            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                          </div>
+                        ) : (
+                          <div className="overflow-x-auto border rounded-lg">
+                            <table className="min-w-full divide-y divide-gray-200">
+                              <thead className="bg-gray-50">
+                                <tr>
+                                  <th className="px-3 py-2 text-left text-[10px] font-bold text-gray-500 uppercase">Sub-ID</th>
+                                  <th className="px-3 py-2 text-left text-[10px] font-bold text-gray-500 uppercase">Name</th>
+                                  {['pending', 'in_progress', 'e_verification', 'completed', 'rejected', 'flow', 'ca_change', 'recharge_not', 'itr_history'].map(field => (
+                                    <th key={field} className="px-2 py-2 text-center text-[10px] font-bold text-gray-500 uppercase whitespace-nowrap">
+                                      {field.replace('_', ' ').replace('not', 'notif')}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody className="bg-white divide-y divide-gray-200">
+                                <tr className="hover:bg-gray-50 transition-colors">
+                                  <td className="px-3 py-3 whitespace-nowrap text-xs font-semibold text-gray-900">
+                                    #{selectedSubadminForView.id}
+                                  </td>
+                                  <td className="px-3 py-3 whitespace-nowrap text-xs text-gray-600">
+                                    {selectedSubadminForView.username}
+                                  </td>
+                                  {['pending', 'in_progress', 'e_verification', 'completed', 'rejected', 'flow', 'ca_change', 'recharge_not', 'itr_history'].map((field) => (
+                                    <td key={field} className="px-2 py-3 text-center whitespace-nowrap">
+                                      <button
+                                        onClick={() => handleToggleItrPermission(selectedSubadminForView.id, field)}
+                                        className={`w-10 h-5 flex items-center rounded-full p-1 transition-all duration-200 ease-in-out mx-auto ${subadminItrPermissions[field] ? 'bg-green-500' : 'bg-red-400'
+                                          }`}
+                                      >
+                                        <div
+                                          className={`bg-white w-3 h-3 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${subadminItrPermissions[field] ? 'translate-x-5' : 'translate-x-0'
+                                            }`}
+                                        />
+                                      </button>
+                                    </td>
+                                  ))}
+                                </tr>
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                        <p className="mt-2 text-[10px] text-gray-500 italic">
+                          * Toggling these will immediately affect the subadmin's visibility and actions for corresponding ITR statuses.
+                        </p>
                       </div>
 
                       <div className="mt-4 border-t pt-4">
@@ -1393,52 +1816,66 @@ const Superadmin = () => {
       <div className="px-4 py-6 sm:px-0">
         <div className="bg-white shadow rounded-lg">
           <div className="px-4 py-5 sm:p-6">
-            <div className="flex justify-between items-center mb-4">
+            <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
               <h3 className="text-lg leading-6 font-medium text-gray-900">All Subadmins</h3>
+              <div className="flex flex-1 max-w-md relative group">
+                <i className="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-indigo-500 transition-colors"></i>
+                <input
+                  type="text"
+                  placeholder="Search subadmins by username..."
+                  className="w-full pl-11 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all placeholder:text-gray-400 font-medium"
+                  value={subadminSearchQuery}
+                  onChange={(e) => setSubadminSearchQuery(e.target.value)}
+                />
+              </div>
               <div className='flex'>
-                <div>
-
-                </div>
                 <button
                   onClick={openCreateModal}
-                  className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                  className="bg-green-600 hover:bg-green-700 text-white px-6 py-2.5 rounded-xl text-sm font-bold shadow-md hover:shadow-xl transition-all active:scale-95 flex items-center gap-2"
                 >
+                  <i className="fas fa-plus"></i>
                   Create Subadmin
-                </button></div>
+                </button>
+              </div>
             </div>
             {loading ? (
-              <p>Loading subadmins...</p>
+              <div className="flex flex-col items-center justify-center py-10">
+                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-indigo-600 mb-4"></div>
+                <p className="text-gray-500 font-medium">Loading subadmins...</p>
+              </div>
             ) : subadmins.length === 0 ? (
-              <p>No subadmins found.</p>
+              <p className="text-center py-10 text-gray-500 italic">No subadmins found.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
+              <div className="">
+                <table className="min-w-full divide-y divide-gray-100">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Username</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Username</th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
+                      <th className="px-6 py-4 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {subadmins.map((subadmin) => (
-                      <tr key={subadmin.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{subadmin.username}</td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${subadmin.issubadmin ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-                            {subadmin.issubadmin ? 'Active' : 'Inactive'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                          <button
-                            onClick={() => handleViewSubadmin(subadmin)}
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1 rounded-md text-sm"
-                          >
-                            View
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                  <tbody className="bg-white divide-y divide-gray-100">
+                    {subadmins
+                      .filter(s => s.username?.toLowerCase().includes(subadminSearchQuery.toLowerCase()))
+                      .map((subadmin) => (
+                        <tr key={subadmin.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{subadmin.username}</td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${subadmin.issubadmin ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                              {subadmin.issubadmin ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <button
+                              onClick={() => handleViewSubadmin(subadmin)}
+                              className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1 rounded-md text-sm"
+                            >
+                              View
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
@@ -1548,6 +1985,29 @@ const Superadmin = () => {
                             {selectedCAForView.reject ? 'Disable' : 'Enable'}
                           </button>
                         </div>
+
+                        <div className="flex items-center justify-between mt-4">
+                          <span className="text-sm font-medium text-gray-700">History Permission: <span className={selectedCAForView.history ? 'text-green-600' : 'text-red-600'}>{selectedCAForView.history ? 'Enabled' : 'Disabled'}</span></span>
+                          <button
+                            onClick={async () => {
+                              try {
+                                await toggleCaHistoryPermission(selectedCAForView.id);
+                                // Refresh CA list and update view
+                                const casData = await getCAs();
+                                setCas(casData);
+                                const updatedCA = casData.find(c => c.id === selectedCAForView.id);
+                                if (updatedCA) setSelectedCAForView(updatedCA);
+                                alert(`History permission ${updatedCA?.history ? 'enabled' : 'disabled'}`);
+                              } catch (error) {
+                                console.error('Error toggling history permission:', error);
+                                alert('Failed to toggle history permission');
+                              }
+                            }}
+                            className={`inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 text-base font-medium sm:text-sm ${selectedCAForView.history ? 'bg-red-50 text-red-700 hover:bg-red-100' : 'bg-green-50 text-green-700 hover:bg-green-100'}`}
+                          >
+                            {selectedCAForView.history ? 'Disable' : 'Enable'}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1575,50 +2035,69 @@ const Superadmin = () => {
       <div className="px-4 py-6 sm:px-0">
         <div className="bg-white shadow h-[100%] rounded-lg">
           <div className="px-4 py-5 sm:p-6">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg leading-6 font-medium text-gray-900">All CAs</h3>
+            <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
+              <h3 className="text-lg leading-6 font-medium text-gray-900">All Charted Accountants</h3>
+              <div className="flex flex-1 max-w-md relative group">
+                <i className="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-purple-500 transition-colors"></i>
+                <input
+                  type="text"
+                  placeholder="Search CAs by name or username..."
+                  className="w-full pl-11 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all placeholder:text-gray-400 font-medium"
+                  value={caSearchQuery}
+                  onChange={(e) => setCaSearchQuery(e.target.value)}
+                />
+              </div>
               <button
                 onClick={openCreateCAModal}
-                className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-md text-sm font-medium"
+                className="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2.5 rounded-xl text-sm font-bold shadow-md hover:shadow-xl transition-all active:scale-95 flex items-center gap-2"
               >
+                <i className="fas fa-plus"></i>
                 Create CA
               </button>
             </div>
             {loading ? (
-              <p>Loading CAs...</p>
+              <div className="flex flex-col items-center justify-center py-10">
+                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-600 mb-4"></div>
+                <p className="text-gray-500 font-medium">Loading CAs...</p>
+              </div>
             ) : cas.length === 0 ? (
-              <p>No CAs found.</p>
+              <p className="text-center py-10 text-gray-500 italic">No CAs found.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
+              <div className="">
+                <table className="min-w-full divide-y divide-gray-100">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Username</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Name</th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Username</th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
+                      <th className="px-6 py-4 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {cas.map((ca) => (
-                      <tr key={ca.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{ca.name}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.username}</td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${ca.isca ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-                            {ca.isca ? 'Active' : 'Inactive'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                          <button
-                            onClick={() => handleViewCA(ca)}
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1 rounded-md text-sm"
-                          >
-                            View
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                  <tbody className="bg-white divide-y divide-gray-50">
+                    {cas
+                      .filter(ca =>
+                        ca.name?.toLowerCase().includes(caSearchQuery.toLowerCase()) ||
+                        ca.username?.toLowerCase().includes(caSearchQuery.toLowerCase())
+                      )
+                      .map((ca) => (
+                        <tr key={ca.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{ca.name}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.username}</td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${ca.isca ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                              {ca.isca ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <button
+                              onClick={() => handleViewCA(ca)}
+                              className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1 rounded-md text-sm"
+                            >
+                              View
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
@@ -1644,44 +2123,66 @@ const Superadmin = () => {
       <div className="px-4 py-6 sm:px-0">
         <div className="bg-white shadow rounded-lg">
           <div className="px-4 py-5 sm:p-6">
-            <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All Customers</h3>
+            <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
+              <h3 className="text-lg leading-6 font-medium text-gray-900">All Customers</h3>
+              <div className="flex flex-1 max-w-md relative group">
+                <i className="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-500 transition-colors"></i>
+                <input
+                  type="text"
+                  placeholder="Search by name, email, mobile or PAN..."
+                  className="w-full pl-11 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all placeholder:text-gray-400 font-medium"
+                  value={customerSearchQuery}
+                  onChange={(e) => setCustomerSearchQuery(e.target.value)}
+                />
+              </div>
+            </div>
             {loading ? (
-              <p>Loading customers...</p>
+              <div className="flex flex-col items-center justify-center py-10">
+                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mb-4"></div>
+                <p className="text-gray-500 font-medium">Loading customers...</p>
+              </div>
             ) : customers.length === 0 ? (
-              <p>No customers found.</p>
+              <p className="text-center py-10 text-gray-500 italic">No customers found.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
+              <div className="">
+                <table className="min-w-full divide-y divide-gray-100">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mobile</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Name</th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Mobile</th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Email</th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
+                      <th className="px-6 py-4 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {customers.map((customer) => (
-                      <tr key={customer.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{customer.name}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mobile_no}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mail_id}</td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
-                            Active
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                          <button
-                            onClick={() => handleViewCustomer(customer)}
-                            className="text-indigo-600 hover:text-indigo-900"
-                          >
-                            View
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                  <tbody className="bg-white divide-y divide-gray-50">
+                    {customers
+                      .filter(c =>
+                        c.name?.toLowerCase().includes(customerSearchQuery.toLowerCase()) ||
+                        c.mail_id?.toLowerCase().includes(customerSearchQuery.toLowerCase()) ||
+                        c.mobile_no?.toString().includes(customerSearchQuery) ||
+                        c.pan_number?.toLowerCase().includes(customerSearchQuery.toLowerCase())
+                      )
+                      .map((customer) => (
+                        <tr key={customer.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{customer.name}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mobile_no}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mail_id}</td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
+                              Active
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <button
+                              onClick={() => handleViewCustomer(customer)}
+                              className="text-indigo-600 hover:text-indigo-900"
+                            >
+                              View
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
@@ -1709,263 +2210,452 @@ const Superadmin = () => {
     <Ratecard />
   );
 
-  // const renderPayments = () => (
-  //   <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-  //     <div className="px-4 py-6 sm:px-0">
-  //       <div className="bg-white shadow rounded-lg">
-  //         <div className="px-4 py-5 sm:p-6">
-  //           <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All Payments</h3>
-  //           {loading ? (
-  //             <p>Loading payments...</p>
-  //           ) : payments.length === 0 ? (
-  //             <p>No payments found.</p>
-  //           ) : (
-  //             <div className="overflow-x-auto">
-  //               <table className="min-w-full divide-y divide-gray-200">
-  //                 <thead className="bg-gray-50">
-  //                   <tr>
-  //                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
-  //                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
-  //                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-  //                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-  //                     <th className='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>Method</th>
-  //                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-  //                   </tr>
-  //                 </thead>
-  //                 <tbody className="bg-white divide-y divide-gray-200">
-  //                   {payments.map((payment, index) => (
-  //                     <tr key={payment.id}>
-  //                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{index + 1}</td>
-  //                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{payment.amount}</td>
-  //                       <td className="px-6 py-4 whitespace-nowrap">
-  //                         <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${payment.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-  //                           }`}>
-  //                           {payment.paid ? 'Paid' : 'Pending'}
-  //                         </span>
-  //                       </td>
-  //                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(payment.created_at).toLocaleDateString()}</td>
-  //                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{payment.payment_method}</td>
-  //                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-  //                         <button
-  //                           onClick={() => handleViewPayment(payment)}
-  //                           className="text-indigo-600 hover:text-indigo-900"
-  //                         >
-  //                           View
-  //                         </button>
-  //                       </td>
-  //                     </tr>
-  //                   ))}
-  //                 </tbody>
-  //               </table>
-  //             </div>
-  //           )}
-  //         </div>
-  //       </div>
-  //     </div>
-  //   </div>
-  // );
+  const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8'];
 
-  const renderReports = () => (
+  const renderPayments = () => (
     <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-      <div className="px-1 py-2 sm:px-0">
-        {/* Analytics Section */}
-        <div className="bg-white shadow rounded-lg mb-6">
-          <div className="px-2 py-1 sm:p-6">
-            <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Analytics</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              <div className="bg-blue-50 p-4 rounded-lg">
-                <h4 className="text-sm font-medium text-blue-900">Total Agents</h4>
-                <p className="text-2xl font-bold text-blue-600">{agents.length}</p>
+      <div className="px-4 py-4 sm:px-0">
+        <h2 className="text-2xl font-bold text-gray-900 mb-6">Payment Analytics & Management</h2>
+
+        {/* Charts Section */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex flex-col">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
+              <h3 className="text-lg font-semibold text-gray-800">Revenue Trends</h3>
+              <div className="flex p-1 bg-gray-100 rounded-xl">
+                {['daily', 'weekly', 'monthly', 'yearly'].map((tab) => (
+                  <button
+                    key={tab}
+                    onClick={() => setRevenueTab(tab)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all uppercase ${revenueTab === tab ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
+                  >
+                    {tab}
+                  </button>
+                ))}
               </div>
-              <div className="bg-green-50 p-4 rounded-lg">
-                <h4 className="text-sm font-medium text-green-900">Total Subadmins</h4>
-                <p className="text-2xl font-bold text-green-600">{subadmins.length}</p>
+            </div>
+            <div style={{ height: '300px', width: '100%' }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={revenueStats[revenueTab]} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#8884d8" stopOpacity={0.8} />
+                      <stop offset="95%" stopColor="#8884d8" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                    formatter={(value) => [`₹${value.toLocaleString()}`, 'Revenue']}
+                  />
+                  <Area type="monotone" dataKey="value" stroke="#8884d8" fillOpacity={1} fill="url(#revenueGradient)" strokeWidth={2} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex flex-col">
+            <h3 className="text-lg font-semibold mb-6 text-gray-800">Payment Methods</h3>
+            <div style={{ height: '300px', width: '100%' }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={revenueStats.methodDistribution}
+                    innerRadius={60}
+                    outerRadius={80}
+                    paddingAngle={5}
+                    dataKey="value"
+                    animationBegin={0}
+                    animationDuration={1500}
+                    label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                  >
+                    {revenueStats.methodDistribution.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                    formatter={(value) => [`₹${value.toLocaleString()}`, 'Total']}
+                  />
+                  <Legend verticalAlign="bottom" height={36} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+
+        {/* Search and Filters */}
+        <div className="flex flex-col gap-4 mb-8">
+          {/* Global Search Bar */}
+          <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
+            <div className="bg-indigo-50 p-2.5 rounded-xl text-indigo-600">
+              <i className="fas fa-search text-lg"></i>
+            </div>
+            <div className="flex-1">
+              <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Global Transaction Search</label>
+              <input
+                type="text"
+                placeholder="Search by customer name, PAN, mobile or agent name..."
+                className="w-full bg-transparent text-gray-800 font-bold placeholder:text-gray-300 outline-none text-base"
+                value={paymentSearchQuery}
+                onChange={(e) => setPaymentSearchQuery(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* Advanced Filters */}
+          <div className="bg-gray-50/50 p-5 rounded-2xl border border-gray-100">
+            <div className="flex items-center gap-2 mb-4">
+              <i className="fas fa-filter text-xs text-gray-400"></i>
+              <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Advanced Filters</span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-gray-600">Filter by PAN</label>
+                <div className="relative">
+                  <i className="fas fa-id-card absolute left-3 top-1/2 -translate-y-1/2 text-gray-300 text-xs"></i>
+                  <input
+                    type="text"
+                    placeholder="Enter PAN Number"
+                    className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-medium"
+                    value={paymentFilters.pan}
+                    onChange={(e) => setPaymentFilters({ ...paymentFilters, pan: e.target.value })}
+                  />
+                </div>
               </div>
-              <div className="bg-purple-50 p-4 rounded-lg">
-                <h4 className="text-sm font-medium text-purple-900">Total CAs</h4>
-                <p className="text-2xl font-bold text-purple-600">{cas.length}</p>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-gray-600">Filter by Mobile</label>
+                <div className="relative">
+                  <i className="fas fa-mobile-alt absolute left-3 top-1/2 -translate-y-1/2 text-gray-300 text-xs"></i>
+                  <input
+                    type="text"
+                    placeholder="Enter Mobile Phone"
+                    className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-medium"
+                    value={paymentFilters.mobile}
+                    onChange={(e) => setPaymentFilters({ ...paymentFilters, mobile: e.target.value })}
+                  />
+                </div>
               </div>
-              <div className="bg-yellow-50 p-4 rounded-lg">
-                <h4 className="text-sm font-medium text-yellow-900">Total Customers</h4>
-                <p className="text-2xl font-bold text-yellow-600">{customers.length}</p>
-              </div>
-              <div className="bg-red-50 p-4 rounded-lg">
-                <h4 className="text-sm font-medium text-red-900">Total Payments</h4>
-                <p className="text-2xl font-bold text-red-600">{payments.length}</p>
-              </div>
-              <div className="bg-indigo-50 p-4 rounded-lg">
-                <h4 className="text-sm font-medium text-indigo-900">Total Revenue</h4>
-                <p className="text-2xl font-bold text-indigo-600">₹{dashboardStats.totalRevenue}</p>
-              </div>
-              <div className="bg-teal-50 p-4 rounded-lg">
-                <h4 className="text-sm font-medium text-teal-900">ITR Pending</h4>
-                <p className="text-2xl font-bold text-teal-600">{dashboardStats.itrpending}</p>
-              </div>
-              <div className="bg-teal-50 p-4 rounded-lg">
-                <h4 className="text-sm font-medium text-teal-900">ITR Completed</h4>
-                <p className="text-2xl font-bold text-teal-600">{dashboardStats.itrcompleted}</p>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-gray-600">Filter by Agent</label>
+                <div className="relative">
+                  <i className="fas fa-user-tie absolute left-3 top-1/2 -translate-y-1/2 text-gray-300 text-xs"></i>
+                  <input
+                    type="text"
+                    placeholder="Search Agent Name"
+                    className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-medium"
+                    value={paymentFilters.agent}
+                    onChange={(e) => setPaymentFilters({ ...paymentFilters, agent: e.target.value })}
+                  />
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Reports Section */}
-        <div className="bg-white shadow rounded-lg">
+        <div className="bg-white shadow rounded-lg overflow-hidden">
           <div className="px-4 py-5 sm:p-6">
-            <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Dashboard</h3>
-            <div className="space-y-6">
-              {/* Agents Report */}
-              <div>
-                <h4 className="text-md font-medium text-gray-900 mb-2">Agents Overview</h4>
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mobile</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Wallet Balance</th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {agents.slice(0, 5).map((agent) => (
-                        <tr key={agent.id}>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{agent.name}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mobile_no}</td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${agent.isagent === 'verified' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                              }`}>
-                              {agent.isagent}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{agent.wbalance}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg leading-6 font-medium text-gray-900">Payments List</h3>
+              <span className="text-sm text-gray-500">Showing {filteredPayments.length} results</span>
+            </div>
+            {loading ? (
+              <div className="flex justify-center items-center py-12">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
+                <span className="ml-3 text-gray-600">Loading payments...</span>
               </div>
+            ) : filteredPayments.length === 0 ? (
+              <div className="text-center py-12">
+                <p className="text-gray-500">No payments found matching your criteria.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">PAN / Mobile</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Agent</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {filteredPayments.map((payment, index) => (
+                      <tr key={payment.id} className="hover:bg-gray-50 transition-colors">
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{index + 1}</td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="text-sm font-semibold text-gray-900">{payment.customer_name}</div>
+                          <div className="text-xs text-gray-500">ID: {payment.customer_id}</div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="text-sm text-gray-900">{payment.customer_pan || 'N/A'}</div>
+                          <div className="text-xs text-gray-500">{payment.customer_mobile || 'N/A'}</div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="text-sm text-gray-900">{payment.agent_name}</div>
+                          <div className="text-xs text-gray-500">ID: {payment.agent_id}</div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                          <div className="font-bold">₹{payment.amount}</div>
+                          <div className="text-xs text-gray-400 capitalize">{payment.payment_method}</div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${payment.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
+                            {payment.paid ? 'Paid' : 'Pending'}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                          {new Date(payment.created_at).toLocaleDateString()}<br />
+                          {new Date(payment.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                          <button
+                            onClick={() => handleViewPayment(payment)}
+                            className="bg-indigo-50 text-indigo-600 hover:bg-indigo-100 px-3 py-1 rounded-md transition-colors"
+                          >
+                            Details
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 
-              {/* Subadmins Report */}
-              <div>
-                <h4 className="text-md font-medium text-gray-900 mb-2">Subadmins Overview</h4>
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Username</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Permissions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {subadmins.slice(0, 5).map((subadmin) => (
-                        <tr key={subadmin.id}>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{subadmin.username}</td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
-                              Active
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {subadmin.permissions && subadmin.permissions.length > 0 ? subadmin.permissions.join(', ') : 'No permissions'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+  const renderReports = () => (
+    <div className="max-w-7xl mx-auto py-10 px-4 sm:px-6 lg:px-8 bg-gray-50/30">
+      <div className="flex flex-col gap-12">
+        {/* Header Section */}
+        <div className="flex flex-col md:flex-row justify-between items-end gap-6">
+          <div>
+            <h1 className="text-4xl font-black text-gray-900 tracking-tight mb-2">Detailed Reports & Analytics</h1>
+            <p className="text-gray-500 font-medium text-lg">A comprehensive overview of system entities, financial status, and user activity.</p>
+          </div>
+          <button
+            onClick={() => window.print()}
+            className="flex items-center gap-2 px-6 py-3 bg-white border border-gray-200 rounded-2xl text-sm font-bold text-gray-700 shadow-sm hover:shadow-md transition-all active:scale-95"
+          >
+            <i className="fas fa-print"></i>
+            Export PDF
+          </button>
+        </div>
 
-              {/* CAs Report */}
-              <div>
-                <h4 className="text-md font-medium text-gray-900 mb-2">CAs Overview</h4>
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Username</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {cas.slice(0, 5).map((ca) => (
-                        <tr key={ca.id}>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{ca.name}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.username}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.email}</td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">
-                              {ca.isca ? 'Active' : 'Inactive'}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+        {/* Top-Level Summary Analytics */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <DashboardCard title="Total Agents" value={agents.length} icon={<i className="fas fa-users-cog"></i>} color="bg-indigo-500" />
+          <DashboardCard title="Total Subadmins" value={subadmins.length} icon={<i className="fas fa-user-shield"></i>} color="bg-emerald-500" />
+          <DashboardCard title="Total CAs" value={cas.length} icon={<i className="fas fa-user-tie"></i>} color="bg-violet-500" />
+          <DashboardCard title="Total Customers" value={customers.length} icon={<i className="fas fa-users"></i>} color="bg-amber-500" />
+          <DashboardCard title="Total Payments" value={payments.length} icon={<i className="fas fa-credit-card"></i>} color="bg-rose-500" />
+          <DashboardCard title="Total Revenue" value={`₹${(dashboardStats.totalRevenue || 0).toLocaleString()}`} icon={<i className="fas fa-wallet"></i>} color="bg-sky-500" />
+          <DashboardCard title="ITR Pending" value={dashboardStats.itrpending || 0} icon={<i className="fas fa-clock"></i>} color="bg-orange-500" />
+          <DashboardCard title="ITR Completed" value={dashboardStats.itrcompleted || 0} icon={<i className="fas fa-check-circle"></i>} color="bg-green-500" />
+        </div>
 
-              {/* Customers Report */}
-              <div>
-                <h4 className="text-md font-medium text-gray-900 mb-2">Recent Customers</h4>
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mobile</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Filing Type</th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {customers.slice(0, 5).map((customer) => (
-                        <tr key={customer.id}>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{customer.name}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mobile_no}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mail_id}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.filling_type}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+        {/* Advanced Data Visualization */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
+          {/* Entity Distribution Bar Chart */}
+          <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 flex flex-col h-[400px]">
+            <div className="flex justify-between items-center mb-6">
+              <h3 className="text-xl font-bold text-gray-800">Entity Distribution</h3>
+              <i className="fas fa-chart-bar text-gray-300"></i>
+            </div>
+            <div className="flex-1">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={reportsAnalytics.entityDistribution} margin={{ top: 20, right: 30, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11, fontWeight: 700, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
+                    cursor={{ fill: '#f8fafc' }}
+                  />
+                  <Bar dataKey="value" radius={[8, 8, 0, 0]} barSize={45}>
+                    {reportsAnalytics.entityDistribution.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
 
-              {/* Payments Report */}
-              <div>
-                <h4 className="text-md font-medium text-gray-900 mb-2">Recent Payments</h4>
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {payments.slice(0, 5).map((payment) => (
-                        <tr key={payment.id}>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{payment.id}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">₹{payment.amount}</td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${payment.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                              }`}>
-                              {payment.paid ? 'Paid' : 'Pending'}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(payment.created_at).toLocaleDateString()}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+          {/* ITR Performance Overview */}
+          <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 flex flex-col h-[400px]">
+            <div className="flex justify-between items-center mb-6">
+              <h3 className="text-xl font-bold text-gray-800">Operational Performance</h3>
+              <i className="fas fa-tachometer-alt text-gray-300"></i>
+            </div>
+            <div className="grid grid-cols-2 gap-4 flex-1">
+              <div className="flex flex-col gap-4">
+                <div className="bg-indigo-50/50 p-6 rounded-2xl border border-indigo-100/50">
+                  <div className="text-xs font-black text-indigo-400 uppercase tracking-widest mb-1">Queue Status</div>
+                  <div className="text-2xl font-black text-indigo-900">{dashboardStats.itrpending || 0} Pending</div>
+                </div>
+                <div className="bg-emerald-50/50 p-6 rounded-2xl border border-emerald-100/50">
+                  <div className="text-xs font-black text-emerald-400 uppercase tracking-widest mb-1">Completion Rate</div>
+                  <div className="text-2xl font-black text-emerald-900">{((dashboardStats.itrcompleted / (dashboardStats.itrpending + dashboardStats.itrcompleted || 1)) * 100).toFixed(1)}%</div>
                 </div>
               </div>
+              <div className="h-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={[
+                        { name: 'Pending', value: dashboardStats.itrpending || 0 },
+                        { name: 'Completed', value: dashboardStats.itrcompleted || 0 }
+                      ]}
+                      innerRadius={50}
+                      outerRadius={70}
+                      paddingAngle={5}
+                      dataKey="value"
+                    >
+                      <Cell fill="#fcd34d" />
+                      <Cell fill="#10b981" />
+                    </Pie>
+                    <Tooltip contentStyle={{ borderRadius: '15px' }} />
+                    <Legend verticalAlign="bottom" align="center" iconType="circle" wrapperStyle={{ paddingTop: '20px' }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Detailed Report Tables */}
+        <div className="space-y-12">
+          {/* Section: User Overviews */}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-10">
+            {/* Recent Agents */}
+            <ReportTable
+              title="Agents Performance Overview"
+              icon="fa-users-cog"
+              data={agents.slice(0, 5)}
+              columns={[
+                { header: 'Agent Name', key: 'name', bold: true },
+                { header: 'Mobile', key: 'mobile_no' },
+                { header: 'Status', key: 'isagent', badge: true },
+                { header: 'W. Balance', key: 'wbalance', currency: true }
+              ]}
+              onViewAll={() => setActiveSection('agents')}
+            />
+
+            {/* Recent Subadmins */}
+            <ReportTable
+              title="Subadmins Activity"
+              icon="fa-user-shield"
+              data={subadmins.slice(0, 5)}
+              columns={[
+                { header: 'Username', key: 'username', bold: true },
+                { header: 'Permissions', key: 'permissions', array: true },
+                { header: 'Status', key: 'status', constant: 'Active', badge: true }
+              ]}
+              onViewAll={() => setActiveSection('subadmins')}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-10">
+            {/* Recent CAs */}
+            <ReportTable
+              title="CA Operational Status"
+              icon="fa-user-tie"
+              data={cas.slice(0, 5)}
+              columns={[
+                { header: 'CA Name', key: 'name', bold: true },
+                { header: 'Email', key: 'email' },
+                { header: 'Status', key: 'isca', boolean: true, badge: true }
+              ]}
+              onViewAll={() => setActiveSection('cas')}
+            />
+
+            {/* Recent Customers */}
+            <ReportTable
+              title="Recent Customer Influx"
+              icon="fa-users"
+              data={customers.slice(0, 5)}
+              columns={[
+                { header: 'Customer', key: 'name', bold: true },
+                { header: 'Mobile', key: 'mobile_no' },
+                { header: 'Filing Type', key: 'filling_type' }
+              ]}
+              onViewAll={() => setActiveSection('customers')}
+            />
+          </div>
+
+          {/* Large Transactional Overview */}
+          <div className="bg-white rounded-[2.5rem] shadow-sm border border-gray-100 overflow-hidden">
+            <div className="px-10 py-8 border-b border-gray-50 flex justify-between items-center bg-gray-50/30">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 bg-rose-500 rounded-2xl flex items-center justify-center text-white text-xl shadow-lg ring-4 ring-rose-50">
+                  <i className="fas fa-donate"></i>
+                </div>
+                <div>
+                  <h3 className="text-2xl font-black text-gray-800 tracking-tight">Financial Transaction Log</h3>
+                  <p className="text-sm font-medium text-gray-400">Real-time payment and revenue tracking across the platform.</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setActiveSection('payments')}
+                className="px-6 py-2 bg-rose-500 text-white rounded-xl text-sm font-black hover:bg-rose-600 transition-all shadow-lg shadow-rose-200 active:scale-95"
+              >
+                Full Ledger
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="bg-white">
+                    <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Transaction ID</th>
+                    <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Customer Details</th>
+                    <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Amount</th>
+                    <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Method</th>
+                    <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Status</th>
+                    <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Timestamp</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50/50">
+                  {payments.slice(0, 8).map((p) => (
+                    <tr key={p.id} className="hover:bg-rose-50/20 transition-colors group">
+                      <td className="px-10 py-6 whitespace-nowrap">
+                        <span className="px-3 py-1.5 bg-gray-100 rounded-lg text-xs font-black text-gray-600">#{p.id}</span>
+                      </td>
+                      <td className="px-10 py-6 whitespace-nowrap">
+                        <div className="text-sm font-black text-gray-800">{p.customer_name || 'Anonymous'}</div>
+                        <div className="text-xs font-bold text-gray-400">PAN: {p.pan_number || 'N/A'}</div>
+                      </td>
+                      <td className="px-10 py-6 whitespace-nowrap">
+                        <div className="text-sm font-black text-gray-900 italic">₹{(p.amount || 0).toLocaleString()}</div>
+                      </td>
+                      <td className="px-10 py-6 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <i className={`fas ${p.payment_method === 'online' ? 'fa-globe' : 'fa-money-bill-wave'} text-xs text-gray-300`}></i>
+                          <span className="text-xs font-bold text-gray-600 capitalize">{p.payment_method || 'Other'}</span>
+                        </div>
+                      </td>
+                      <td className="px-10 py-6 whitespace-nowrap">
+                        <span className={`px-4 py-2 text-[10px] font-black rounded-full uppercase tracking-widest shadow-sm ${p.paid ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                          {p.paid ? 'Confirmed' : 'Pending Verification'}
+                        </span>
+                      </td>
+                      <td className="px-10 py-6 whitespace-nowrap text-xs font-bold text-gray-500">
+                        {new Date(p.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -2138,6 +2828,22 @@ const Superadmin = () => {
     }
   };
 
+  const handleUndoReject = async (itrId) => {
+    if (!window.confirm('Are you sure you want to cancel this rejection and set it back to Pending?')) {
+      return;
+    }
+    try {
+      const response = await undoRejectITR(itrId);
+      alert(response.message || 'Rejection cancelled successfully');
+      // Refresh ITRs list
+      const itrsData = await getITRs();
+      setItrs(itrsData);
+    } catch (error) {
+      console.error('Error undoing rejection:', error);
+      alert('Failed to cancel rejection');
+    }
+  };
+
   const refreshSelectedITR = async () => {
     if (!selectedITR) return;
     try {
@@ -2152,40 +2858,92 @@ const Superadmin = () => {
     }
   };
 
+  const handleViewITRFlow = async (itr) => {
+    setSelectedITRFlow(itr);
+    try {
+      const history = await getITRFlowHistory(itr.id);
+      setItrFlowHistory(history);
+    } catch (error) {
+      console.error('Error fetching ITR flow history:', error);
+      setItrFlowHistory(null);
+    }
+    setShowITRFlowModal(true);
+  };
+
+  const handleViewHistory = async (itr) => {
+    setSelectedITR(itr);
+    setLoadingHistory(true);
+    setShowHistoryModal(true);
+    try {
+      const history = await getITRHistory(itr.id);
+      setItrHistoryData(history);
+    } catch (error) {
+      console.error('Error fetching ITR history:', error);
+      alert('Failed to fetch ITR history');
+      setShowHistoryModal(false);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
   const renderITR = () => {
     const normalize = (s) => (s || '').toLowerCase();
     const completedCount = itrs.filter(i => normalize(i.status) === 'completed').length;
     const inProgressCount = itrs.filter(i => normalize(i.status).includes('progress')).length;
     const eVerificationCount = itrs.filter(i => normalize(i.status) === 'e-verification').length;
-    const pendingCount = itrs.length - completedCount - inProgressCount - eVerificationCount;
-    const FilledCount = itrs.filter(i => normalize(i.status) === 'filled').length;
     const rejectedCount = itrs.filter(i => normalize(i.status) === 'rejected').length;
+    const pendingCount = itrs.length - completedCount - inProgressCount - eVerificationCount - rejectedCount;
+    const FilledCount = itrs.filter(i => normalize(i.status) === 'filled').length;
 
     const filteredItrs = itrs.filter(itr => {
       const s = normalize(itr.status);
-      if (itrFilter === 'all') return true;
-      if (itrFilter === 'completed') return s === 'completed';
-      if (itrFilter === 'inprogress') return s.includes('progress');
-      if (itrFilter === 'e-verification') return s === 'e-verification';
-      if (itrFilter === 'pending') return s === 'pending';
-      if (itrFilter === 'Filled') return s === 'filled';
-      if (itrFilter === 'rejected') return s === 'rejected';
-      return true;
+      const query = itrSearchQuery.toLowerCase();
+
+      const matchesFilter = (
+        itrFilter === 'all' ||
+        (itrFilter === 'completed' && s === 'completed') ||
+        (itrFilter === 'inprogress' && s.includes('progress')) ||
+        (itrFilter === 'e-verification' && s === 'e-verification') ||
+        (itrFilter === 'pending' && s === 'pending') ||
+        (itrFilter === 'Filled' && s === 'filled') ||
+        (itrFilter === 'rejected' && s === 'rejected')
+      );
+
+      const matchesSearch = (
+        itr.customer_name?.toLowerCase().includes(query) ||
+        itr.pan_number?.toLowerCase().includes(query) ||
+        itr.mobile_no?.toString().includes(query) ||
+        itr.id?.toString().includes(query)
+      );
+
+      return matchesFilter && matchesSearch;
     });
     return (
       <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
         <div className="px-4 py-6 sm:px-0">
           <div className="bg-white shadow rounded-lg">
             <div className="px-4 py-5 sm:p-6">
-              <div className='flex mb-2 gap-2 item-center'>
-                <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All ITRs</h3>
+              <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
+                <div className="flex items-center gap-4">
+                  <h3 className="text-lg leading-6 font-medium text-gray-900">All ITRs</h3>
+                  <div className="flex flex-1 max-w-sm relative group">
+                    <i className="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#7A306D] transition-colors"></i>
+                    <input
+                      type="text"
+                      placeholder="Search by name, PAN, mobile, ID..."
+                      className="w-full pl-11 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#7A306D] transition-all placeholder:text-gray-400 font-medium"
+                      value={itrSearchQuery}
+                      onChange={(e) => setItrSearchQuery(e.target.value)}
+                    />
+                  </div>
+                </div>
                 <div
                   role="button"
                   aria-pressed={itrFilter === 'all'}
                   onClick={() => setItrFilter('all')}
                   className={`bg-[#7A306D] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'all' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
                 >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
                   <div className="text-white text-sm">Total ITR</div>
                   <div className="text-3xl font-bold text-white mb-1">{itrs.length}</div>
                 </div>
@@ -2195,7 +2953,7 @@ const Superadmin = () => {
                   onClick={() => setItrFilter('inprogress')}
                   className={`bg-blue-600 hover:bg-blue-700 ring-2 ring-blue-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'inprogress' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
                 >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
                   <div className="text-white text-sm">In Progress</div>
                   <div className="text-3xl font-bold text-white mb-1">{inProgressCount}</div>
                 </div>
@@ -2205,7 +2963,7 @@ const Superadmin = () => {
                   onClick={() => setItrFilter('pending')}
                   className={`bg-yellow-600 hover:bg-yellow-700 ring-2 ring-yellow-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'pending' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
                 >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
                   <div className="text-white text-sm">Pending</div>
                   <div className="text-3xl font-bold text-white mb-1">{pendingCount}</div>
                 </div>
@@ -2215,7 +2973,7 @@ const Superadmin = () => {
                   onClick={() => setItrFilter('Filled')}
                   className={`bg-purple-600 hover:bg-purple-700 ring-2 ring-purple-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'Filled' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
                 >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
                   <div className="text-white text-sm">Filled</div>
                   <div className="text-3xl font-bold text-white mb-1">{FilledCount}</div>
                 </div>
@@ -2225,7 +2983,7 @@ const Superadmin = () => {
                   onClick={() => setItrFilter('e-verification')}
                   className={`bg-teal-500 hover:bg-teal-600 ring-2 ring-teal-400 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'e-verification' ? 'ring-2 ring-offset-2 ring-teal-300' : ''}`}
                 >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-check-circle"></i></div>
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
                   <div className="text-white text-sm">E-verify</div>
                   <div className="text-3xl font-bold text-white mb-1">{eVerificationCount}</div>
                 </div>
@@ -2235,7 +2993,7 @@ const Superadmin = () => {
                   onClick={() => setItrFilter('completed')}
                   className={`bg-green-600 hover:bg-green-700 ring-2 ring-green-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'completed' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
                 >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-file-alt"></i></div>
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
                   <div className="text-white text-sm">Completed</div>
                   <div className="text-3xl font-bold text-white mb-1">{completedCount}</div>
                 </div>
@@ -2245,7 +3003,7 @@ const Superadmin = () => {
                   onClick={() => setItrFilter('rejected')}
                   className={`bg-red-600 hover:bg-red-700 ring-2 ring-red-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'rejected' ? 'ring-2 ring-offset-2 ring-bg-red-400' : ''}`}
                 >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"><i className="fas fa-times-circle"></i></div>
+                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
                   <div className="text-white text-sm">Rejected</div>
                   <div className="text-3xl font-bold text-white mb-1">{rejectedCount}</div>
                 </div>
@@ -2257,7 +3015,7 @@ const Superadmin = () => {
               ) : filteredItrs.length === 0 ? (
                 <p>No ITRs match the selected filter.</p>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="">
                   <table className="min-w-full divide-y divide-gray-200">
                     <thead className="bg-gray-50">
                       <tr>
@@ -2288,12 +3046,41 @@ const Superadmin = () => {
                               else if (status === 'Rejected') bgColor = '#F44336';
 
                               return (
-                                <span
-                                  className="px-2 inline-block w-24 text-center text-xs leading-5 font-semibold rounded-full p-2 text-white"
-                                  style={{ backgroundColor: bgColor }}
-                                >
-                                  {status}
-                                </span>
+                                <div className="relative group">
+                                  <span
+                                    className="px-2 inline-block w-24 text-center text-xs leading-5 font-semibold rounded-full p-2 text-white"
+                                    style={{ backgroundColor: bgColor }}
+                                  >
+                                    {status}
+                                  </span>
+                                  {status === 'Rejected' && (
+                                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block bg-gray-900/90 text-white text-[10px] py-1.5 px-3 rounded-lg whitespace-normal min-w-[150px] max-w-[250px] backdrop-blur-sm border border-white/10 shadow-xl z-50">
+                                      <div className="relative p-1.5">
+                                        <p className="font-bold mb-1 border-b border-white/20 pb-1 flex justify-between items-center">
+                                          Rejection Reason:
+                                          <button
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleUndoReject(itr.id);
+                                            }}
+                                            className="ml-2 bg-red-600 hover:bg-red-700 text-white text-[8px] px-1.5 py-0.5 rounded cursor-pointer transition-colors duration-200"
+                                          >
+                                            Cancel Rejection
+                                          </button>
+                                        </p>
+                                        <div className="mb-2">
+                                          {itr.Comment || 'No comment provided'}
+                                        </div>
+                                        {itr.extra_charge && (
+                                          <p className='bg-red-500/30 text-red-200 border border-red-500/50 rounded-md px-1.5 py-0.5 inline-block text-[9px] font-medium'>
+                                            Extra Charge: ₹{itr.extra_charge}
+                                          </p>
+                                        )}
+                                        <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-gray-900/90"></div>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
                               );
                             })()}
                           </td>
@@ -2302,7 +3089,7 @@ const Superadmin = () => {
                           <td className="px-6 py-4 hover:scale-105 cursor-pointer transition-all duration-300 whitespace-nowrap text-sm text-gray-500">
                             {itr.status === 'Filled' ? (
                               <select
-                                className="bg-white border border-gray-300 rounded-md px-2 py-1 focus:ring-indigo-500 focus:border-indigo-500 hover:scale-105 cursor-pointer transition-all duration-300"
+                                className="bg-white border border-gray-300 rounded-full px-2 py-1 focus:ring-indigo-500 focus:border-indigo-500 hover:scale-105 cursor-pointer transition-all duration-300"
                                 value={itr.ca_id || ''}
                                 onChange={(e) => handleUpdateAssignCA(itr.id, e.target.value)}
                               >
@@ -2312,7 +3099,7 @@ const Superadmin = () => {
                                 ))}
                               </select>
                             ) : (
-                              <span className='bg-pink-400 text-white text-md py-2 ring-2 ring-pink-600 font-bold rounded-md w-24 inline-block text-center'>{cas.find(ca => ca.id === itr.ca_id)?.name || 'N/A'}</span>
+                              <span className='bg-pink-300 text-white text-md py-2 ring-2 ring-pink-400 font-bold rounded-full w-24 inline-block text-center'>{cas.find(ca => ca.id === itr.ca_id)?.name || 'N/A'}</span>
                             )}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
@@ -2326,10 +3113,7 @@ const Superadmin = () => {
                               View
                             </button>
                             <button
-                              onClick={() => {
-                                setSelectedITRFlow(itr);
-                                setShowITRFlowModal(true);
-                              }}
+                              onClick={() => handleViewITRFlow(itr)}
                               className="m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A] transition-all duration-300 hover:scale-105"
                             >
                               Flow
@@ -2338,10 +3122,27 @@ const Superadmin = () => {
                               setSelectedITRForOtp(itr);
                               setShowOtpCheckModal(true);
                             }} className={`m-2 p-2 text-white hover:scale-105 transition-all duration-300 rounded-[10px] hover:opacity-80 ${itr.Superadmin_doc1 ? 'bg-green-600' : 'bg-[#7A306D] hover:bg-[#95598A]'}`}>OTP check</button>}
+                            <button
+                              onClick={() => handleViewHistory(itr)}
+                              className="m-2 bg-purple-600 p-2 text-white rounded-[10px] hover:bg-purple-700 transition-all duration-300 hover:scale-105"
+                            >
+                              History
+                            </button>
                             {(itr.status === "Completed") && <button onClick={() => {
                               setSelectedFilledDocument(itr.Superadmin_doc1);
                               setShowFilledDocumentModal(true);
                             }} className={`m-2 p-2 text-white hover:scale-105 transition-all duration-300 rounded-[10px] hover:opacity-80 ${itr.Superadmin_doc1 ? 'bg-green-600' : 'bg-[#7A306D] hover:bg-[#95598A]'}`}>Filled</button>}
+                            {!itr.Superadmin_doc1 && (
+                              <button
+                                onClick={() => {
+                                  setSelectedForReject(itr);
+                                  setIsRejectOpen(true);
+                                }}
+                                className="m-2 bg-red-600 p-2 text-white rounded-[10px] hover:bg-red-700 transition-all duration-300 hover:scale-105"
+                              >
+                                Reject
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -2349,6 +3150,15 @@ const Superadmin = () => {
                   </table>
                 </div>
               )}
+              <PaymentHistoryModal
+                isOpen={showHistoryModal}
+                onClose={() => {
+                  setShowHistoryModal(false);
+                  setItrHistoryData(null);
+                }}
+                historyData={itrHistoryData}
+                loading={loadingHistory}
+              />
             </div>
           </div>
         </div>
@@ -2368,8 +3178,8 @@ const Superadmin = () => {
         return renderCas();
       case 'customers':
         return renderCustomers();
-      // case 'payments':
-      //   return renderPayments();
+      case 'payments':
+        return renderPayments();
       case 'reports':
         return renderReports();
       case 'messages':
@@ -2394,7 +3204,7 @@ const Superadmin = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 ml-64">
+    <div className="min-h-screen bg-gray-100 ml-64 mt-16">
       <div className="bg-white shadow">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center py-6">
@@ -2589,151 +3399,214 @@ const Superadmin = () => {
 
       {/* Customer Modal */}
       {showCustomerModal && selectedCustomer && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Customer Details</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">ID</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.id}</p>
+        <div className="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4">
+          <div className="relative mx-auto border w-full max-w-5xl shadow-2xl rounded-xl bg-white max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Modal Header */}
+            <div className="px-6 py-4 bg-[#7A306D] text-white flex justify-between items-center shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="bg-white/20 p-2 rounded-lg">
+                  <i className="fas fa-user-tie text-xl text-white"></i>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700">Name</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.name}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Father's Name</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.father_name}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Date of Birth</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.dob}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">PAN Number</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.pan_number}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Aadhaar Number</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.adhar_number}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Account Number</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.account_number}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Bank Name</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.bank_name}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">IFSC Code</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.ifsc_code}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">TDS Amount</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.tds_amount}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">ITR Password</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.itr_password}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Assessment Year (3yr)</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.asst_year_3yr}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Income Type</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.income_type}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Mobile</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.mobile_no}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Email</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.mail_id}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Filing Type</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.filling_type}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Last AY Income</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.last_ay_income}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Profile Photo</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.profile_photo}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">User ID</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.user_id}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Password</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.password}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Attachment 1</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.attachments_1}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Attachment 2</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.attachments_2}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Attachment 3</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.attachments_3}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Attachment 4</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.attachments_4}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Attachment 5</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.attachments_5}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">File Charge</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.file_charge}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Apply Date</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.apply_date}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Updated Date</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.updated_date}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Income Slab</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.income_slab}</p>
-                </div>
-                <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-gray-700">Comment Box</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.comment_box}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Customer Type</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.customer_type}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Agent ID</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedCustomer.agent_id}</p>
+                  <h3 className="text-xl font-bold">Customer Profile</h3>
+                  <p className="text-blue-100 text-xs">ID: #{selectedCustomer.id} | Created: {new Date(selectedCustomer.apply_date).toLocaleDateString()}</p>
                 </div>
               </div>
-              <div className="flex justify-end space-x-3 mt-6">
-                <button
-                  onClick={() => {
-                    setShowCustomerModal(false);
-                    setSelectedCustomer(null);
-                  }}
-                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
-                >
-                  Close
-                </button>
+              <button
+                onClick={() => {
+                  setShowCustomerModal(false);
+                  setSelectedCustomer(null);
+                }}
+                className="text-white/80 hover:text-white transition-colors bg-white/10 hover:bg-white/20 p-2 rounded-full"
+              >
+                <i className="fas fa-times text-xl"></i>
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 overflow-y-auto flex-1 bg-gray-50/50">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* Left Column: Personal & Identity */}
+                <div className="lg:col-span-2 space-y-6">
+                  {/* Personal Information */}
+                  <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                    <h4 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                      <i className="fas fa-info-circle text-blue-500"></i>
+                      Personal Details
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+                      {[
+                        { label: 'Full Name', value: selectedCustomer.name, icon: 'fa-user' },
+                        { label: "Father's Name", value: selectedCustomer.father_name, icon: 'fa-male' },
+                        { label: 'Date of Birth', value: selectedCustomer.dob, icon: 'fa-calendar-alt' },
+                        { label: 'Mobile Number', value: selectedCustomer.mobile_no, icon: 'fa-mobile-alt' },
+                        { label: 'Email Address', value: selectedCustomer.mail_id, icon: 'fa-envelope' },
+                        { label: 'Customer Type', value: selectedCustomer.customer_type, icon: 'fa-tags', tag: true },
+                      ].map((item, idx) => (
+                        <div key={idx} className="flex flex-col">
+                          <span className="text-xs font-medium text-gray-500 mb-1">{item.label}</span>
+                          <div className="flex items-center gap-2">
+                            <i className={`fas ${item.icon} text-gray-400 text-xs shrink-0`}></i>
+                            <span className={`text-sm font-bold text-gray-800 ${item.tag ? 'bg-blue-50 text-blue-700 px-2 py-0.5 rounded text-[10px]' : ''}`}>
+                              {item.value || 'N/A'}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Identity & Tax Info */}
+                  <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                    <h4 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                      <i className="fas fa-id-card text-indigo-500"></i>
+                      Identity & Taxation
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+                      {[
+                        { label: 'PAN Number', value: selectedCustomer.pan_number, icon: 'fa-id-badge' },
+                        { label: 'Aadhaar Number', value: selectedCustomer.adhar_number, icon: 'fa-fingerprint' },
+                        { label: 'ITR Password', value: selectedCustomer.itr_password, icon: 'fa-key' },
+                        { label: 'Assessment Year', value: selectedCustomer.asst_year_3yr, icon: 'fa-calendar-check' },
+                        { label: 'Income Type', value: selectedCustomer.income_type, icon: 'fa-wallet' },
+                        { label: 'Income Slab', value: selectedCustomer.income_slab, icon: 'fa-chart-line' },
+                      ].map((item, idx) => (
+                        <div key={idx} className="flex flex-col">
+                          <span className="text-xs font-medium text-gray-500 mb-1">{item.label}</span>
+                          <div className="flex items-center gap-2">
+                            <i className={`fas ${item.icon} text-gray-400 text-xs shrink-0`}></i>
+                            <span className="text-sm font-bold text-gray-800 uppercase tracking-tight">{item.value || 'N/A'}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Banking Info */}
+                  <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                    <h4 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                      <i className="fas fa-university text-green-500"></i>
+                      Banking Information
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+                      {[
+                        { label: 'Bank Name', value: selectedCustomer.bank_name, icon: 'fa-building' },
+                        { label: 'Account Number', value: selectedCustomer.account_number, icon: 'fa-hashtag' },
+                        { label: 'IFSC Code', value: selectedCustomer.ifsc_code, icon: 'fa-code' },
+                      ].map((item, idx) => (
+                        <div key={idx} className="flex flex-col">
+                          <span className="text-xs font-medium text-gray-500 mb-1">{item.label}</span>
+                          <div className="flex items-center gap-2">
+                            <i className={`fas ${item.icon} text-gray-400 text-xs shrink-0`}></i>
+                            <span className="text-sm font-bold text-gray-800">{item.value || 'N/A'}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column: Files & Attachments */}
+                <div className="space-y-6">
+                  {/* Filing Summary */}
+                  <div className="bg-gradient-to-br from-gray-800 to-gray-900 p-5 rounded-xl text-white shadow-lg">
+                    <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">Filing Summary</h4>
+                    <div className="space-y-4">
+                      <div className="flex justify-between items-center border-b border-white/10 pb-2">
+                        <span className="text-xs text-white/60">Filing Type</span>
+                        <span className="text-xs font-bold bg-white/20 px-2 py-0.5 rounded uppercase">{selectedCustomer.filling_type || 'N/A'}</span>
+                      </div>
+                      <div className="flex justify-between items-center border-b border-white/10 pb-2">
+                        <span className="text-xs text-white/60">File Charge</span>
+                        <span className="text-lg font-bold text-green-400">₹{selectedCustomer.file_charge || 0}</span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-xs text-white/60">TDS Amount</span>
+                        <span className="text-sm font-bold">₹{selectedCustomer.tds_amount || 0}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Attachments Section */}
+                  <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                    <h4 className="text-sm font-bold text-gray-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+                      <i className="fas fa-paperclip text-purple-500"></i>
+                      Attachments
+                    </h4>
+                    <div className="space-y-3">
+                      {[
+                        { label: 'ID Photo', field: 'profile_photo' },
+                        { label: 'Doc 1', field: 'attachments_1' },
+                        { label: 'Doc 2', field: 'attachments_2' },
+                        { label: 'Doc 3', field: 'attachments_3' },
+                        { label: 'Doc 4', field: 'attachments_4' },
+                        { label: 'Doc 5', field: 'attachments_5' },
+                      ].map((doc, idx) => {
+                        const fileUrl = selectedCustomer[doc.field];
+                        if (!fileUrl) return null;
+
+                        const fullUrl = fileUrl.startsWith('http') ? fileUrl : `/api/uploads/${fileUrl}`;
+                        const isPDF = fileUrl.toLowerCase().endsWith('.pdf');
+
+                        return (
+                          <div key={idx} className="group border rounded-lg p-2 bg-gray-50 hover:bg-white hover:border-blue-200 transition-all">
+                            <div className="flex items-center justify-between mb-2">
+                              <span className="text-[10px] font-bold text-gray-500 uppercase">{doc.label}</span>
+                              <a
+                                href={fullUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-blue-600 hover:text-blue-800 text-[10px] font-bold flex items-center gap-1"
+                              >
+                                OPEN <i className="fas fa-external-link-alt text-[8px]"></i>
+                              </a>
+                            </div>
+                            <div className="relative aspect-video w-full border rounded overflow-hidden bg-gray-200">
+                              {isPDF ? (
+                                <iframe src={fullUrl} className="w-full h-full pointer-events-none" />
+                              ) : (
+                                <img src={fullUrl} className="w-full h-full object-cover" alt={doc.label} />
+                              )}
+                              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
+                                <i className="fas fa-search-plus text-white text-xl"></i>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                      {!['profile_photo', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5'].some(f => selectedCustomer[f]) && (
+                        <p className="text-xs text-center text-gray-400 py-4 italic">No documents attached</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              {/* Comments Section */}
+              {selectedCustomer.comment_box && (
+                <div className="mt-6 bg-yellow-50 p-5 rounded-xl border border-yellow-100">
+                  <h4 className="text-sm font-bold text-yellow-800 uppercase tracking-wider mb-2 flex items-center gap-2">
+                    <i className="fas fa-comment-alt"></i>
+                    Agent Comments
+                  </h4>
+                  <p className="text-sm text-yellow-900 bg-white/50 p-3 rounded-lg border border-yellow-200/50 italic leading-relaxed">
+                    "{selectedCustomer.comment_box}"
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t flex justify-end shrink-0">
+              <button
+                onClick={() => {
+                  setShowCustomerModal(false);
+                  setSelectedCustomer(null);
+                }}
+                className="px-6 py-2 bg-white border border-gray-300 text-gray-700 font-bold rounded-xl hover:bg-gray-50 transition-all text-sm shadow-sm active:scale-95"
+              >
+                Close View
+              </button>
             </div>
           </div>
         </div>
@@ -2741,60 +3614,113 @@ const Superadmin = () => {
 
       {/* Payment Modal */}
       {showPaymentModal && selectedPayment && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-full max-w-2xl shadow-lg rounded-md bg-white">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Payment Details</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">ID</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedPayment.id}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Amount</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">₹{selectedPayment.amount}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Method</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50 uppercase">{selectedPayment.payment_method}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Status</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
-                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedPayment.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                      }`}>
-                      {selectedPayment.paid ? 'Paid' : 'Pending'}
-                    </span>
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Date</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{new Date(selectedPayment.created_at).toLocaleString()}</p>
-                </div>
-                {selectedPayment.customer_id && (
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700">Customer ID</label>
-                    <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedPayment.customer_id}</p>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-opacity duration-300">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden transform transition-all duration-300 scale-100 border border-gray-100 flex flex-col">
+            {/* Header */}
+            <div className="bg-[#7A306D] px-6 py-6 text-white shrink-0">
+              <div className="flex justify-between items-center">
+                <div className="flex items-center gap-4">
+                  <div className="bg-white/20 p-3 rounded-xl backdrop-blur-md">
+                    <i className="fas fa-receipt text-2xl"></i>
                   </div>
-                )}
-                {selectedPayment.agent_id && (
                   <div>
-                    <label className="block text-sm font-medium text-gray-700">Agent ID</label>
-                    <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedPayment.agent_id}</p>
+                    <h3 className="text-xl font-bold">Transaction Details</h3>
+                    <p className="text-blue-100 text-sm opacity-90">ID: #{selectedPayment.id} | {new Date(selectedPayment.created_at).toLocaleString()}</p>
                   </div>
-                )}
-              </div>
-              <div className="flex justify-end space-x-3 mt-6">
+                </div>
                 <button
                   onClick={() => {
                     setShowPaymentModal(false);
                     setSelectedPayment(null);
                   }}
-                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                  className="bg-white/10 hover:bg-white/20 p-2 rounded-xl transition-colors"
                 >
-                  Close
+                  <i className="fas fa-times text-xl"></i>
                 </button>
               </div>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto p-6 bg-gray-50/50">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Payment Overview */}
+                <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
+                  <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                    <i className="fas fa-info-circle text-indigo-500"></i>
+                    Payment Status
+                  </h4>
+                  <div className="space-y-4">
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm text-gray-500">Amount</span>
+                      <span className="text-xl font-black text-gray-900">₹{selectedPayment.amount}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm text-gray-500">Method</span>
+                      <span className="px-3 py-1 bg-gray-100 rounded-lg text-xs font-bold text-gray-700 uppercase">{selectedPayment.payment_method}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm text-gray-500">Status</span>
+                      <span className={`px-3 py-1 rounded-lg text-xs font-bold uppercase ${selectedPayment.paid ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                        {selectedPayment.paid ? 'Confirmed' : 'Pending'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Customer Info */}
+                <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 text-[#7A306D]">
+                  <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                    <i className="fas fa-user text-[#7A306D]"></i>
+                    Customer Details
+                  </h4>
+                  <div className="space-y-3">
+                    <div>
+                      <span className="text-[10px] font-bold text-gray-400 uppercase">Customer Name</span>
+                      <p className="text-sm font-bold text-gray-800">{selectedPayment.customer_name || 'N/A'}</p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <span className="text-[10px] font-bold text-gray-400 uppercase">PAN</span>
+                        <p className="text-xs font-bold text-gray-700 font-mono">{selectedPayment.customer_pan || 'N/A'}</p>
+                      </div>
+                      <div>
+                        <span className="text-[10px] font-bold text-gray-400 uppercase">Mobile</span>
+                        <p className="text-xs font-bold text-gray-700">{selectedPayment.customer_mobile || 'N/A'}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Agent Info */}
+                <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 col-span-1 md:col-span-2">
+                  <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                    <i className="fas fa-user-tie text-blue-500"></i>
+                    Agent Information
+                  </h4>
+                  <div className="flex items-center gap-4">
+                    <div className="w-10 h-10 bg-blue-50 rounded-full flex items-center justify-center text-blue-600 font-bold">
+                      {selectedPayment.agent_name?.charAt(0) || 'A'}
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-gray-800">{selectedPayment.agent_name || 'N/A'}</p>
+                      <p className="text-[10px] text-gray-500">Agent ID: #{selectedPayment.agent_id}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t flex justify-end shrink-0">
+              <button
+                onClick={() => {
+                  setShowPaymentModal(false);
+                  setSelectedPayment(null);
+                }}
+                className="px-8 py-2 bg-white border-2 border-gray-200 text-gray-600 font-bold rounded-xl hover:bg-gray-100 transition-all text-sm"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>
@@ -3400,7 +4326,7 @@ const Superadmin = () => {
                 Manage Permissions for {selectedCA?.name}
               </h3>
               <div className="space-y-4">
-                {['manage_itr'].map((permission) => (
+                {['manage_itr', 'manage_reports'].map((permission) => (
                   <div key={permission} className="flex items-center">
                     <input
                       type="checkbox"
@@ -4015,98 +4941,269 @@ const Superadmin = () => {
 
       {/* ITR Flow Modal */}
       {showITRFlowModal && selectedITRFlow && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">ITR Flow Details</h3>
-              <div className="space-y-4">
-                <div className="bg-gray-50 p-4 rounded-lg">
-                  <h4 className="text-md font-semibold text-gray-800 mb-2">ITR Information</h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">ITR ID</label>
-                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">{selectedITRFlow.id}</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Customer Name</label>
-                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">{selectedITRFlow.customer_name || 'N/A'}</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Status</label>
-                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
-                        <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedITRFlow.status === 'Completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                          }`}>
-                          {selectedITRFlow.status || 'Pending'}
-                        </span>
-                      </p>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Agent ID</label>
-                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">{selectedITRFlow.agent_id || 'N/A'}</p>
-                    </div>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-opacity duration-300">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-hidden transform transition-all duration-300 scale-100 border border-gray-100 flex flex-col">
+            {/* Header */}
+            <div className="bg-[#7A306D] px-8 py-6 text-white shrink-0">
+              <div className="flex justify-between items-center">
+                <div className="flex items-center gap-4">
+                  <div className="bg-white/20 p-3 rounded-xl backdrop-blur-md">
+                    <i className="fas fa-project-diagram text-2xl"></i>
+                  </div>
+                  <div>
+                    <h3 className="text-2xl font-bold">ITR Processing Workflow</h3>
+                    <p className="text-blue-100 text-sm opacity-90">Tracking ID: #{selectedITRFlow.id} | Customer: {selectedITRFlow.customer_name}</p>
                   </div>
                 </div>
-
-                <div className="bg-blue-50 p-4 rounded-lg">
-                  <h4 className="text-md font-semibold text-blue-800 mb-2">ITR Processing Flow</h4>
-                  <div className="space-y-3">
-                    <div className="flex items-center">
-                      <div className={`w-4 h-4 rounded-full ${selectedITRFlow.status === 'Completed' ? 'bg-green-500' : 'bg-gray-300'} mr-3`}></div>
-                      <span className="text-sm font-medium">ITR Created</span>
-                      <span className="text-xs text-gray-500 ml-2">{new Date(selectedITRFlow.created_at).toLocaleDateString()}</span>
-                    </div>
-                    <div className="flex items-center">
-                      <div className={`w-4 h-4 rounded-full ${selectedITRFlow.status === 'Completed' ? 'bg-green-500' : 'bg-gray-300'} mr-3`}></div>
-                      <span className="text-sm font-medium">Documents Submitted</span>
-                    </div>
-                    <div className="flex items-center">
-                      <div className={`w-4 h-4 rounded-full ${selectedITRFlow.status === 'Completed' ? 'bg-green-500' : 'bg-gray-300'} mr-3`}></div>
-                      <span className="text-sm font-medium">OTP Verification</span>
-                    </div>
-                    <div className="flex items-center">
-                      <div className={`w-4 h-4 rounded-full ${selectedITRFlow.status === 'Completed' ? 'bg-green-500' : 'bg-gray-300'} mr-3`}></div>
-                      <span className="text-sm font-medium">ITR Filed</span>
-                    </div>
-                    <div className="flex items-center">
-                      <div className={`w-4 h-4 rounded-full ${selectedITRFlow.status === 'Completed' ? 'bg-green-500' : 'bg-gray-300'} mr-3`}></div>
-                      <span className="text-sm font-medium">Processing Complete</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-green-50 p-4 rounded-lg">
-                  <h4 className="text-md font-semibold text-green-800 mb-2">Key Details</h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">PAN Number</label>
-                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">{selectedITRFlow.pan_number || 'N/A'}</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Assessment Year</label>
-                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">{selectedITRFlow.asst_year || 'N/A'}</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Filing Type</label>
-                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">{selectedITRFlow.filling_type || 'N/A'}</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700">Income Type</label>
-                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">{selectedITRFlow.income_type || 'N/A'}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div className="flex justify-end space-x-3 mt-6">
                 <button
                   onClick={() => {
                     setShowITRFlowModal(false);
                     setSelectedITRFlow(null);
+                    setItrFlowHistory(null);
                   }}
-                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                  className="bg-white/10 hover:bg-white/20 p-2 rounded-xl transition-colors"
                 >
-                  Close
+                  <i className="fas fa-times text-xl"></i>
                 </button>
               </div>
+            </div>
+
+            {/* Scrollable Content */}
+            <div className="flex-1 overflow-y-auto p-8 custom-scrollbar">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                {/* Left Side: Timeline */}
+                <div className="lg:col-span-7 space-y-8">
+                  <h4 className="text-sm font-bold text-gray-400 uppercase tracking-widest pl-1 mb-6 flex items-center gap-2">
+                    <i className="fas fa-stream text-blue-500"></i>
+                    Progress Timeline
+                  </h4>
+
+                  <div className="relative pl-8 space-y-12 before:content-[''] before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-0.5 before:bg-gray-100 before:z-0">
+                    {/* Stage 1: Application Created */}
+                    <div className="relative">
+                      <div className={`absolute -left-[29px] w-6 h-6 rounded-full border-4 border-white shadow-md z-10 flex items-center justify-center ${itrFlowHistory?.flow?.itr_date ? 'bg-green-500' : 'bg-gray-300'}`}>
+                        {itrFlowHistory?.flow?.itr_date && <i className="fas fa-check text-[10px] text-white"></i>}
+                      </div>
+                      <div className="bg-gray-50 rounded-2xl p-5 border border-gray-100 shadow-sm transition-all hover:shadow-md">
+                        <div className="flex justify-between items-start mb-2">
+                          <h5 className="font-bold text-gray-800">ITR Application Started</h5>
+                          <span className="text-[10px] font-bold bg-green-100 text-green-700 px-2 py-0.5 rounded-full uppercase">Initiated</span>
+                        </div>
+                        <p className="text-xs text-gray-500 flex items-center gap-2">
+                          <i className="far fa-calendar-alt"></i>
+                          {itrFlowHistory?.flow?.itr_date ? new Date(itrFlowHistory.flow.itr_date).toLocaleString() : 'Pending'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Stage 2: Subadmin Review */}
+                    <div className="relative">
+                      <div className={`absolute -left-[29px] w-6 h-6 rounded-full border-4 border-white shadow-md z-10 flex items-center justify-center ${itrFlowHistory?.flow?.subadmin_take_date ? 'bg-blue-500' : 'bg-gray-300'}`}>
+                        {itrFlowHistory?.flow?.subadmin_take_date && <i className="fas fa-check text-[10px] text-white"></i>}
+                      </div>
+                      <div className={`rounded-2xl p-5 border shadow-sm transition-all hover:shadow-md ${itrFlowHistory?.flow?.subadmin_take_date ? 'bg-blue-50/30 border-blue-100' : 'bg-gray-50/50 border-gray-100'}`}>
+                        <div className="flex justify-between items-start mb-2">
+                          <h5 className={`font-bold ${itrFlowHistory?.flow?.subadmin_take_date ? 'text-blue-900' : 'text-gray-400'}`}>Subadmin Verification</h5>
+                          {itrFlowHistory?.flow?.subadmin_take_date && (
+                            <span className="text-[10px] font-bold bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full uppercase">In Review</span>
+                          )}
+                        </div>
+                        {itrFlowHistory?.flow?.subadmin_take_date ? (
+                          <div className="space-y-2">
+                            <p className="text-xs text-gray-600 flex items-center gap-2">
+                              <i className="fas fa-user-shield opacity-70"></i>
+                              Taken by: <span className="font-bold">{itrFlowHistory.flow.subadmin_username}</span>
+                            </p>
+                            <p className="text-xs text-blue-600/70 flex items-center gap-2">
+                              <i className="far fa-clock"></i>
+                              {new Date(itrFlowHistory.flow.subadmin_take_date).toLocaleString()}
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-gray-400 italic">Waiting for subadmin to pick up...</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Stage 3: CA Assignment */}
+                    <div className="relative">
+                      <div className={`absolute -left-[29px] w-6 h-6 rounded-full border-4 border-white shadow-md z-10 flex items-center justify-center ${itrFlowHistory?.flow?.ca_assign_date ? 'bg-purple-500' : 'bg-gray-300'}`}>
+                        {itrFlowHistory?.flow?.ca_assign_date && <i className="fas fa-check text-[10px] text-white"></i>}
+                      </div>
+                      <div className={`rounded-2xl p-5 border shadow-sm transition-all hover:shadow-md ${itrFlowHistory?.flow?.ca_assign_date ? 'bg-purple-50/30 border-purple-100' : 'bg-gray-50/50 border-gray-100'}`}>
+                        <div className="flex justify-between items-start mb-2">
+                          <h5 className={`font-bold ${itrFlowHistory?.flow?.ca_assign_date ? 'text-purple-900' : 'text-gray-400'}`}>CA Assignment & Filling</h5>
+                          {itrFlowHistory?.flow?.ca_assign_date && (
+                            <span className="text-[10px] font-bold bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full uppercase">Assigned</span>
+                          )}
+                        </div>
+                        {itrFlowHistory?.flow?.ca_assign_date ? (
+                          <div className="space-y-3">
+                            <div className="grid grid-cols-2 gap-4">
+                              <div>
+                                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter mb-1">Assigned To</p>
+                                <p className="text-xs text-gray-700 font-bold">{itrFlowHistory.flow.ca_name}</p>
+                              </div>
+                              <div>
+                                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter mb-1">Assignment Date</p>
+                                <p className="text-xs text-gray-600">{new Date(itrFlowHistory.flow.ca_assign_date).toLocaleString()}</p>
+                              </div>
+                            </div>
+                            {itrFlowHistory.flow.ca_filled_date && (
+                              <div className="pt-3 border-t border-purple-100/50">
+                                <p className="text-[10px] font-bold text-purple-400 uppercase tracking-tighter mb-1">Filing Completed</p>
+                                <p className="text-xs text-purple-700 font-bold flex items-center gap-2">
+                                  <i className="fas fa-file-invoice text-purple-400"></i>
+                                  {new Date(itrFlowHistory.flow.ca_filled_date).toLocaleString()}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-gray-400 italic">Waiting for CA assignment...</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Stage 4: E-verification */}
+                    <div className="relative">
+                      <div className={`absolute -left-[29px] w-6 h-6 rounded-full border-4 border-white shadow-md z-10 flex items-center justify-center ${itrFlowHistory?.flow?.everification_date ? 'bg-teal-500' : 'bg-gray-300'}`}>
+                        {itrFlowHistory?.flow?.everification_date && <i className="fas fa-check text-[10px] text-white"></i>}
+                      </div>
+                      <div className={`rounded-2xl p-5 border shadow-sm transition-all hover:shadow-md ${itrFlowHistory?.flow?.everification_date ? 'bg-teal-50/30 border-teal-100' : 'bg-gray-50/50 border-gray-100'}`}>
+                        <div className="flex justify-between items-start mb-2">
+                          <h5 className={`font-bold ${itrFlowHistory?.flow?.everification_date ? 'text-teal-900' : 'text-gray-400'}`}>E-Verification & Final Audit</h5>
+                        </div>
+                        {itrFlowHistory?.flow?.everification_date ? (
+                          <p className="text-xs text-teal-700 font-bold flex items-center gap-2">
+                            <i className="fas fa-shield-check"></i>
+                            Verified on: {new Date(itrFlowHistory.flow.everification_date).toLocaleString()}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-gray-400 italic">Pending verification...</p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Stage 5: Completion */}
+                    <div className="relative">
+                      <div className={`absolute -left-[29px] w-6 h-6 rounded-full border-4 border-white shadow-md z-10 flex items-center justify-center ${itrFlowHistory?.flow?.completed_date ? 'bg-emerald-600' : 'bg-gray-300'}`}>
+                        {itrFlowHistory?.flow?.completed_date ? <i className="fas fa-trophy text-[10px] text-white"></i> : <i className="fas fa-flag-checkered text-[10px] text-gray-400"></i>}
+                      </div>
+                      <div className={`rounded-2xl p-6 border-2 shadow-lg transition-all ${itrFlowHistory?.flow?.completed_date ? 'bg-emerald-50 border-emerald-200' : 'bg-gray-50 border-gray-100'}`}>
+                        <div className="flex items-center gap-4">
+                          <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-xl ${itrFlowHistory?.flow?.completed_date ? 'bg-emerald-500 text-white' : 'bg-gray-200 text-gray-400'}`}>
+                            <i className="fas fa-check-double"></i>
+                          </div>
+                          <div>
+                            <h5 className={`text-lg font-black ${itrFlowHistory?.flow?.completed_date ? 'text-emerald-900' : 'text-gray-400'}`}>Processing Complete</h5>
+                            {itrFlowHistory?.flow?.completed_date && (
+                              <p className="text-sm text-emerald-700 font-bold">Successfully completed on {new Date(itrFlowHistory.flow.completed_date).toLocaleDateString()}</p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Side: Rejection History & Details */}
+                <div className="lg:col-span-5 space-y-6">
+                  {/* Rejection History */}
+                  <div className="bg-white rounded-2xl border-2 border-red-50 overflow-hidden flex flex-col max-h-[400px]">
+                    <div className="bg-red-50 px-6 py-4 flex items-center justify-between border-b border-red-100">
+                      <h4 className="font-bold text-red-800 flex items-center gap-2">
+                        <i className="fas fa-history text-red-500"></i>
+                        Rejection History
+                      </h4>
+                      <span className="text-[10px] font-bold bg-white text-red-600 px-3 py-1 rounded-full shadow-sm">
+                        {itrFlowHistory?.rejections?.length || 0} Events
+                      </span>
+                    </div>
+                    <div className="p-4 overflow-y-auto custom-scrollbar flex-1 space-y-3">
+                      {itrFlowHistory?.rejections?.length > 0 ? (
+                        itrFlowHistory.rejections.map((rej, i) => (
+                          <div key={rej.id} className="relative pl-4 before:content-[''] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-1 before:bg-red-200 before:rounded-full">
+                            <div className="bg-gray-50 rounded-xl p-4 border border-gray-100 group transition-all hover:border-red-200">
+                              <div className="flex justify-between items-start mb-2">
+                                <div className="flex items-center gap-2">
+                                  <span className={`text-[9px] font-bold uppercase px-2 py-0.5 rounded-md ${rej.rejected_by_type === 'ca' ? 'bg-purple-100 text-purple-700' : rej.rejected_by_type === 'subadmin' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
+                                    {rej.rejected_by_type}
+                                  </span>
+                                  <span className="text-xs font-bold text-gray-800">{rej.rejected_by_name}</span>
+                                </div>
+                                <span className="text-[10px] text-gray-400">{new Date(rej.created_at).toLocaleDateString()}</span>
+                              </div>
+                              <p className="text-xs text-gray-600 bg-white p-2 rounded-lg border border-gray-50 italic">"{rej.reason}"</p>
+                              {rej.extra_charge && (
+                                <div className="mt-2 text-[10px] font-bold text-red-600 flex items-center gap-1">
+                                  <i className="fas fa-exclamation-circle text-[9px]"></i>
+                                  Penalty Charged: ₹{rej.extra_charge}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="h-full flex flex-col items-center justify-center text-gray-300 py-10">
+                          <i className="fas fa-shield-check text-4xl mb-2 opacity-20"></i>
+                          <p className="text-sm font-medium">No rejections recorded</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Summary Details */}
+                  <div className="bg-gray-50 rounded-2xl p-6 border border-gray-100">
+                    <h4 className="text-sm font-bold text-gray-400 uppercase tracking-widest pl-1 mb-6 flex items-center gap-2">
+                      <i className="fas fa-info-circle text-gray-400"></i>
+                      Application Info
+                    </h4>
+                    <div className="grid grid-cols-2 gap-y-6 gap-x-4">
+                      <div>
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter mb-1">PAN Number</p>
+                        <p className="text-sm text-gray-800 font-bold font-mono">{selectedITRFlow.pan_number || 'N/A'}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter mb-1">Assessment Year</p>
+                        <p className="text-sm text-gray-800 font-bold">{selectedITRFlow.asst_year || 'N/A'}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter mb-1">Filing Type</p>
+                        <span className="px-3 py-1 bg-white border border-gray-200 rounded-lg text-xs font-bold text-indigo-600">{selectedITRFlow.filling_type || 'N/A'}</span>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter mb-1">Income Slab</p>
+                        <p className="text-sm text-gray-800 font-bold">{selectedITRFlow.income_slab || 'N/A'}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-[#7A306D] rounded-3xl p-6 text-white shadow-xl shadow-indigo-100 flex items-center justify-between">
+                    <div>
+                      <p className="text-[10px] font-bold text-indigo-200 uppercase tracking-widest mb-1">Current Status</p>
+                      <h5 className="text-xl font-black">{selectedITRFlow.status}</h5>
+                    </div>
+                    <div className="w-12 h-12 bg-white/20 rounded-2xl flex items-center justify-center text-xl">
+                      <i className="fas fa-sync-alt fa-spin"></i>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Sticky Footer */}
+            <div className="px-8 py-4 bg-gray-50 border-t border-gray-100 flex justify-end shrink-0">
+              <button
+                onClick={() => {
+                  setShowITRFlowModal(false);
+                  setSelectedITRFlow(null);
+                  setItrFlowHistory(null);
+                }}
+                className="px-10 py-3 bg-white border-2 border-gray-200 text-gray-600 font-bold rounded-2xl hover:bg-gray-100 transition-all shadow-sm"
+              >
+                Close Workflow
+              </button>
             </div>
           </div>
         </div>
@@ -4271,6 +5368,124 @@ const Superadmin = () => {
             // You may want to refetch or update local state here
           }}
         />
+      )}
+
+      {/* Rejection Modal */}
+      {isRejectOpen && selectedForReject && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-opacity duration-300">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden transform transition-all duration-300 scale-100 border border-gray-100">
+            {/* Header */}
+            <div className="bg-gradient-to-r from-red-500 to-red-600 px-6 py-6 text-white relative">
+              <div className="flex items-center gap-3">
+                <div className="bg-white/20 p-2 rounded-xl backdrop-blur-md">
+                  <i className="fas fa-exclamation-circle text-2xl"></i>
+                </div>
+                <div>
+                  <h3 className="text-xl font-bold">Reject Application</h3>
+                  <p className="text-red-100 text-sm opacity-90">ITR: {selectedForReject.id}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsRejectOpen(false)}
+                className="absolute top-6 right-6 text-white hover:text-red-100 transition-colors"
+              >
+                <i className="fas fa-times text-xl"></i>
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-8 space-y-6">
+              {/* Reject Type Selector */}
+              <div className="grid grid-cols-2 gap-4 p-1 bg-gray-100 rounded-2xl">
+                <button
+                  onClick={() => {
+                    setRejectType('reason_only');
+                    setExtraCharge('');
+                  }}
+                  className={`py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-300 ${rejectType === 'reason_only'
+                    ? 'bg-white text-red-600 shadow-md transform scale-[1.02]'
+                    : 'text-gray-500 hover:text-gray-700'
+                    }`}
+                >
+                  Reason Only
+                </button>
+                <button
+                  onClick={() => setRejectType('reason_extra')}
+                  className={`py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-300 ${rejectType === 'reason_extra'
+                    ? 'bg-white text-red-600 shadow-md transform scale-[1.02]'
+                    : 'text-gray-500 hover:text-gray-700'
+                    }`}
+                >
+                  Reason + Extra Payment
+                </button>
+              </div>
+
+              {/* Reason Field */}
+              <div className="space-y-2">
+                <label className="text-sm font-bold text-gray-700 ml-1">Rejection Reason</label>
+                <textarea
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  placeholder="Explain why this application is being rejected..."
+                  className="w-full h-32 px-4 py-3 bg-gray-50 border-2 border-gray-100 rounded-2xl focus:border-red-500 focus:ring-0 transition-all duration-300 resize-none placeholder:text-gray-400"
+                />
+              </div>
+
+              {/* Extra Payment Field */}
+              {rejectType === 'reason_extra' && (
+                <div className="space-y-2 animate-in fade-in slide-in-from-top-4 duration-300">
+                  <label className="text-sm font-bold text-gray-700 ml-1">Extra Payment (₹)</label>
+                  <div className="relative">
+                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold">₹</div>
+                    <input
+                      type="number"
+                      value={extraCharge}
+                      onChange={(e) => setExtraCharge(e.target.value)}
+                      placeholder="Enter amount"
+                      className="w-full pl-10 pr-4 py-3 bg-gray-50 border-2 border-gray-100 rounded-2xl focus:border-red-500 focus:ring-0 transition-all duration-300 placeholder:text-gray-400 font-semibold"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Confirmation Checkbox */}
+              <label className="flex items-center gap-3 p-4 bg-red-50 rounded-2xl cursor-pointer hover:bg-red-100/80 transition-colors group">
+                <div className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${rejectChecked ? 'bg-red-500 border-red-500' : 'bg-white border-red-200 group-hover:border-red-400'}`}>
+                  {rejectChecked && <i className="fas fa-check text-white text-xs"></i>}
+                  <input
+                    type="checkbox"
+                    className="hidden"
+                    checked={rejectChecked}
+                    onChange={(e) => setRejectChecked(e.target.checked)}
+                  />
+                </div>
+                <span className="text-sm font-semibold text-red-900">
+                  I confirm that I want to reject this application
+                </span>
+              </label>
+            </div>
+
+            {/* Footer */}
+            <div className="px-8 py-6 bg-gray-50 flex gap-4">
+              <button
+                onClick={() => setIsRejectOpen(false)}
+                className="flex-1 py-3 px-6 bg-white border-2 border-gray-200 text-gray-600 font-bold rounded-2xl hover:bg-gray-100 hover:border-gray-300 transition-all duration-300"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleRejectITR}
+                className={`flex-[1.5] py-3 px-6 font-bold rounded-2xl shadow-lg transition-all duration-300 flex items-center justify-center gap-2 ${rejectChecked && rejectReason && (rejectType === 'reason_only' || extraCharge)
+                  ? 'bg-red-500 text-white hover:bg-red-600 hover:shadow-red-200 transform hover:-translate-y-1'
+                  : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                  }`}
+              >
+                <i className="fas fa-ban"></i>
+                Reject Now
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </div>

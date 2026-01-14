@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { getEverificationITRs, updateSubadminOtpCheck, getSubadminPermissions, getAllCAs, assignCAtoITR } from '../api/subadmin';
+import { getEverificationITRs, updateSubadminOtpCheck, getSubadminPermissions, getAllCAs, assignCAtoITR, getITRHistory } from '../api/subadmin';
 import { FaCheckCircle, FaUpload, FaSearch, FaHistory, FaUserCircle, FaEye } from 'react-icons/fa';
 import { MdOutlineVerified } from "react-icons/md";
 import axios from '../api/axios'; // Import axios for document management if not in subadmin api
@@ -8,7 +8,7 @@ const DocumentDisplay = ({ label, fieldName, url, itrId, onUpdate }) => {
     const getFullUrl = (u) => {
         if (!u) return '';
         if (u.startsWith('http') || u.startsWith('blob:')) return u;
-        const baseUrl = 'http://localhost:3000/uploads';
+        const baseUrl = '/api/uploads';
         return `${baseUrl}${u.startsWith('/') ? '' : '/'}${u}`;
     };
 
@@ -98,6 +98,9 @@ export default function SubadminEverificationOtpcheck() {
     const [uploadFile, setUploadFile] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [caList, setCaList] = useState([]);
+    const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
+    const [selectedItrHistory, setSelectedItrHistory] = useState(null);
+    const [loadingHistory, setLoadingHistory] = useState(false);
 
     const fetchData = async () => {
         try {
@@ -157,6 +160,30 @@ export default function SubadminEverificationOtpcheck() {
         }
     };
 
+    const handleUpdateAssignCA = async (itrId, caId) => {
+        try {
+            await assignCAtoITR(itrId, caId);
+            alert('CA assigned successfully!');
+            fetchData();
+        } catch (err) {
+            alert(err || 'Failed to assign CA');
+        }
+    };
+
+    const handleViewHistory = async (itrId) => {
+        try {
+            setLoadingHistory(true);
+            setIsHistoryModalOpen(true);
+            const data = await getITRHistory(itrId);
+            setSelectedItrHistory(data);
+        } catch (error) {
+            console.error('Error fetching ITR history:', error);
+            alert('Failed to fetch history');
+        } finally {
+            setLoadingHistory(false);
+        }
+    };
+
     if (loading && itrs.length === 0) return <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16 p-10 text-center">Loading...</div>;
 
     const stats = {
@@ -165,7 +192,7 @@ export default function SubadminEverificationOtpcheck() {
     };
 
     return (
-        <div className="block font-sans bg-gray-50 min-h-screen ml-64 mt-16 p-4">
+        <div className="block font-sans bg-purple-100 pt-10 min-h-screen ml-64 mt-16 p-4">
             <div className="max-w-7xl mx-auto">
                 {/* Header & Stats */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8 items-center">
@@ -211,13 +238,14 @@ export default function SubadminEverificationOtpcheck() {
                                     <th className="px-6 py-4 border-b">PAN Number</th>
                                     <th className="px-6 py-4 border-b">Agent</th>
                                     <th className="px-6 py-4 border-b">AY</th>
+                                    <th className="px-6 py-4 border-b">Assigned CA</th>
                                     <th className="px-6 py-4 border-b">Status</th>
                                     <th className="px-6 py-4 border-b text-center">Action</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
                                 {filteredItrs.map((itr) => (
-                                    <tr key={itr.id} className="hover:bg-purple-50/30 transition-colors group">
+                                    <tr key={itr.id} className="cursor-pointer hover:bg-purple-50/30 transition-colors group">
                                         <td className="px-6 py-4">
                                             <div className="flex items-center gap-3">
                                                 <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-500 to-indigo-600 flex items-center justify-center text-white font-bold">
@@ -246,27 +274,53 @@ export default function SubadminEverificationOtpcheck() {
                                         <td className="px-6 py-4 text-sm font-medium text-gray-600">
                                             {itr.asst_year}
                                         </td>
+                                        <td className="px-6 py-2 hover:scale-105 cursor-pointer transition-all duration-300 whitespace-nowrap text-sm text-gray-500">
+                                            {itr.status === 'Filled' ? (
+                                                <select
+                                                    className="bg-white border border-gray-300 rounded-md px-2 py-1 focus:ring-indigo-500 focus:border-indigo-500 hover:scale-105 cursor-pointer transition-all duration-300"
+                                                    value={itr.ca_id || ''}
+                                                    onChange={(e) => handleUpdateAssignCA(itr.id, e.target.value)}
+                                                >
+                                                    <option value="">Select CA</option>
+                                                    {caList.map(ca => (
+                                                        <option key={ca.id} value={ca.id}>{ca.name}</option>
+                                                    ))}
+                                                </select>
+                                            ) : (
+                                                <span className='bg-pink-400 text-white text-md py-1 ring-2 ring-pink-600 font-bold rounded-md px-4 inline-block text-center'>{caList.find(ca => ca.id === itr.ca_id)?.name || 'N/A'}</span>
+                                            )}
+                                        </td>
                                         <td className="px-6 py-4">
                                             <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${itr.status === 'E-verification' ? 'bg-cyan-100 text-cyan-700 border border-cyan-200' :
+                                                itr.status === 'Filled' ? 'bg-blue-100 text-blue-700 border border-blue-200' :
                                                     'bg-green-100 text-green-700 border border-green-200'
                                                 }`}>
                                                 {itr.status}
                                             </span>
                                         </td>
                                         <td className="px-6 py-4 text-center">
-                                           {(itr.status === 'E-verification')? <button
-                                                onClick={() => {
-                                                    setSelectedITR(itr);
-                                                    setIsActionModalOpen(true);
-                                                }}
-                                                className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 mx-auto active:scale-95 shadow-sm"
-                                            >
-                                                <MdOutlineVerified size={16} />
-                                                Action / Success
-                                            </button>:<button onClick={() => {
+                                            <div className="flex flex-col gap-2">
+                                                {(itr.status === 'E-verification') ? <button
+                                                    onClick={() => {
                                                         setSelectedITR(itr);
-                                                        setShowITRModal(true);
-                                                    }} className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 mx-auto active:scale-95 shadow-sm"> <MdOutlineVerified size={16} /> Uploaded Document</button>}
+                                                        setIsActionModalOpen(true);
+                                                    }}
+                                                    className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 mx-auto active:scale-95 shadow-sm w-full justify-center"
+                                                >
+                                                    <MdOutlineVerified size={16} />
+                                                    Action / Success
+                                                </button> : <button onClick={() => {
+                                                    setSelectedITR(itr);
+                                                    setShowITRModal(true);
+                                                }} className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 mx-auto active:scale-95 shadow-sm w-full justify-center"> <MdOutlineVerified size={16} /> Uploaded Document</button>}
+                                                <button
+                                                    onClick={() => handleViewHistory(itr.id)}
+                                                    className="bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 mx-auto active:scale-95 shadow-sm w-full justify-center"
+                                                >
+                                                    <FaHistory size={14} />
+                                                    History
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}
@@ -536,6 +590,130 @@ export default function SubadminEverificationOtpcheck() {
                     </div>
                 </div>
             )}
+
+            <PaymentHistoryModal
+                isOpen={isHistoryModalOpen}
+                onClose={() => setIsHistoryModalOpen(false)}
+                historyData={selectedItrHistory}
+                loading={loadingHistory}
+            />
         </div>
     );
 }
+
+const PaymentHistoryModal = ({ isOpen, onClose, historyData, loading }) => {
+    if (!isOpen) return null;
+
+    return (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60]">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden">
+                <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                    <div>
+                        <h3 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+                            <i className="fas fa-history text-purple-600"></i>
+                            ITR Payment & Rejection History
+                        </h3>
+                        {historyData && (
+                            <p className="text-xs text-gray-500 mt-1">
+                                ITR ID: #{historyData.itrDetails.itrId} | Asst. Year: {historyData.itrDetails.asst_year}
+                            </p>
+                        )}
+                    </div>
+                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
+                        <i className="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+
+                <div className="p-6 overflow-y-auto flex-1 bg-white">
+                    {loading ? (
+                        <div className="flex flex-col items-center justify-center py-10">
+                            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-600 mb-4"></div>
+                            <p className="text-gray-500">Loading history...</p>
+                        </div>
+                    ) : historyData && historyData.history.length > 0 ? (
+                        <div className="relative">
+                            {/* Timeline vertical line */}
+                            <div className="absolute left-4 top-2 bottom-2 w-0.5 bg-gray-200"></div>
+
+                            <div className="space-y-8">
+                                {historyData.history.map((item, idx) => (
+                                    <div key={idx} className="relative pl-10">
+                                        {/* Timeline dot */}
+                                        <div className={`absolute left-0 w-8 h-8 rounded-full flex items-center justify-center z-10 -ml-0
+                        ${item.type === 'payment' ? 'bg-green-100' : 'bg-red-100'}`}>
+                                            <i className={`fas ${item.type === 'payment' ? 'fa-wallet text-green-600' : 'fa-exclamation-circle text-red-600'} text-xs`}></i>
+                                        </div>
+
+                                        <div className={`p-4 rounded-lg border shadow-sm
+                        ${item.type === 'payment' ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
+                                            <div className="flex justify-between items-start mb-2">
+                                                <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full
+                            ${item.type === 'payment' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>
+                                                    {item.type === 'payment' ? (item.amount > 0 ? 'Payment Received' : 'Payment Status') : 'Rejection Recorded'}
+                                                </span>
+                                                <span className="text-xs text-gray-500">
+                                                    {new Date(item.created_at).toLocaleString()}
+                                                </span>
+                                            </div>
+
+                                            {item.type === 'payment' ? (
+                                                <div className="space-y-1">
+                                                    <div className="flex justify-between">
+                                                        <span className="text-sm font-semibold text-gray-700">Amount:</span>
+                                                        <span className="text-sm font-bold text-green-700">₹{item.amount}</span>
+                                                    </div>
+                                                    <div className="flex justify-between">
+                                                        <span className="text-sm text-gray-600">Method:</span>
+                                                        <span className="text-sm font-medium text-gray-700 capitalize">{item.payment_method}</span>
+                                                    </div>
+                                                    <div className="flex justify-between">
+                                                        <span className="text-sm text-gray-600">Status:</span>
+                                                        <span className={`text-sm font-bold ${item.paid ? 'text-green-600' : 'text-red-600'}`}>
+                                                            {item.paid ? 'Success' : 'Pending'}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className="space-y-2">
+                                                    <div className="flex justify-between items-center mb-1">
+                                                        <span className="text-sm font-semibold text-gray-700">Rejected by:</span>
+                                                        <span className="text-xs font-bold uppercase px-2 py-0.5 rounded bg-gray-200 text-gray-700">
+                                                            {item.rejected_by_type === 'subadmin' ? 'Subadmin' : 'CA'}
+                                                        </span>
+                                                    </div>
+                                                    <div>
+                                                        <span className="text-sm font-semibold text-gray-700 block mb-1">Reason:</span>
+                                                        <p className="text-sm text-gray-600 bg-white p-2 rounded border border-red-50 italic">
+                                                            "{item.reason}"
+                                                        </p>
+                                                    </div>
+                                                    {item.extra_charge && (
+                                                        <div className="flex justify-between items-center bg-red-100 px-3 py-1 rounded">
+                                                            <span className="text-xs font-bold text-red-700 uppercase tracking-wider">Extra Charge Set:</span>
+                                                            <span className="text-sm font-bold text-red-700">₹{item.extra_charge}</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="text-center py-10">
+                            <i className="fas fa-info-circle text-4xl text-gray-300 mb-4"></i>
+                            <p className="text-gray-500">No payment or rejection history found for this ITR.</p>
+                        </div>
+                    )}
+                </div>
+
+                <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex justify-end">
+                    <button onClick={onClose} className="px-6 py-2 bg-purple-600 text-white font-bold rounded-lg hover:bg-purple-700 transition-colors shadow-md">
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+};

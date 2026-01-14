@@ -21,7 +21,7 @@ export default function SubadminDashboard() {
           let assignedCA = null;
           try {
             assignedCA = await getAssignedCA(row.customer_id);
-          } catch {}
+          } catch { }
           return {
             id: row.id,
             customer: {
@@ -159,14 +159,14 @@ export default function SubadminDashboard() {
                   <div className="mb-2"><b>Email:</b> {selectedCustomer.customer.email}</div>
                   <div className="mb-2"><b>Date of Birth:</b> {selectedCustomer.customer.dob}</div>
                   {Object.entries(selectedCustomer.customer).map(([key, value]) => (
-                    ['name','pan_number','mobile','email','dob'].includes(key) ? null : (
+                    ['name', 'pan_number', 'mobile', 'email', 'dob'].includes(key) ? null : (
                       <div className="mb-2" key={key}><b>{key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}:</b> {value}</div>
                     )
                   ))}
                   <div className="mb-2"><b>Agent Name:</b> {selectedCustomer.agent.name}</div>
                   <div className="mb-2"><b>Agent Mobile:</b> {selectedCustomer.agent.mobile}</div>
                   {Object.entries(selectedCustomer.agent).map(([key, value]) => (
-                    ['name','mobile'].includes(key) ? null : (
+                    ['name', 'mobile'].includes(key) ? null : (
                       <div className="mb-2" key={key}><b>{key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}:</b> {value}</div>
                     )
                   ))}

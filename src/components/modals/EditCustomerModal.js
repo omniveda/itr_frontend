@@ -1,13 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import API from '../../api/axios';
 
-const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, handleEditSubmit, setPreviewFile, setPreviewType, setShowModal }) => {
+const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, handleEditSubmit, setPreviewFile, setPreviewType, setShowModal, permissions = {} }) => {
+    const [isSubadmin, setIsSubadmin] = useState(false);
     const [requiredFields, setRequiredFields] = useState([]);
 
     useEffect(() => {
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        setIsSubadmin(user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
+
         const fetchFormFields = async () => {
             try {
-                const response = await axios.get('http://localhost:3000/superadmin/customer-form-fields/public');
+                const response = await API.get('/superadmin/customer-form-fields/public');
                 const required = response.data
                     .filter(field => field.is_required === 1 || field.is_required === true)
                     .map(field => field.field_name);
@@ -30,17 +35,23 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
                 <h2 className="text-2xl font-semibold mb-4">Edit Customer</h2>
                 <form onSubmit={handleEditSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     {Object.keys(editFormData).map((key) => {
-                        // Exclude only internal system metadata that is NOT in customer_form_fields
-                        const internalExclusions = ['id', 'agent_id', 'created_at', 'updated_at', 'customer_id', 'otp_check', 'ca_id', 'ca_upload', 'subadmin_send', 'superadmin_send', 'ca_send', 'agentedit', 'status', 'updated_date'];
+                        // Exclude only internal system metadata that is NOT relevant for editing
+                        const internalExclusions = ['id', 'agent_id', 'created_at', 'updated_at', 'customer_id', 'otp_check', 'ca_id', 'ca_upload', 'subadmin_send', 'superadmin_send', 'ca_send', 'agentedit', 'status', 'updated_date', 'itr_id', 'customer_agent_id'];
 
                         if (internalExclusions.includes(key)) return null;
 
-                        // Strict filter based on customer_form_fields
-                        if (!requiredFields.includes(key)) return null;
+                        // Filtering logic:
+                        // For subadmins, use the passed permissions object.
+                        // For others (agents), use the requiredFields from the public config.
+                        const isAllowed = isSubadmin
+                            ? permissions[key] === 1
+                            : requiredFields.includes(key);
+
+                        if (!isAllowed) return null;
 
                         if (key.startsWith('attachments_') && editFormData[key]) {
                             const isPdf = editFormData[key].toLowerCase().endsWith('.pdf');
-                            const fileUrl = `http://localhost:3000/uploads/${editFormData[key]}`;
+                            const fileUrl = `/api/uploads/${editFormData[key]}`;
                             return (
                                 <div key={key}>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">{key.replace(/_/g, ' ')}</label>

@@ -110,11 +110,11 @@ export const assignCAtoITR = async (customerId, caId) => {
   }
 };
 
-export const updateCustomerBySubadmin = async (customerId, data) => {
+export const updateCustomerBySubadmin = async (itrId, data) => {
   try {
     // Check if any attachments are files
     const hasFiles = Object.keys(data).some(key => key.startsWith('attachments_') && data[key] instanceof File);
-    console.log("update customer hasFiles", hasFiles);
+    console.log("update customer snapshot hasFiles", hasFiles);
     if (hasFiles) {
       // Use FormData for file uploads
       const formData = new FormData();
@@ -124,7 +124,7 @@ export const updateCustomerBySubadmin = async (customerId, data) => {
         }
       });
 
-      const response = await API.put(`/subadmin/update-customer/${customerId}`, formData, {
+      const response = await API.put(`/subadmin/update-customer/${itrId}`, formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
@@ -132,11 +132,11 @@ export const updateCustomerBySubadmin = async (customerId, data) => {
       return response.data;
     } else {
       // Use regular JSON for non-file data
-      const response = await API.put(`/subadmin/update-customer/${customerId}`, data);
+      const response = await API.put(`/subadmin/update-customer/${itrId}`, data);
       return response.data;
     }
   } catch (error) {
-    throw error.response.data.message || "Failed to update customer";
+    throw error.response?.data?.message || "Failed to update customer snapshot";
   }
 }
 
@@ -149,9 +149,9 @@ export const reapplyITR = async (customerId) => {
   }
 };
 
-export const rejectITR = async (itrId, comment) => {
+export const rejectITR = async (itrId, comment, extra_charge = null) => {
   try {
-    const response = await API.post(`/subadmin/reject-itr/${itrId}`, { comment });
+    const response = await API.post(`/subadmin/reject-itr/${itrId}`, { comment, extra_charge });
     return response.data;
   } catch (error) {
     throw (error.response?.data?.message) || 'Failed to reject ITR';
@@ -197,3 +197,31 @@ export const updateSubadminOtpCheck = async (itrId, formData) => {
     throw (error.response?.data?.message) || 'Failed to update OTP check';
   }
 };
+
+export const getRejectedITRs = async (subadminId) => {
+  try {
+    const response = await API.get('/subadmin/rejected-itrs', { params: { subadminId } });
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to fetch rejected ITRs';
+  }
+};
+
+export const getITRHistory = async (itrId) => {
+  try {
+    const response = await API.get(`/payment/itr-history/${itrId}`);
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to fetch ITR history';
+  }
+};
+
+export const getITRFlowHistory = async (itrId) => {
+  try {
+    const response = await API.get(`/subadmin/itr-flow/${itrId}`);
+    return response.data;
+  } catch (error) {
+    throw (error.response?.data?.message) || 'Failed to fetch ITR flow history';
+  }
+};
+

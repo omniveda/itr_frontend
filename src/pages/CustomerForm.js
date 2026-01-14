@@ -4,7 +4,7 @@ import { createCustomer, createCustomerWithPayment, sendCustomersToSubadmin, che
 import { processPayment, completeRazorpayPayment, getWalletBalance } from '../api/payment';
 import { getCustomerFormFieldsPublic } from '../api/superadmin';
 import { ImBin } from "react-icons/im";
-import axios from 'axios';
+import API from '../api/axios';
 
 const initialFormState = {
   name: '',
@@ -79,10 +79,12 @@ export default function CustomerForm() {
 
   useEffect(() => {
     const response = localStorage.getItem('user');
-    const user = JSON.parse(response);
-    setAgentInfo(user);
-    setFormData(prev => ({ ...prev, file_charge: user.file_charge || 0 }));
-  })
+    if (response) {
+      const user = JSON.parse(response);
+      setAgentInfo(user);
+      setFormData(prev => ({ ...prev, file_charge: user.file_charge || 0 }));
+    }
+  }, []);
 
 
   useEffect(() => {
@@ -216,12 +218,9 @@ export default function CustomerForm() {
       // Check for additional penalty from Ratecard
       if (formData.income_slab && formData.asst_year_3yr) {
         try {
-          const token = localStorage.getItem('token');
-          const response = await axios.post('http://localhost:3000/ratecard/check-penalty', {
+          const response = await API.post('/ratecard/check-penalty', {
             income_slab: formData.income_slab,
             assessment_year: formData.asst_year_3yr
-          }, {
-            headers: { 'Authorization': `Bearer ${token}` }
           });
 
           const penalty = parseFloat(response.data.penalty_amount) || 0;
@@ -622,7 +621,7 @@ export default function CustomerForm() {
   };
 
   return (
-    <div className="bg-purple-100 min-h-screen p-5">
+    <div className="bg-purple-100 pt-24 min-h-screen p-5">
       <div className="max-w-7xl ml-64 mx-auto bg-gray-50 p-8 rounded-xl shadow-lg">
         <div className="flex justify-between items-center mb-6">
           <h1 className="text-3xl font-bold text-gray-900">Add New Customer</h1>

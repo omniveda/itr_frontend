@@ -96,6 +96,11 @@ export const toggleCaRejectPermission = async (caId) => {
   return response.data;
 };
 
+export const toggleCaHistoryPermission = async (caId) => {
+  const response = await axios.put(`/superadmin/cas/${caId}/history-permission`);
+  return response.data;
+};
+
 export const createCA = async (name, username, email, password) => {
   const response = await axios.post('/superadmin/cas', { name, username, email, password });
   return response.data;
@@ -274,5 +279,35 @@ export const uploadITRDocument = async (itrId, fieldName, file) => {
       'Content-Type': 'multipart/form-data',
     },
   });
+  return response.data;
+};
+
+export const rejectITR = async (itr_id, reason, extra_charge) => {
+  const response = await axios.post('/superadmin/reject-itr', { itr_id, reason, extra_charge });
+  return response.data;
+};
+
+export const getITRFlowHistory = async (itrId) => {
+  const response = await axios.get(`/superadmin/itr-flow/${itrId}`);
+  return response.data;
+};
+
+export const getSubadminItrPermissions = async (subadminId) => {
+  const response = await axios.get(`/superadmin/subadmins/${subadminId}/itr-permissions`);
+  return response.data;
+};
+
+export const toggleSubadminItrPermission = async (subadminId, field) => {
+  const response = await axios.post(`/superadmin/subadmins/${subadminId}/itr-permissions/toggle`, { field });
+  return response.data;
+};
+
+export const undoRejectITR = async (itrId) => {
+  const response = await axios.post(`/superadmin/undo-reject-itr/${itrId}`);
+  return response.data;
+};
+
+export const getITRHistory = async (itrId) => {
+  const response = await axios.get(`/payment/itr-history/${itrId}`);
   return response.data;
 };

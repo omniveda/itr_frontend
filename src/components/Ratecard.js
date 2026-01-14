@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import API from '../api/axios';
 import { HiPencilSquare, HiTrash } from 'react-icons/hi2';
 
 const Ratecard = () => {
@@ -35,10 +35,7 @@ const Ratecard = () => {
 
     const fetchRatecards = async () => {
         try {
-            const token = localStorage.getItem('token');
-            const response = await axios.get('http://localhost:3000/ratecard', {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+            const response = await API.get('/ratecard');
             setRatecards(response.data);
         } catch (error) {
             console.error('Error fetching ratecards:', error);
@@ -82,16 +79,11 @@ const Ratecard = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        const token = localStorage.getItem('token');
         try {
             if (isEditing) {
-                await axios.put(`http://localhost:3000/ratecard/${currentRatecard.id}`, currentRatecard, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
+                await API.put(`/ratecard/${currentRatecard.id}`, currentRatecard);
             } else {
-                await axios.post('http://localhost:3000/ratecard', currentRatecard, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
+                await API.post('/ratecard', currentRatecard);
             }
             setIsModalOpen(false);
             fetchRatecards();
@@ -103,16 +95,30 @@ const Ratecard = () => {
 
     const handleDelete = async (id) => {
         if (window.confirm('Are you sure you want to delete this penalty?')) {
-            const token = localStorage.getItem('token');
             try {
-                await axios.delete(`http://localhost:3000/ratecard/${id}`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
+                await API.delete(`/ratecard/${id}`);
                 fetchRatecards();
             } catch (error) {
                 console.error('Error deleting ratecard:', error);
                 alert('Failed to delete ratecard');
             }
+        }
+    };
+
+    const handleToggleStatus = async (ratecard) => {
+        const newStatus = !ratecard.is_enabled;
+        try {
+            await API.patch(`/ratecard/${ratecard.id}/toggle`,
+                { is_enabled: newStatus }
+            );
+            // Optimistic update
+            const updatedRatecards = ratecards.map(r =>
+                r.id === ratecard.id ? { ...r, is_enabled: newStatus } : r
+            );
+            setRatecards(updatedRatecards);
+        } catch (error) {
+            console.error('Error toggling ratecard status:', error);
+            alert('Failed to update status');
         }
     };
 
@@ -139,15 +145,18 @@ const Ratecard = () => {
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Calendar From</th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Calendar To</th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Penalty</th>
+                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="bg-white divide-y divide-gray-200">
                             {ratecards.length === 0 ? (
                                 <tr>
-                                    <td colSpan="7" className="px-6 py-4 text-center text-sm text-gray-500">
-                                        No penalties found.
-                                    </td>
+                                    <tr>
+                                        <td colSpan="8" className="px-6 py-4 text-center text-sm text-gray-500">
+                                            No penalties found.
+                                        </td>
+                                    </tr>
                                 </tr>
                             ) : (
                                 ratecards.map((ratecard) => (
@@ -169,6 +178,17 @@ const Ratecard = () => {
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-red-600">
                                             ₹{ratecard.penalty_amount}
+                                        </td>
+                                        <td className="px-6 py-4 whitespace-nowrap text-sm">
+                                            <button
+                                                onClick={() => handleToggleStatus(ratecard)}
+                                                className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${ratecard.is_enabled ? 'bg-green-600' : 'bg-gray-200'}`}
+                                            >
+                                                <span
+                                                    aria-hidden="true"
+                                                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${ratecard.is_enabled ? 'translate-x-5' : 'translate-x-0'}`}
+                                                />
+                                            </button>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                             <div className="flex space-x-3">
