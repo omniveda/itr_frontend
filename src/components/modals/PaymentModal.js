@@ -1,4 +1,5 @@
 import React from 'react';
+import { IoMdClose } from 'react-icons/io';
 
 const PaymentModal = ({
     isOpen,
@@ -24,7 +25,9 @@ const PaymentModal = ({
             <div className="bg-white rounded-lg p-6 w-full max-w-md shadow-2xl animate-fadeIn">
                 <div className="flex justify-between items-center mb-6">
                     <h2 className="text-2xl font-bold text-gray-800">Make Payment</h2>
-                    <button onClick={onClose} className="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+                    <button onClick={onClose} className="text-gray-500 hover:text-gray-700 transition-colors">
+                        <IoMdClose size={24} />
+                    </button>
                 </div>
 
                 {currentPaymentCustomer && (

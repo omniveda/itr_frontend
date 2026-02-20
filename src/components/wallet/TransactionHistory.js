@@ -4,12 +4,15 @@ import { IoMdClose } from "react-icons/io";
 import { FaDownload } from "react-icons/fa";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import TransactionDetailsModal from './TransactionDetailsModal';
+import { FaEye } from "react-icons/fa";
 
 export default function TransactionHistory({ selectedAgent, SetTrasactionHistory, setSelectedAgent }) {
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
+  const [selectedTxn, setSelectedTxn] = useState(null);
   const limit = 10;
 
   // Filter state
@@ -60,14 +63,14 @@ export default function TransactionHistory({ selectedAgent, SetTrasactionHistory
 
       doc.setFontSize(10);
       doc.text(`Agent ID: ${selectedAgent}`, 14, 18);
-      doc.text(`Generated: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}`, doc.internal.pageSize.width - 70, 13);
+      doc.text(`Generated: ${new Date().toLocaleDateString('en-GB')} ${new Date().toLocaleTimeString()}`, doc.internal.pageSize.width - 70, 13);
 
       const tableColumn = ["Date", "Type", "Description", "Amount", "Balance After", "Status"];
       const tableRows = [];
 
       allTransactions.forEach(txn => {
         const rowData = [
-          new Date(txn.created_at).toLocaleDateString(),
+          new Date(txn.created_at).toLocaleDateString('en-GB'),
           txn.transaction_type.toUpperCase(),
           txn.description,
           `${txn.transaction_type === 'credit' ? '+' : '-'} ${parseFloat(txn.amount).toFixed(2)}`,
@@ -110,22 +113,22 @@ export default function TransactionHistory({ selectedAgent, SetTrasactionHistory
   }
 
   return (
-    <div className="bg-white rounded-lg shadow-lg p-6 flex flex-col max-h-[90vh]">
-      <div className='flex justify-between items-center mb-6'>
+    <div className="bg-white rounded-xl shadow-lg flex flex-col max-h-[90vh]">
+      <div className='flex justify-between items-center p-4 md:p-6 mb-6 bg-[#7A306D] rounded-t-xl'>
         <div>
-          <h3 className="text-2xl font-extrabold text-[#7A306D]">Transaction History</h3>
-          <p className="text-sm text-gray-500 font-medium">Viewing history for Agent ID: {selectedAgent}</p>
+          <h3 className="text-xl md:text-2xl font-extrabold text-white">Transaction History</h3>
+          <p className="text-xs md:text-sm text-blue-100 font-medium">Viewing history for Agent ID: {selectedAgent}</p>
         </div>
         <button
           onClick={() => { SetTrasactionHistory(false); setSelectedAgent(""); }}
-          className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+          className="p-2 hover:bg-gray-100 bg-white/20 rounded-full transition-colors"
         >
-          <IoMdClose className='h-6 w-6 text-gray-500' />
+          <IoMdClose className='h-6 w-6 text-gray-100 hover:text-gray-500' />
         </button>
       </div>
 
       {/* Filters Section */}
-      <div className="bg-gray-50 p-4 rounded-xl mb-6 grid grid-cols-1 md:grid-cols-4 gap-4 items-end shadow-sm border border-gray-100">
+      <div className="bg-gray-50 rounded-xl mb-6 p-4 md:p-6 grid grid-cols-1 md:grid-cols-4 gap-4 items-end shadow-sm border border-gray-100 mx-4 md:mx-6">
         <div>
           <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Transaction Type</label>
           <select
@@ -167,40 +170,42 @@ export default function TransactionHistory({ selectedAgent, SetTrasactionHistory
       </div>
 
       {transactions.length === 0 ? (
-        <div className="flex-grow flex flex-col items-center justify-center py-20 bg-gray-50 rounded-lg border-2 border-dashed border-gray-200">
+        <div className="flex-grow flex flex-col items-center justify-center py-20 bg-gray-50 rounded-lg border-2 border-dashed border-gray-200 mx-4 md:mx-6">
           <div className="text-gray-300 text-6xl mb-4">📂</div>
           <p className="text-gray-500 font-semibold text-lg">No transactions found</p>
           <p className="text-gray-400 text-sm">Try adjusting your filters</p>
         </div>
       ) : (
-        <div className="overflow-x-auto flex-grow scrollbar-thin scrollbar-thumb-gray-200">
+        <div className="overflow-x-auto md:overflow-visible flex-grow scrollbar-thin scrollbar-thumb-gray-200 mx-4 md:mx-6 border border-gray-100 rounded-lg">
           <table className="w-full">
             <thead className="bg-[#fcf8ff] sticky top-0 z-10 border-b-2 border-purple-100">
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Date</th>
                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Type</th>
-                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Description</th>
+                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap md:whitespace-normal">Description</th>
                 <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Amount</th>
-                <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Balance After</th>
+                <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap">Balance After</th>
                 <th className="px-4 py-3 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
+                <th className="px-4 py-3 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {transactions.map((txn) => (
-                <tr key={txn.id} className="hover:bg-[#fcf8ff] hover:bg-gray-100 hover:scale-105 transition-all duration-300 ease-in-out cursor-pointer transition-colors group">
-                  <td className="px-4 py-4 text-sm text-gray-600 whitespace-nowrap">
-                    {new Date(txn.created_at).toLocaleDateString()}
+                <tr key={txn.id} className="hover:bg-[#fcf8ff] hover:bg-gray-100 transition-all duration-300 ease-in-out cursor-pointer transition-colors group">
+                  <td className="px-4 py-4 flex flex-col text-sm text-gray-600 whitespace-nowrap">
+                    <span className="font-bold">{new Date(txn.created_at).toLocaleDateString('en-GB')}</span>
+                    <span className="text-xs text-gray-500">{new Date(txn.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true })}</span>
                   </td>
                   <td className="px-4 py-4 text-sm">
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-tight ${txn.transaction_type === 'credit'
-                        ? 'bg-green-100 text-green-700'
-                        : 'bg-red-100 text-red-700'
+                      ? 'bg-green-100 text-green-700'
+                      : 'bg-red-100 text-red-700'
                       }`}>
                       {txn.transaction_type}
                     </span>
                   </td>
-                  <td className="px-4 py-4 text-sm text-gray-800 font-medium">
-                   {txn.transaction_type === 'credit' ? txn.description : txn.reference_type}
+                  <td className="px-4 py-4 text-sm text-gray-800 font-medium min-w-[200px]">
+                    {txn.transaction_type === 'credit' ? txn.description : txn.reference_type}
                   </td>
                   <td className={`px-4 py-4 text-sm text-right font-bold whitespace-nowrap ${txn.transaction_type === 'credit' ? 'text-green-600' : 'text-red-600'
                     }`}>
@@ -214,6 +219,15 @@ export default function TransactionHistory({ selectedAgent, SetTrasactionHistory
                       {txn.status || 'completed'}
                     </span>
                   </td>
+                  <td className="px-4 py-4 text-center">
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setSelectedTxn(txn); }}
+                      className="p-2 text-purple-600 hover:bg-purple-50 rounded-lg transition-all active:scale-90"
+                      title="View Details"
+                    >
+                      <FaEye className="w-4 h-4" />
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -222,7 +236,7 @@ export default function TransactionHistory({ selectedAgent, SetTrasactionHistory
       )}
 
       {/* Footer Area */}
-      <div className="flex flex-col md:flex-row justify-between items-center mt-6 pt-6 border-t gap-4">
+      <div className="flex flex-col pb-6 px-4 md:px-6 md:flex-row justify-between items-center mt-6 pt-6 border-t gap-4">
         <div className="flex items-center gap-2">
           {total > limit && (
             <div className="flex items-center gap-1">
@@ -255,6 +269,14 @@ export default function TransactionHistory({ selectedAgent, SetTrasactionHistory
           <FaDownload className="text-xs group-hover:bounce" /> Export History (PDF)
         </button>
       </div>
+
+      {/* Transaction Details Modal */}
+      {selectedTxn && (
+        <TransactionDetailsModal
+          txn={selectedTxn}
+          onClose={() => setSelectedTxn(null)}
+        />
+      )}
     </div>
   );
 }

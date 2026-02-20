@@ -34,7 +34,23 @@ export default function ITRForm() {
   const navigate = useNavigate();
 
   const handleChange = (e) => {
-    const { name, value } = e.target;
+    let { name, value } = e.target;
+
+    // Input Validation
+    if (name === 'name' || name === 'father_name') {
+      value = value.replace(/[^a-zA-Z\s]/g, '');
+    } else if (name === 'pan_number') {
+      value = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    } else if (name === 'ifsc_code') {
+      value = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11);
+    } else if (name === 'adhar_number' || name === 'customer_id') {
+      value = value.replace(/[^0-9]/g, '').slice(0, 12);
+    } else if (name === 'mobile_no_adhar_registered' || name === 'mobile_no') {
+      value = value.replace(/[^0-9]/g, '').slice(0, 10);
+    } else if (name === 'account_number') {
+      value = value.replace(/[^0-9]/g, '');
+    }
+
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 

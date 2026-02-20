@@ -135,11 +135,11 @@ export const usePayment = ({
                     handler: async function (response) {
                         try {
                             const asstYears = unpaidCustomers.map(id => customerAsstYears[id] || selectedAsstYear);
-                            await completeRazorpayPayment({
-                                paymentIds: result.paymentIds,
-                                razorpayPaymentId: response.razorpay_payment_id,
+                            await completeRazorpayPayment(
+                                result.paymentIds,
+                                response.razorpay_payment_id,
                                 asstYears
-                            });
+                            );
                             alert('Payment successful!');
                             if (getWalletBalance) {
                                 const walletData = await getWalletBalance();
@@ -181,7 +181,7 @@ export const usePayment = ({
                 };
                 const rzp = new window.Razorpay(options);
                 rzp.open();
-                return true;
+                return false; // Return false to prevent Home.js from calling handleSendToSubadmin prematurely
             } catch (error) {
                 console.error("Error initiating Razorpay payment:", error);
                 alert('Failed to initiate payment.');

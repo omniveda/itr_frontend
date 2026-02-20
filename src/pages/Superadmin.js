@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { IoMdClose } from "react-icons/io";
+
 import { LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend, PieChart, Pie, Cell } from 'recharts';
 import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { getAgents, getSubadmins, getCAs, updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, toggleSubadminRejectPermission, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions, updatefileCharge, assignCAtoITR, deleteITRDocument, uploadITRDocument, toggleAgentDownloadStatus, toggleCaRejectPermission, toggleCaHistoryPermission, rejectITR, getITRFlowHistory, getSubadminItrPermissions, toggleSubadminItrPermission, getITRHistory, undoRejectITR } from '../api/superadmin';
+import { getAgents, getSubadmins, getCAs, updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, toggleSubadminRejectPermission, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions, updatefileCharge, assignCAtoITR, deleteITRDocument, uploadITRDocument, toggleAgentDownloadStatus, toggleCaRejectPermission, toggleCaHistoryPermission, rejectITR, getITRFlowHistory, getSubadminItrPermissions, toggleSubadminItrPermission, getITRHistory, undoRejectITR, updateITR, updateCustomer } from '../api/superadmin';
 import { getSentMessages, getRecipients, sendMessage } from '../api/messages';
 import { getAllAgentWallets, getAgentWalletTransactions } from '../api/wallet';
 import AgentWalletList from '../components/wallet/AgentWalletList';
@@ -12,6 +14,9 @@ import Ratecard from '../components/Ratecard';
 import SubadminChatSystem from './SubadminChatSystem';
 import { CiWallet } from "react-icons/ci";
 import { IoIosPerson } from "react-icons/io";
+import { register as registerAgent } from '../api/auth';
+import Cropper from 'react-easy-crop';
+import { getCroppedImg } from '../utils/canvasUtils';
 
 const DocumentDisplay = ({ label, fieldName, url, itrId, onUpdate }) => {
   const getFullUrl = (u) => {
@@ -131,22 +136,37 @@ const DocumentDisplay = ({ label, fieldName, url, itrId, onUpdate }) => {
 };
 
 const Superadmin = () => {
-  const { user, logout } = useContext(AuthContext);
+  const { user, logout, isCollapsed } = useContext(AuthContext);
   const navigate = useNavigate();
   const location = useLocation();
   const [activeSection, setActiveSection] = useState('dashboard');
   const [agents, setAgents] = useState([]);
+  const [currentPageAgents, setCurrentPageAgents] = useState(1);
   const [agentFilter, setAgentFilter] = useState('all');
+  const [agentSortConfig, setAgentSortConfig] = useState({ key: 'register_date', direction: 'descending' });
+  const [localSearchQuery, setLocalSearchQuery] = useState('');
   const [subadmins, setSubadmins] = useState([]);
+  const [currentPageSubadmins, setCurrentPageSubadmins] = useState(1);
+  const [subadminSortConfig, setSubadminSortConfig] = useState({ key: '', direction: '' });
   const [cas, setCas] = useState([]);
+  const [caSortConfig, setCaSortConfig] = useState({ key: '', direction: '' });
   const [customers, setCustomers] = useState([]);
+  const [customerSortConfig, setCustomerSortConfig] = useState({ key: '', direction: '' });
+  const [currentPageCustomers, setCurrentPageCustomers] = useState(1);
   const [payments, setPayments] = useState([]);
+  const [paymentSortConfig, setPaymentSortConfig] = useState({ key: '', direction: '' });
+  const [currentPagePayments, setCurrentPagePayments] = useState(1);
+  const [currentPageITR, setCurrentPageITR] = useState(1);
+  const [itrSortConfig, setItrSortConfig] = useState({ key: '', direction: '' });
   const [loading, setLoading] = useState(false);
+  const [fetchError, setFetchError] = useState(null);
   const [dashboardStats, setDashboardStats] = useState({ agents: 0, subadmins: 0, cas: 0, customers: 0, totalRevenue: 0, itrpending: 0, itrcompleted: 0 });
   const [walletAmount, setWalletAmount] = useState({});
   const [showSubadminModal, setShowSubadminModal] = useState(false);
   const [editingSubadmin, setEditingSubadmin] = useState(null);
   const [subadminForm, setSubadminForm] = useState({ username: '', password: '' });
+  const [isEditingITR, setIsEditingITR] = useState(false);
+  const [itrEditForm, setItrEditForm] = useState({});
   const [showPermissionsModal, setShowPermissionsModal] = useState(false);
   const [selectedSubadmin, setSelectedSubadmin] = useState(null);
   const [permissionsForm, setPermissionsForm] = useState([]);
@@ -155,6 +175,9 @@ const Superadmin = () => {
   const [caForm, setCaForm] = useState({ name: '', username: '', email: '', password: '' });
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [showEditCustomerModal, setShowEditCustomerModal] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState(null);
+  const [customerEditForm, setCustomerEditForm] = useState({});
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState(null);
   const [sentMessages, setSentMessages] = useState([]);
@@ -166,6 +189,9 @@ const Superadmin = () => {
   const [showAgentModal, setShowAgentModal] = useState(false);
   const [showAgentViewModal, setShowAgentViewModal] = useState(false);
   const [selectedAgent, setSelectedAgent] = useState(null);
+  const [showAgentCreateModal, setShowAgentCreateModal] = useState(false);
+  const [agentCreateForm, setAgentCreateForm] = useState({ name: '', father_name: '', mobile_no: '', mail_id: '', address: '', password: '', alternate_mobile_no: '' });
+  const [showCreatePassword, setShowCreatePassword] = useState(false);
   const [customerFormFields, setCustomerFormFields] = useState([]);
   const [showCustomerFormFieldsModal, setShowCustomerFormFieldsModal] = useState(false);
   const [selectedCustomerFormField, setSelectedCustomerFormField] = useState(null);
@@ -226,29 +252,125 @@ const Superadmin = () => {
   const [rejectType, setRejectType] = useState('reason_only'); // 'reason_only' or 'reason_extra'
   const [extraCharge, setExtraCharge] = useState('');
   const [rejectChecked, setRejectChecked] = useState(false);
-  const [subadminSearchQuery, setSubadminSearchQuery] = useState('');
-  const [caSearchQuery, setCaSearchQuery] = useState('');
-  const [customerSearchQuery, setCustomerSearchQuery] = useState('');
-  const [itrSearchQuery, setItrSearchQuery] = useState('');
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [itrHistoryData, setItrHistoryData] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
-  const [paymentSearchQuery, setPaymentSearchQuery] = useState('');
-  const [paymentFilters, setPaymentFilters] = useState({ mobile: '', pan: '', agent: '', method: '' });
   const [revenueTab, setRevenueTab] = useState('daily');
+  const [walletAgentHistoryId, setWalletAgentHistoryId] = useState(null);
+  const [showAgentHistoryModal, setShowAgentHistoryModal] = useState(false);
+  const [agentHistoryItrs, setAgentHistoryItrs] = useState([]);
+  const [showAgentTransactionModal, setShowAgentTransactionModal] = useState(false);
+  const [agentTransactions, setAgentTransactions] = useState([]);
+  const [loadingTransactions, setLoadingTransactions] = useState(false);
+  const [showTxDetailModal, setShowTxDetailModal] = useState(false);
+  const [selectedTx, setSelectedTx] = useState(null);
+  const [transactionPage, setTransactionPage] = useState(1);
+  const [totalTransactions, setTotalTransactions] = useState(0);
+  const [paymentFilters, setPaymentFilters] = useState({ mobile: '', pan: '', agent: '', method: '' });
+  const [isCropping, setIsCropping] = useState(false);
+  const [crop, setCrop] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
+  const [tempImage, setTempImage] = useState(null);
+
+  const onCropComplete = useCallback((_croppedArea, croppedAreaPixels) => {
+    setCroppedAreaPixels(croppedAreaPixels);
+  }, []);
+
+  const handleAgentFileChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
+      if (!allowedTypes.includes(file.type)) {
+        alert('Only JPG and PNG files are allowed');
+        return;
+      }
+
+      setAgentForm({ ...agentForm, profile_photo: file });
+      const reader = new FileReader();
+      reader.addEventListener('load', () => {
+        setTempImage(reader.result);
+        setIsCropping(true);
+      });
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleAgentCropSave = async () => {
+    try {
+      const croppedImageBlob = await getCroppedImg(tempImage, croppedAreaPixels);
+      const croppedFile = new File([croppedImageBlob], agentForm.profile_photo.name, {
+        type: 'image/jpeg',
+      });
+
+      setAgentForm({ ...agentForm, profile_photo: croppedFile });
+      setIsCropping(false);
+    } catch (e) {
+      console.error(e);
+      setIsCropping(false);
+    }
+  };
+  // const [showAgentImportModal, setShowAgentImportModal] = useState(false);
+  // const [agentImportFile, setAgentImportFile] = useState(null);
+  // const [isImportingAgents, setIsImportingAgents] = useState(false);
 
   const filteredPayments = useMemo(() => {
-    return payments.filter(payment => {
-      const searchStr = `${payment.customer_name} ${payment.customer_pan} ${payment.customer_mobile} ${payment.agent_name}`.toLowerCase();
-      const matchesSearch = searchStr.includes(paymentSearchQuery.toLowerCase());
-
+    let result = payments.filter(payment => {
       const matchesMobile = !paymentFilters.mobile || payment.customer_mobile?.includes(paymentFilters.mobile);
       const matchesPAN = !paymentFilters.pan || payment.customer_pan?.toLowerCase().includes(paymentFilters.pan.toLowerCase());
       const matchesAgent = !paymentFilters.agent || payment.agent_name?.toLowerCase().includes(paymentFilters.agent.toLowerCase());
       const matchesMethod = !paymentFilters.method || payment.payment_method === paymentFilters.method;
-      return matchesSearch && matchesMobile && matchesPAN && matchesAgent && matchesMethod;
+      return matchesMobile && matchesPAN && matchesAgent && matchesMethod;
     });
-  }, [payments, paymentSearchQuery, paymentFilters]);
+
+    if (paymentSortConfig.key) {
+      result.sort((a, b) => {
+        let aValue = a[paymentSortConfig.key];
+        let bValue = b[paymentSortConfig.key];
+
+        if (paymentSortConfig.key === 'created_at') {
+          aValue = new Date(aValue);
+          bValue = new Date(bValue);
+        } else if (typeof aValue === 'string') {
+          aValue = aValue.toLowerCase();
+          bValue = bValue.toLowerCase();
+        }
+
+        if (aValue < bValue) {
+          return paymentSortConfig.direction === 'ascending' ? -1 : 1;
+        }
+        if (aValue > bValue) {
+          return paymentSortConfig.direction === 'ascending' ? 1 : -1;
+        }
+        return 0;
+      });
+    }
+    return result;
+  }, [payments, paymentFilters, paymentSortConfig]);
+
+  // Calculate Weekly Trends
+  const weeklyTrends = useMemo(() => {
+    const last7Days = [...Array(7)].map((_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      return d.toISOString().split('T')[0];
+    }).reverse();
+
+    return last7Days.map(date => {
+      const dayName = new Date(date).toLocaleDateString('en-US', { weekday: 'short' });
+      const count = itrs.filter(itr => itr.created_at && itr.created_at.startsWith(date)).length;
+      return { name: dayName, value: count };
+    });
+  }, [itrs]);
+
+  // Calculate Top Agents
+  const topAgents = useMemo(() => {
+    const agentItrCounts = agents.map(agent => {
+      const count = itrs.filter(itr => itr.agent_id == agent.id).length;
+      return { name: agent.name, value: count };
+    });
+    return agentItrCounts.sort((a, b) => b.value - a.value).slice(0, 5);
+  }, [agents, itrs]);
 
   const revenueStats = useMemo(() => {
     const stats = {
@@ -444,8 +566,8 @@ const Superadmin = () => {
   };
 
   const handleUpdateFileCharge = async () => {
-    if (!newFileCharge || isNaN(newFileCharge)) {
-      alert('Please enter a valid file charge');
+    if (!newFileCharge || isNaN(newFileCharge) || parseFloat(newFileCharge) < 0) {
+      alert('Please enter a valid non-negative file charge');
       return;
     }
     try {
@@ -453,6 +575,11 @@ const Superadmin = () => {
       // Refresh agents list
       const agentsData = await getAgents();
       setAgents(agentsData);
+      // Update the selected agent in the modal
+      const updatedAgent = agentsData.find(a => a.id === selectedAgent.id);
+      if (updatedAgent) {
+        setSelectedAgent(updatedAgent);
+      }
       setNewFileCharge('');
       alert('File charge updated successfully');
     } catch (error) {
@@ -460,8 +587,45 @@ const Superadmin = () => {
     }
   };
 
+  // const handleImportAgentsSubmit = async (e) => {
+  //   e.preventDefault();
+  //   if (!agentImportFile) {
+  //     alert('Please select a CSV file');
+  //     return;
+  //   }
+
+  //   setIsImportingAgents(true);
+  //   try {
+  //     const { importAgents } = await import('../api/superadmin');
+  //     const result = await importAgents(agentImportFile);
+  //     alert(`Successfully imported ${result.count} agents. Any existing agents were skipped.`);
+  //     setShowAgentImportModal(false);
+  //     setAgentImportFile(null);
+  //     // Refresh agents list
+  //     const agentsData = await getAgents();
+  //     setAgents(agentsData);
+  //   } catch (error) {
+  //     console.error('Error importing agents:', error);
+  //     alert(error.response?.data?.error || 'Failed to import agents. Please check the file format.');
+  //   } finally {
+  //     setIsImportingAgents(false);
+  //   }
+  // };
+
+  // const downloadAgentTemplate = () => {
+  //   const headers = ['name', 'mobile_no', 'mail_id', 'father_name', 'address', 'alternate_mobile_no', 'password'];
+  //   const csvContent = "data:text/csv;charset=utf-8," + headers.join(",");
+  //   const encodedUri = encodeURI(csvContent);
+  //   const link = document.createElement("a");
+  //   link.setAttribute("href", encodedUri);
+  //   link.setAttribute("download", "agent_import_template.csv");
+  //   document.body.appendChild(link);
+  //   link.click();
+  //   document.body.removeChild(link);
+  // };
+
   const ReportTable = ({ title, icon, data, columns, onViewAll }) => (
-    <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden flex flex-col">
+    <div className="bg-white rounded-3xl shadow-sm border border-gray-100 flex flex-col">
       <div className="px-8 py-6 border-b border-gray-50 flex justify-between items-center bg-gray-50/50">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center text-indigo-600 shadow-sm">
@@ -476,7 +640,7 @@ const Superadmin = () => {
           View All
         </button>
       </div>
-      <div className="overflow-x-auto">
+      <div className="overflow-hidden hover:overflow-visible">
         <table className="w-full">
           <thead>
             <tr className="bg-white">
@@ -527,7 +691,7 @@ const Superadmin = () => {
     if (!isOpen) return null;
 
     return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60]">
+      <div className="fixed inset-0 px-2 bg-black/60 backdrop-blur-sm transition-opacity duration-300 flex items-center justify-center z-[60]">
         <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden">
           <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
             <div>
@@ -574,7 +738,7 @@ const Superadmin = () => {
                             {item.type === 'payment' ? (item.amount > 0 ? 'Payment Received' : 'Payment Status') : 'Rejection Recorded'}
                           </span>
                           <span className="text-xs text-gray-500">
-                            {new Date(item.created_at).toLocaleString()}
+                            {new Date(item.created_at).toLocaleDateString('en-GB')}
                           </span>
                         </div>
 
@@ -657,70 +821,136 @@ const Superadmin = () => {
     else if (path === '/superadmin/ratecard') setActiveSection('ratecard');
   }, [location.pathname]);
 
+  const fetchData = useCallback(async () => {
+    if (!user) return;
+
+    setLoading(true);
+    setFetchError(null);
+    try {
+      const [agentsData, subadminsData, casData, customersData, paymentsData, statsData, customerFormFieldsData, itrsData] = await Promise.all([
+        getAgents(),
+        getSubadmins(),
+        getCAs(),
+        getCustomers(),
+        getPayments(),
+        getDashboardStats(),
+        getCustomerFormFields(),
+        getITRs()
+      ]);
+      setAgents(agentsData);
+      setSubadmins(subadminsData || []);
+      setCas(casData || []);
+      setCustomers(customersData || []);
+      setPayments(paymentsData || []);
+      setDashboardStats(statsData || { agents: 0, subadmins: 0, cas: 0, customers: 0, totalRevenue: 0, itrpending: 0, itrcompleted: 0 });
+
+      // Convert boolean fields from numbers to actual booleans
+      const convertedCustomerFormFields = (customerFormFieldsData || []).map(field => ({
+        ...field,
+        is_required: Boolean(field.is_required),
+        is_recommended: Boolean(field.is_recommended)
+      }));
+      setCustomerFormFields(convertedCustomerFormFields);
+      setItrs(itrsData || []);
+    } catch (error) {
+      console.error('Error fetching data:', error);
+      if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+        setFetchError('Connection timeout. Please check your internet or retry.');
+      } else if (error.response?.status === 401) {
+        setFetchError('Session expired. Please log in again.');
+      } else {
+        setFetchError('Failed to fetch dashboard data. Please refresh.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
+
+  const fetchMessagesData = useCallback(async () => {
+    if (!user) return;
+
+    try {
+      const [sentMsgs, recips] = await Promise.all([
+        getSentMessages(),
+        getRecipients()
+      ]);
+      setSentMessages(sentMsgs || []);
+      setRecipients(recips || { subadmins: [], agents: [], cas: [] });
+    } catch (error) {
+      console.error('Error fetching messages data:', error);
+      // We don't set a hard error state for messages to avoid blocking the whole dashboard
+    }
+  }, [user]);
+
+
+  useEffect(() => {
+    if (location.state) {
+      if (location.state.openITRModal && location.state.itrData) {
+        setSelectedITR(location.state.itrData);
+        setShowITRModal(true);
+        // Clean up navigation state to prevent re-opening on manual refresh/navigation
+        window.history.replaceState({}, document.title);
+      } else if (location.state.openCustomerModal && location.state.customerData) {
+        setSelectedCustomer(location.state.customerData);
+        setShowCustomerModal(true);
+        // Clean up navigation state
+        window.history.replaceState({}, document.title);
+      }
+    }
+  }, [location.state]);
+
   // console.log("subadmins", subadmins);
 
   useEffect(() => {
-    const fetchData = async () => {
-      if (!user) return; // Only fetch if user is authenticated
-
-      setLoading(true);
-      try {
-        const [agentsData, subadminsData, casData, customersData, paymentsData, statsData, customerFormFieldsData, itrsData] = await Promise.all([
-          getAgents(),
-          getSubadmins(),
-          getCAs(),
-          getCustomers(),
-          getPayments(),
-          getDashboardStats(),
-          getCustomerFormFields(),
-          getITRs()
-        ]);
-        setAgents(agentsData);
-        setSubadmins(subadminsData);
-        setCas(casData);
-        setCustomers(customersData);
-        setPayments(paymentsData);
-        setDashboardStats(statsData);
-        // Convert boolean fields from numbers to actual booleans
-        const convertedCustomerFormFields = customerFormFieldsData.map(field => ({
-          ...field,
-          is_required: Boolean(field.is_required),
-          is_recommended: Boolean(field.is_recommended)
-        }));
-        setCustomerFormFields(convertedCustomerFormFields);
-        setItrs(itrsData);
-      } catch (error) {
-        console.error('Error fetching data:', error);
-        // If we get a 401 error, the axios interceptor will handle logout
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchData();
-  }, [user]); // Add user as dependency
+  }, [fetchData]);
 
   useEffect(() => {
-    const fetchMessagesData = async () => {
-      if (!user) return; // Only fetch if user is authenticated
-
-      try {
-        const [sentMsgs, recips] = await Promise.all([
-          getSentMessages(),
-          getRecipients()
-        ]);
-        setSentMessages(sentMsgs);
-        setRecipients(recips);
-      } catch (error) {
-        console.error('Error fetching messages data:', error);
-      }
-    };
-
     fetchMessagesData();
-  }, [user]); // Add user as dependency
+  }, [fetchMessagesData]);
+
+  const getPaginationRange = (currentPage, totalPages) => {
+    const delta = window.innerWidth < 640 ? 1 : 2;
+    const range = [];
+    const rangeWithDots = [];
+    let l;
+
+    range.push(1);
+
+    if (totalPages <= 1) return range;
+
+    for (let i = currentPage - delta; i <= currentPage + delta; i++) {
+      if (i < totalPages && i > 1) {
+        range.push(i);
+      }
+    }
+
+    if (totalPages > 1) {
+      range.push(totalPages);
+    }
+
+    for (let i of range) {
+      if (l) {
+        if (i - l === 2) {
+          rangeWithDots.push(l + 1);
+        } else if (i - l !== 1) {
+          rangeWithDots.push('...');
+        }
+      }
+      rangeWithDots.push(i);
+      l = i;
+    }
+
+    return rangeWithDots;
+  };
 
   const handleSectionChange = (section) => {
     setActiveSection(section);
+    setCurrentPageAgents(1);
+    setCurrentPageCustomers(1);
+    setCurrentPagePayments(1);
+    setCurrentPageITR(1);
+    setWalletAgentHistoryId(null);
     navigate(`/superadmin${section === 'dashboard' ? '' : `/${section}`}`);
   };
 
@@ -735,6 +965,11 @@ const Superadmin = () => {
       // Refresh agents list
       const agentsData = await getAgents();
       setAgents(agentsData);
+      // Update the selected agent in the modal
+      const updatedAgent = agentsData.find(a => a.id === agentId);
+      if (updatedAgent) {
+        setSelectedAgent(updatedAgent);
+      }
       window.alert("Status of Agent is updated.");
     } catch (error) {
       console.error('Error toggling verification:', error);
@@ -771,8 +1006,13 @@ const Superadmin = () => {
       // Refresh agents list
       const agentsData = await getAgents();
       setAgents(agentsData);
-      // Clear the input
+      // Update the selected agent in the modal
+      const updatedAgent = agentsData.find(a => a.id === agentId);
+      if (updatedAgent) {
+        setSelectedAgent(updatedAgent);
+      }
       setWalletAmount({ ...walletAmount, [agentId]: '' });
+      alert('Wallet balance updated successfully');
     } catch (error) {
       console.error('Error adjusting wallet:', error);
       alert('Failed to adjust wallet balance');
@@ -793,19 +1033,45 @@ const Superadmin = () => {
       wbalance: agent.wbalance
     });
     setShowAgentModal(true);
-    setShowAgentViewModal(false);
+    // setShowAgentViewModal(false);
   };
 
   const handleUpdateAgent = async () => {
+    // Basic validation
     if (!agentForm.name || !agentForm.mobile_no || !agentForm.mail_id) {
       alert('Please fill in required fields: name, mobile number, and email');
       return;
     }
+
+    // Strict 10-digit mobile validation
+    if (agentForm.mobile_no.length !== 10) {
+      alert('Mobile number must be exactly 10 digits');
+      return;
+    }
+    if (agentForm.alternate_mobile_no && agentForm.alternate_mobile_no.length !== 10) {
+      alert('Alternate mobile number must be exactly 10 digits');
+      return;
+    }
+
+    // Email validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(agentForm.mail_id)) {
+      alert('Please enter a valid email address');
+      return;
+    }
+
     try {
       await updateAgent(editingAgent.id, agentForm);
       // Refresh agents list
       const agentsData = await getAgents();
       setAgents(agentsData);
+      // Update the selected agent if it was the one being viewed
+      if (selectedAgent && selectedAgent.id === editingAgent.id) {
+        const updatedAgent = agentsData.find(a => a.id === editingAgent.id);
+        if (updatedAgent) {
+          setSelectedAgent(updatedAgent);
+        }
+      }
       setShowAgentModal(false);
       setEditingAgent(null);
       setAgentForm({ name: '', mobile_no: '', mail_id: '', father_name: '', address: '', alternate_mobile_no: '', isagent: '', profile_photo: '', wbalance: '' });
@@ -813,6 +1079,94 @@ const Superadmin = () => {
     } catch (error) {
       console.error('Error updating agent:', error);
       alert('Failed to update agent');
+    }
+  };
+
+  const handleEditCustomer = (customer) => {
+    setEditingCustomer(customer);
+    setCustomerEditForm({
+      name: customer.name || '',
+      father_name: customer.father_name || '',
+      dob: customer.dob ? new Date(customer.dob).toISOString().split('T')[0] : '',
+      mobile_no: customer.mobile_no || '',
+      mail_id: customer.mail_id || '',
+      pan_number: customer.pan_number || '',
+      adhar_number: customer.adhar_number || '',
+      account_number: customer.account_number || '',
+      bank_name: customer.bank_name || '',
+      ifsc_code: customer.ifsc_code || '',
+      itr_password: customer.itr_password || '',
+      income_type: customer.income_type || '',
+      income_slab: customer.income_slab || '',
+      filling_type: customer.filling_type || '',
+      tds_amount: customer.tds_amount || 0,
+      last_ay_income: customer.last_ay_income || 0,
+      comment_box: customer.comment_box || '',
+      customer_type: customer.customer_type || ''
+    });
+    setShowEditCustomerModal(true);
+    setShowCustomerModal(false);
+  };
+
+  const handleUpdateCustomer = async () => {
+    try {
+      setLoading(true);
+      await updateCustomer(editingCustomer.id, customerEditForm);
+
+      // Refresh customers list
+      const customersData = await getCustomers();
+      setCustomers(customersData);
+
+      // Update selected customer if it was being viewed
+      if (selectedCustomer && selectedCustomer.id === editingCustomer.id) {
+        const updated = customersData.find(c => c.id === editingCustomer.id);
+        if (updated) setSelectedCustomer(updated);
+      }
+
+      setShowEditCustomerModal(false);
+      setEditingCustomer(null);
+      alert('Customer updated successfully');
+    } catch (error) {
+      console.error('Error updating customer:', error);
+      alert(error.response?.data?.error || 'Failed to update customer');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCreateAgent = async () => {
+    // Basic required fields check
+    if (!agentCreateForm.name || !agentCreateForm.mobile_no || !agentCreateForm.password) {
+      alert('Please fill in Name, Mobile No, and Password');
+      return;
+    }
+
+    // Strict 10-digit mobile validation
+    if (agentCreateForm.mobile_no.length !== 10) {
+      alert('Mobile number must be exactly 10 digits');
+      return;
+    }
+
+    // Email validation (optional but if provided must be valid)
+    if (agentCreateForm.mail_id) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(agentCreateForm.mail_id)) {
+        alert('Please enter a valid email address with @ and .');
+        return;
+      }
+    }
+
+    try {
+      await registerAgent(agentCreateForm);
+      // Refresh agents list
+      const agentsData = await getAgents();
+      setAgents(agentsData);
+      setShowAgentCreateModal(false);
+      setAgentCreateForm({ name: '', father_name: '', mobile_no: '', mail_id: '', address: '', password: '', alternate_mobile_no: '' });
+      alert('Agent created successfully');
+    } catch (error) {
+      console.error('Error creating agent:', error);
+      alert(typeof error === 'string' ? error : 'Failed to create agent');
     }
   };
 
@@ -1199,7 +1553,7 @@ const Superadmin = () => {
   };
 
   const renderDashboard = () => (
-    <div className="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8 bg-gray-50/30">
+    <div className=" mx-auto py-8 px-4 sm:px-6 lg:px-8 bg-gray-50/30">
       <div className="flex flex-col gap-10">
         {/* Header Section */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -1209,7 +1563,7 @@ const Superadmin = () => {
           </div>
           <div className="bg-white px-4 py-2 rounded-xl shadow-sm border border-gray-100 flex items-center gap-3">
             <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
-            <span className="text-xs font-bold text-gray-600 uppercase tracking-widest">System Online</span>
+            <span className="text-xs font-bold text-gray-600 uppercase tracking-widest">Online</span>
           </div>
         </div>
 
@@ -1257,8 +1611,8 @@ const Superadmin = () => {
                 </span>
               </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 h-80">
-              <div className="h-full">
+            <div className="flex flex-col md:grid md:grid-cols-2 gap-8 md:h-80">
+              <div className="h-80 md:h-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={dashboardAnalytics.itrStatus}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
@@ -1273,7 +1627,7 @@ const Superadmin = () => {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              <div className="h-full">
+              <div className="h-80 md:h-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
@@ -1292,6 +1646,50 @@ const Superadmin = () => {
                     <Legend verticalAlign="bottom" height={36} />
                   </PieChart>
                 </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* New Charts Section: Trends & Performance */}
+            <div className="mt-10 pt-10 border-t border-gray-100">
+              <h3 className="text-lg font-bold text-gray-800 mb-6">Trends & Performance</h3>
+              <div className="flex flex-col md:grid md:grid-cols-2 gap-8 md:h-80">
+                {/* Weekly Trends */}
+                <div className="h-80 md:h-full bg-indigo-50/30 rounded-2xl p-4 border border-indigo-50 overflow-hidden relative">
+                  <h4 className="text-sm font-bold text-gray-500 uppercase mb-4">Weekly Application Trends</h4>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={weeklyTrends}>
+                      <defs>
+                        <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
+                          <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e0e7ff" />
+                      <XAxis dataKey="name" tick={{ fontSize: 10, fontWeight: 700, fill: '#6b7280' }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fontSize: 10, fill: '#6b7280' }} axisLine={false} tickLine={false} />
+                      <Tooltip contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                      <Area type="monotone" dataKey="value" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorValue)" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+
+                {/* Top Agents */}
+                <div className="h-80 md:h-full bg-emerald-50/30 rounded-2xl p-4 border border-emerald-50 overflow-hidden relative">
+                  <h4 className="text-sm font-bold text-gray-500 uppercase mb-4">Top Performing Agents</h4>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={topAgents} layout="vertical" margin={{ left: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#d1fae5" />
+                      <XAxis type="number" hide />
+                      <YAxis dataKey="name" type="category" width={100} tick={{ fontSize: 11, fontWeight: 600, fill: '#374151' }} axisLine={false} tickLine={false} />
+                      <Tooltip cursor={{ fill: '#ecfdf5' }} contentStyle={{ borderRadius: '12px', border: 'none' }} />
+                      <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={20}>
+                        {topAgents.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={['#10b981', '#34d399', '#6ee7b7', '#a7f3d0', '#d1fae5'][index % 5]} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
             </div>
           </div>
@@ -1365,31 +1763,31 @@ const Superadmin = () => {
               <table className="w-full">
                 <thead>
                   <tr className="bg-white">
-                    <th className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">ID</th>
-                    <th className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">Customer</th>
-                    <th className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">AY</th>
-                    <th className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</th>
-                    <th className="px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">Date</th>
+                    <th className="px-4 md:px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">ID</th>
+                    <th className="px-4 md:px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">Customer</th>
+                    <th className="px-4 md:px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">AY</th>
+                    <th className="px-4 md:px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</th>
+                    <th className="px-4 md:px-8 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">Date</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50">
                   {itrs.slice(0, 6).map((itr) => (
                     <tr key={itr.id} className="hover:bg-indigo-50/30 transition-colors group">
-                      <td className="px-8 py-4 whitespace-nowrap text-sm font-bold text-gray-800">#{itr.id}</td>
-                      <td className="px-8 py-4 whitespace-nowrap">
+                      <td className="px-4 md:px-8 py-4 whitespace-nowrap text-sm font-bold text-gray-800">#{itr.id}</td>
+                      <td className="px-4 md:px-8 py-4 whitespace-nowrap">
                         <div className="text-sm font-bold text-gray-700">{itr.customer_name || 'N/A'}</div>
                         <div className="text-[10px] text-gray-400 font-medium">Agent ID: {itr.agent_id}</div>
                       </td>
-                      <td className="px-8 py-4 whitespace-nowrap">
+                      <td className="px-4 md:px-8 py-4 whitespace-nowrap">
                         <span className="px-2 py-1 bg-gray-100 rounded text-[10px] font-black text-gray-600">{itr.asst_year}</span>
                       </td>
-                      <td className="px-8 py-4 whitespace-nowrap">
+                      <td className="px-4 md:px-8 py-4 whitespace-nowrap">
                         <span className={`px-3 py-1 text-[10px] font-black rounded-full uppercase tracking-widest ${itr.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}`}>
                           {itr.status || 'Pending'}
                         </span>
                       </td>
-                      <td className="px-8 py-4 whitespace-nowrap text-[11px] font-bold text-gray-500">
-                        {new Date(itr.created_at).toLocaleDateString()}
+                      <td className="px-4 md:px-8 py-4 whitespace-nowrap text-[11px] font-bold text-gray-500">
+                        {new Date(itr.created_at).toLocaleDateString('en-GB')}
                       </td>
                     </tr>
                   ))}
@@ -1445,27 +1843,291 @@ const Superadmin = () => {
     </div>
   );
 
+  const renderAgentCreateModal = () => {
+    if (!showAgentCreateModal) return null;
+
+    return (
+      <div className="fixed z-[100] inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div className="flex items-center justify-center min-h-screen pt-4 px-2 md:px-4 pb-20 text-center sm:block sm:p-0">
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm duration-300 bg-opacity-75 transition-opacity" aria-hidden="true" onClick={() => setShowAgentCreateModal(false)}></div>
+          <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+          <div className="inline-block align-bottom border border-white bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+            <div className="bg-white relative">
+              <h3 className="text-2xl pt-1 pb-4 sm:p-6 sm:pb-4 leading-6 font-medium text-white bg-[#7A306D] mb-4 text-center md:text-left" id="modal-title">
+                Create New Agent
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAgentCreateModal(false)}
+                className="absolute top-4 right-4 text-white hover:text-gray-200"
+              >
+                <IoMdClose size={24} />
+              </button>
+              <div className="space-y-4 px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Name *</label>
+                  <input
+                    type="text"
+                    className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border"
+                    value={agentCreateForm.name}
+                    onChange={(e) => setAgentCreateForm({ ...agentCreateForm, name: e.target.value.replace(/[^a-zA-Z\s]/g, '') })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Mobile No *</label>
+                  <input
+                    type="text"
+                    maxLength={10}
+                    className={`mt-1 block w-full rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border ${agentCreateForm.mobile_no && agentCreateForm.mobile_no.length !== 10 ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                    value={agentCreateForm.mobile_no}
+                    onChange={(e) => setAgentCreateForm({ ...agentCreateForm, mobile_no: e.target.value.replace(/\D/g, '') })}
+                  />
+                  {agentCreateForm.mobile_no && agentCreateForm.mobile_no.length !== 10 && (
+                    <p className="mt-1 text-[10px] text-red-500 italic font-medium uppercase tracking-widest">Mobile number must be 10 digits</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Password *</label>
+                  <div className="relative">
+                    <input
+                      type={showCreatePassword ? "text" : "password"}
+                      className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border pr-10"
+                      value={agentCreateForm.password}
+                      onChange={(e) => setAgentCreateForm({ ...agentCreateForm, password: e.target.value })}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowCreatePassword(!showCreatePassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    >
+                      <i className={`fas ${showCreatePassword ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Email</label>
+                  <input
+                    type="email"
+                    className={`mt-1 block w-full rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border ${agentCreateForm.mail_id && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(agentCreateForm.mail_id) ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                    value={agentCreateForm.mail_id}
+                    onChange={(e) => setAgentCreateForm({ ...agentCreateForm, mail_id: e.target.value.replace(/\s/g, '') })}
+                  />
+                  {agentCreateForm.mail_id && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(agentCreateForm.mail_id) && (
+                    <p className="mt-1 text-[10px] text-red-500 italic font-medium uppercase tracking-widest">Invalid email format (mandatory @ and .)</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Father's Name</label>
+                  <input
+                    type="text"
+                    className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border"
+                    value={agentCreateForm.father_name}
+                    onChange={(e) => setAgentCreateForm({ ...agentCreateForm, father_name: e.target.value.replace(/[^a-zA-Z\s]/g, '') })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Address</label>
+                  <textarea
+                    className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border"
+                    value={agentCreateForm.address}
+                    onChange={(e) => setAgentCreateForm({ ...agentCreateForm, address: e.target.value })}
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+              <button
+                type="button"
+                className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-indigo-600 text-base font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:ml-3 sm:w-auto sm:text-sm"
+                onClick={handleCreateAgent}
+              >
+                Create
+              </button>
+              <button
+                type="button"
+                className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm"
+                onClick={() => setShowAgentCreateModal(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // const renderAgentImportModal = () => {
+  //   if (!showAgentImportModal) return null;
+
+  //   return (
+  //     <div className="fixed z-[110] inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+  //       <div className="flex items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+  //         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity" aria-hidden="true" onClick={() => setShowAgentImportModal(false)}></div>
+  //         <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+  //         <div className="inline-block align-bottom bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full border-2 border-[#7A306D]">
+  //           <div className="bg-[#7A306D] px-6 py-4">
+  //             <h3 className="text-xl font-bold text-white flex items-center gap-2">
+  //               <i className="fas fa-file-import"></i>
+  //               Bulk Import Agents
+  //             </h3>
+  //           </div>
+  //           <div className="p-6">
+  //             <div className="mb-6 bg-blue-50 p-4 rounded-lg border border-blue-100">
+  //               <h4 className="text-blue-800 font-bold mb-2 flex items-center gap-2">
+  //                 <i className="fas fa-info-circle"></i>
+  //                 Instructions:
+  //               </h4>
+  //               <ul className="text-blue-700 text-sm list-disc list-inside space-y-1">
+  //                 <li>Download the CSV template below.</li>
+  //                 <li>Fill in the agent details (Name, Mobile, Password are required).</li>
+  //                 <li>Upload the filled CSV file.</li>
+  //                 <li>Existing agents (by mobile number) will be skipped.</li>
+  //               </ul>
+  //               <button
+  //                 onClick={downloadAgentTemplate}
+  //                 className="mt-4 text-sm font-bold text-[#7A306D] hover:underline flex items-center gap-1"
+  //               >
+  //                 <i className="fas fa-download"></i>
+  //                 Download CSV Template
+  //               </button>
+  //             </div>
+
+  //             <form onSubmit={handleImportAgentsSubmit}>
+  //               <div className="mb-6">
+  //                 <label className="block text-sm font-bold text-gray-700 mb-2">Select CSV File</label>
+  //                 <div className="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-xl hover:border-[#7A306D] transition-colors">
+  //                   <div className="space-y-1 text-center">
+  //                     <i className="fas fa-file-csv text-4xl text-gray-400 mb-2"></i>
+  //                     <div className="flex text-sm text-gray-600">
+  //                       <label className="relative cursor-pointer bg-white rounded-md font-medium text-[#7A306D] hover:text-indigo-500 focus-within:outline-none">
+  //                         <span>Upload a file</span>
+  //                         <input
+  //                           type="file"
+  //                           className="sr-only"
+  //                           accept=".csv"
+  //                           onChange={(e) => setAgentImportFile(e.target.files[0])}
+  //                           required
+  //                         />
+  //                       </label>
+  //                       <p className="pl-1">or drag and drop</p>
+  //                     </div>
+  //                     <p className="text-xs text-gray-500">CSV files only</p>
+  //                   </div>
+  //                 </div>
+  //                 {agentImportFile && (
+  //                   <p className="mt-2 text-sm font-bold text-green-600 flex items-center gap-2">
+  //                     <i className="fas fa-check-circle"></i>
+  //                     Selected: {agentImportFile.name}
+  //                   </p>
+  //                 )}
+  //               </div>
+
+  //               <div className="flex gap-4">
+  //                 <button
+  //                   type="button"
+  //                   onClick={() => setShowAgentImportModal(false)}
+  //                   className="flex-1 px-4 py-2 border-2 border-gray-200 text-gray-600 font-bold rounded-xl hover:bg-gray-50 transition-colors"
+  //                 >
+  //                   Cancel
+  //                 </button>
+  //                 <button
+  //                   type="submit"
+  //                   disabled={isImportingAgents || !agentImportFile}
+  //                   className={`flex-[2] px-4 py-2 font-bold rounded-xl shadow-lg transition-all ${isImportingAgents || !agentImportFile
+  //                     ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+  //                     : 'bg-[#7A306D] text-white hover:bg-[#5a2350] transform hover:-translate-y-0.5'
+  //                     }`}
+  //                 >
+  //                   {isImportingAgents ? (
+  //                     <span className="flex items-center justify-center gap-2">
+  //                       <i className="fas fa-spinner fa-spin"></i>
+  //                       Importing...
+  //                     </span>
+  //                   ) : 'Start Import'}
+  //                 </button>
+  //               </div>
+  //             </form>
+  //           </div>
+  //         </div>
+  //       </div>
+  //     </div>
+  //   );
+  // };
+
   const renderAgents = () => {
     const verifiedCount = agents.filter(a => a.isagent === 'verified').length;
     const unverifiedCount = agents.filter(a => a.isagent !== 'verified').length;
     const filteredAgents = agents.filter(a => {
-      if (agentFilter === 'all') return true;
-      if (agentFilter === 'verified') return a.isagent === 'verified';
-      if (agentFilter === 'unverified') return a.isagent !== 'verified';
-      return true;
+      const matchesFilter = agentFilter === 'all' ||
+        (agentFilter === 'verified' && a.isagent === 'verified' || a.isagent === true || a.isagent === 'true') ||
+        (agentFilter === 'unverified' && a.isagent !== 'verified' && a.isagent !== true && a.isagent !== 'true');
+
+      const l = localSearchQuery.toLowerCase();
+
+      const matchesLocal = !localSearchQuery ||
+        (a.name && a.name.toLowerCase().includes(l)) ||
+        (a.mobile_no && a.mobile_no.includes(l)) ||
+        (a.mail_id && a.mail_id.toLowerCase().includes(l));
+
+      return matchesFilter && matchesLocal;
     });
+
+    if (agentSortConfig.key) {
+      filteredAgents.sort((a, b) => {
+        let aValue = a[agentSortConfig.key];
+        let bValue = b[agentSortConfig.key];
+
+        if (agentSortConfig.key === 'register_date') {
+          aValue = aValue ? new Date(aValue) : new Date(0);
+          bValue = bValue ? new Date(bValue) : new Date(0);
+        } else {
+          if (typeof aValue === 'string') aValue = aValue.toLowerCase();
+          if (typeof bValue === 'string') bValue = bValue.toLowerCase();
+        }
+
+        if (aValue < bValue) {
+          return agentSortConfig.direction === 'ascending' ? -1 : 1;
+        }
+        if (aValue > bValue) {
+          return agentSortConfig.direction === 'ascending' ? 1 : -1;
+        }
+        return 0;
+      });
+    }
+
+    const requestSort = (key) => {
+      let direction = 'ascending';
+      if (agentSortConfig.key === key && agentSortConfig.direction === 'ascending') {
+        direction = 'descending';
+      }
+      setAgentSortConfig({ key, direction });
+    };
+
+    const getSortIcon = (name) => {
+      if (agentSortConfig.key === name) {
+        return agentSortConfig.direction === 'ascending' ? <span className="ml-1">▲</span> : <span className="ml-1">▼</span>;
+      }
+      return <span className="ml-1 text-gray-300">⇅</span>;
+    };
+
     return (
-      <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-        <div className="px-4 py-6 sm:px-0">
+      <div className=" mx-auto pt-6 sm:px-6 lg:px-8">
+        {renderAgentCreateModal()}
+        {/* {renderAgentImportModal()} */}
+        <div className="px-4 sm:px-0">
           <div className="bg-white shadow rounded-lg">
             <div className="px-4 py-5 sm:p-6">
-              <div className='flex items-center gap-3 mb-2'>
-                <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">All Agents</h3>
+              <div className="sticky top-16 bg-white z-20 py-4 -mx-4 px-4 sm:-mx-6 sm:px-6 shadow-sm flex items-center gap-3 mb-4 flex-wrap">
+                <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4 w-full sm:w-auto">All Agents</h3>
                 <div
                   role="button"
                   aria-pressed={agentFilter === 'all'}
-                  onClick={() => setAgentFilter('all')}
-                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${agentFilter === 'all' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                  onClick={() => {
+                    setAgentFilter('all');
+                    setCurrentPageAgents(1);
+                  }}
+                  className={`bg-[#AF83A7] flex-grow sm:flex-grow-0 flex items-center px-3 py-1 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${agentFilter === 'all' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
                 >
                   <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
                   <div className="text-white text-sm">Total Agents</div>
@@ -1474,8 +2136,11 @@ const Superadmin = () => {
                 <div
                   role="button"
                   aria-pressed={agentFilter === 'verified'}
-                  onClick={() => setAgentFilter('verified')}
-                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${agentFilter === 'verified' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                  onClick={() => {
+                    setAgentFilter('verified');
+                    setCurrentPageAgents(1);
+                  }}
+                  className={`bg-green-600 flex-grow sm:flex-grow-0 flex items-center px-3 py-1 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${agentFilter === 'verified' ? 'ring-2 ring-offset-2 ring-green-400' : ''}`}
                 >
                   <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
                   <div className="text-white text-sm">Verified Agents</div>
@@ -1484,20 +2149,53 @@ const Superadmin = () => {
                 <div
                   role="button"
                   aria-pressed={agentFilter === 'unverified'}
-                  onClick={() => setAgentFilter('unverified')}
-                  className={`bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${agentFilter === 'unverified' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
+                  onClick={() => {
+                    setAgentFilter('unverified');
+                    setCurrentPageAgents(1);
+                  }}
+                  className={`bg-red-600 flex-grow sm:flex-grow-0 flex items-center px-3 py-1 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${agentFilter === 'unverified' ? 'ring-2 ring-offset-2 ring-red-400' : ''}`}
                 >
                   <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
                   <div className="text-white text-sm">Unverified Agents</div>
                   <div className="text-3xl font-bold text-white mb-1">{unverifiedCount}</div>
                 </div>
-                <div className="bg-red-700 flex items-center px-2 gap-2 rounded-sm shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl" onClick={() => { navigate("/superadmin/wallets") }}>
-                  <div className="text-4xl mb-1 bg-red-300 bg-clip-text text-transparent"></div>
-                  <CiWallet className='text-3xl font-bold text-white mb-1 mt-1' />
-                  <div className="text-white text-sm">Wallets</div>
-                  {/* <div className="text-3xl font-bold text-white mb-1">1</div> */}
+                <div className="bg-red-700 flex-grow sm:flex-grow-0 flex items-center px-4 py-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl" onClick={() => { navigate("/superadmin/wallets") }}>
+                  <CiWallet className='text-3xl font-bold text-white' />
+                  <div className="text-white text-sm font-bold">Wallets</div>
+                </div>
+                <button
+                  onClick={() => setShowAgentCreateModal(true)}
+                  className="bg-green-600 flex-grow sm:flex-grow-0 flex items-center px-4 py-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl text-white text-sm font-bold"
+                >
+                  <i className="fas fa-plus"></i>
+                  Create Agent
+                </button>
+              </div>
+              <div className="flex-grow sm:flex-grow-0 mb-2 min-w-full">
+                <div className="relative">
+                  <input
+                    type="text"
+                    className="w-full px-4 py-2 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all pl-10 text-sm font-medium"
+                    placeholder="Search agents..."
+                    value={localSearchQuery}
+                    onChange={(e) => setLocalSearchQuery(e.target.value)}
+                  />
+                  <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                    <i className="fas fa-search"></i>
+                  </div>
+                  {localSearchQuery && (
+                    <button
+                      onClick={() => setLocalSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    >
+                      <i className="fas fa-times-circle"></i>
+                    </button>
+                  )}
                 </div>
               </div>
+
+
+
               {loading ? (
                 <p>Loading agents...</p>
               ) : agents.length === 0 ? (
@@ -1505,60 +2203,158 @@ const Superadmin = () => {
               ) : filteredAgents.length === 0 ? (
                 <p>No agents match the selected filter.</p>
               ) : (
-                <div className="">
+                <div className="overflow-x-auto -mx-4 sm:mx-0 max-h-[600px] overflow-y-auto relative shadow rounded-lg border border-gray-200">
                   <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
+                    <thead className="bg-gray-50 sticky top-0 z-10 shadow-sm">
                       <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Mobile</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Wallet Balance</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Permissions</th>
+                        <th
+                          className="px-6 py-3 text-left text-xs font-bold text-black uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors select-none"
+                          onClick={() => requestSort('register_date')}
+                        >
+                          Register Date {getSortIcon('register_date')}
+                        </th>
+                        <th
+                          className="px-6 py-3 text-left text-xs font-bold text-black uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors select-none"
+                          onClick={() => requestSort('name')}
+                        >
+                          Name {getSortIcon('name')}
+                        </th>
+                        <th
+                          className="px-6 py-3 text-left text-xs font-bold text-black uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors select-none"
+                          onClick={() => requestSort('mobile_no')}
+                        >
+                          Mobile {getSortIcon('mobile_no')}
+                        </th>
+                        <th
+                          className="px-6 py-3 text-left text-xs font-bold text-black uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors select-none"
+                          onClick={() => requestSort('mail_id')}
+                        >
+                          Email {getSortIcon('mail_id')}
+                        </th>
+                        <th
+                          className="px-6 py-3 text-left text-xs font-bold text-black uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors select-none"
+                          onClick={() => requestSort('wbalance')}
+                        >
+                          Wallet Balance {getSortIcon('wbalance')}
+                        </th>
+                        {/* <th
+                          className="px-6 py-3 text-left text-xs font-bold text-black uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors select-none"
+                          onClick={() => requestSort('file_charge')}
+                        >
+                          File Charge {getSortIcon('file_charge')}
+                        </th> */}
+                        <th className="px-6 py-3 text-left text-xs font-bold text-black uppercase tracking-wider">Permissions</th>
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
-                      {filteredAgents.map((agent) => (
-                        <tr key={agent.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{agent.name}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mobile_no}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{agent.mail_id}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            <div className="flex items-center space-x-2">
-                              <span>₹{agent.wbalance}</span>
-                              <input
-                                type="number"
-                                placeholder="Amount"
-                                value={walletAmount[agent.id] || ''}
-                                onChange={(e) => setWalletAmount({ ...walletAmount, [agent.id]: e.target.value })}
-                                className="w-20 px-2 py-1 text-xs border border-gray-300 rounded"
-                              />
+                      {filteredAgents
+                        .slice((currentPageAgents - 1) * 10, currentPageAgents * 10)
+                        .map((agent) => (
+                          <tr key={agent.id} className='hover:bg-gray-100 transition-all  cursor-pointer ease-in-out duration-300'>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                              {agent.register_date ? new Date(agent.register_date).toLocaleDateString('en-GB') : 'N/A'}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 hover:text-indigo-600">{agent.name}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 font-medium">{agent.mobile_no}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 font-medium">{agent.mail_id}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 font-medium">
+                              <div className="flex flex-col gap-2">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Current:</span>
+                                  <span className="text-sm font-black text-indigo-600">₹{agent.wbalance}</span>
+                                </div>
+                              </div>
+                            </td>
+                            {/* <td className="px-6 py-4 whitespace-nowrap">
+                              <span className="px-3 py-1 bg-amber-50 text-amber-600 rounded-lg text-xs font-bold border border-amber-200 shadow-sm">
+                                ₹{agent.file_charge || 350}
+                              </span>
+                            </td> */}
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                               <button
-                                onClick={() => handleWalletAdjustment(agent.id)}
-                                className="px-2 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700"
+                                onClick={() => handleViewAgent(agent)}
+                                className="bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white px-4 py-2 rounded-xl font-bold border-indigo-600 border transition-all active:scale-95 text-xs shadow-sm shadow-indigo-100/50 mr-4"
                               >
-                                Adjust
+                                Action
                               </button>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                            <button
-                              onClick={() => handleViewAgent(agent)}
-                              className="text-blue-600 hover:text-blue-900 mr-4"
-                            >
-                              View
-                            </button>
 
-                            <button
-                              onClick={() => handleManageAgentPermissions(agent)}
-                              className="text-green-600 hover:text-green-900"
-                            >
-                              Permissions
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                              <button
+                                onClick={() => handleManageAgentPermissions(agent)}
+                                className="bg-green-50 text-green-600 hover:bg-green-600 hover:text-white px-4 py-2 rounded-xl font-bold border-green-600 border transition-all active:scale-95 text-xs shadow-sm shadow-green-100/50"
+                              >
+                                Permissions
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
                     </tbody>
                   </table>
+
+                  {/* Pagination Controls */}
+                  <div className="px-4 py-6 flex items-center justify-between border-t border-gray-100 sm:px-6">
+                    <div className="flex-1 flex justify-between sm:hidden">
+                      <button
+                        onClick={() => setCurrentPageAgents(prev => Math.max(prev - 1, 1))}
+                        disabled={currentPageAgents === 1}
+                        className="relative inline-flex items-center px-4 py-2 border border-gray-200 text-sm font-bold rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all active:scale-95 shadow-sm"
+                      >
+                        <i className="fas fa-chevron-left mr-2"></i>
+                        Previous
+                      </button>
+                      <button
+                        onClick={() => setCurrentPageAgents(prev => Math.min(prev + 1, Math.ceil(filteredAgents.length / 10)))}
+                        disabled={currentPageAgents === Math.ceil(filteredAgents.length / 10)}
+                        className="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-200 text-sm font-bold rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all active:scale-95 shadow-sm"
+                      >
+                        Next
+                        <i className="fas fa-chevron-right ml-2"></i>
+                      </button>
+                    </div>
+                    <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-sm text-gray-500 font-medium">
+                          Showing <span className="font-bold text-gray-900">{(currentPageAgents - 1) * 10 + 1}</span> to <span className="font-bold text-gray-900">{Math.min(currentPageAgents * 10, filteredAgents.length)}</span> of{' '}
+                          <span className="font-bold text-gray-900">{filteredAgents.length}</span> results
+                        </p>
+                      </div>
+                      <div>
+                        <nav className="relative z-0 inline-flex gap-1" aria-label="Pagination">
+                          <button
+                            onClick={() => setCurrentPageAgents(prev => Math.max(prev - 1, 1))}
+                            disabled={currentPageAgents === 1}
+                            className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 hover:border-indigo-300 hover:text-indigo-600 disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                          >
+                            <span className="sr-only">Previous</span>
+                            <i className="fas fa-chevron-left"></i>
+                          </button>
+
+                          {getPaginationRange(currentPageAgents, Math.ceil(filteredAgents.length / 10)).map((page, index) => (
+                            <button
+                              key={index}
+                              onClick={() => typeof page === 'number' && setCurrentPageAgents(page)}
+                              className={`relative inline-flex items-center px-4 py-2 rounded-xl text-sm font-bold transition-all duration-300 min-w-[40px] justify-center ${currentPageAgents === page
+                                ? 'z-10 bg-indigo-600 text-white shadow-lg shadow-indigo-200 scale-110'
+                                : page === '...'
+                                  ? 'text-gray-400 cursor-default'
+                                  : 'bg-white border border-gray-200 text-gray-600 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600 shadow-sm active:scale-90'
+                                }`}
+                            >
+                              {page}
+                            </button>
+                          ))}
+
+                          <button
+                            onClick={() => setCurrentPageAgents(prev => Math.min(prev + 1, Math.ceil(filteredAgents.length / 10)))}
+                            disabled={currentPageAgents === Math.ceil(filteredAgents.length / 10)}
+                            className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 hover:border-indigo-300 hover:text-indigo-600 disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                          >
+                            <span className="sr-only">Next</span>
+                            <i className="fas fa-chevron-right"></i>
+                          </button>
+                        </nav>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -1572,18 +2368,25 @@ const Superadmin = () => {
     if (!showSubadminViewModal || !selectedSubadminForView) return null;
 
     return (
-      <div className="fixed z-10 mt-10 inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
-        <div className="flex items-end justify-center min-h-screen lg:pt-8 pt-4 lg:pl-[10rem]  px-4 pb-20 text-center sm:block sm:p-0">
-          <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" aria-hidden="true" onClick={() => setShowSubadminViewModal(false)}></div>
+      <div className="fixed z-50 bg-black/60 backdrop-blur-sm duration-300 transition-opacity inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div className="flex items-end  justify-center min-h-screen lg:pt-8 pt-4 lg:pl-[10rem]  px-4 pb-20 text-center sm:block sm:p-0">
+          <div className="fixed inset-0 " aria-hidden="true" onClick={() => setShowSubadminViewModal(false)}></div>
           <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-          <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-4xl sm:w-full lg:max-w-5xl">
-            <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+          <div className="inline-block align-bottom bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-4xl sm:w-full lg:max-w-5xl">
+            <div className="bg-white border relative">
+              <button
+                type="button"
+                onClick={() => setShowSubadminViewModal(false)}
+                className="absolute top-4 right-4 z-10 text-white hover:text-gray-200"
+              >
+                <IoMdClose size={24} />
+              </button>
               <div className="sm:flex sm:items-start">
-                <div className="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left w-full">
-                  <h3 className="text-lg leading-6 font-medium text-gray-900" id="modal-title">
+                <div className="mt-3 text-center sm:mt-0 sm:text-left w-full">
+                  <h3 className="text-xl leading-6 px-4 pt-5 pb-4 sm:p-6 sm:pb-4 font-medium text-white bg-[#7A306D]" id="modal-title">
                     Subadmin Details: {selectedSubadminForView.username}
                   </h3>
-                  <div className="mt-4 space-y-4">
+                  <div className="mt-4 px-4 pt-5 pb-4 sm:p-6 sm:pb-4 space-y-4">
                     <p><strong>Username:</strong> {selectedSubadminForView.username}</p>
                     <p><strong>Status:</strong> <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedSubadminForView.issubadmin ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>{selectedSubadminForView.issubadmin ? 'Active' : 'Inactive'}</span></p>
 
@@ -1600,14 +2403,14 @@ const Superadmin = () => {
 
                     <div className="border-t pt-4">
                       <h4 className="font-medium mb-2">Actions</h4>
-                      <div className='flex gap-4'>
+                      <div className='flex gap-2 md:gap-4'>
                         <div className='bg-gray-50 p-2 flex flex-col w-[30%] gap-2'>
                           <button
                             onClick={() => {
                               handleManagePermissions(selectedSubadminForView);
-                              setShowSubadminViewModal(false);
+                              // setShowSubadminViewModal(false);
                             }}
-                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:text-sm"
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 md:text-md text-sm"
                           >
                             Nav Permissions
                           </button>
@@ -1615,9 +2418,9 @@ const Superadmin = () => {
                             <button
                               onClick={() => {
                                 handleManageSubadminAgentPermissions(selectedSubadminForView);
-                                setShowSubadminViewModal(false);
+                                // setShowSubadminViewModal(false);
                               }}
-                              className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:text-sm"
+                              className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 md:text-md text-sm"
                             >
                               Manage Agents
                             </button>
@@ -1626,9 +2429,9 @@ const Superadmin = () => {
                             <button
                               onClick={() => {
                                 handleManageSubadminCustomerPermissions(selectedSubadminForView);
-                                setShowSubadminViewModal(false);
+                                // setShowSubadminViewModal(false);
                               }}
-                              className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:text-sm"
+                              className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 md:text-md text-sm"
                             >
                               Manage Customers
                             </button>
@@ -1638,9 +2441,9 @@ const Superadmin = () => {
                           <button
                             onClick={() => {
                               handleEditSubadmin(selectedSubadminForView);
-                              setShowSubadminViewModal(false);
+                              // setShowSubadminViewModal(false);
                             }}
-                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:text-sm"
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 md:text-md text-sm"
                           >
                             Edit Profile
                           </button>
@@ -1659,7 +2462,7 @@ const Superadmin = () => {
                                 alert('Failed to toggle subadmin status');
                               }
                             }}
-                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-yellow-50 text-base font-medium text-yellow-700 hover:bg-yellow-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-yellow-500 sm:text-sm"
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-yellow-50 text-base font-medium text-yellow-700 hover:bg-yellow-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-yellow-500 md:text-md text-sm"
                           >
                             Toggle Status
                           </button>
@@ -1673,7 +2476,7 @@ const Superadmin = () => {
                               setShowDuplicateModal(true);
                               setShowSubadminViewModal(false);
                             }}
-                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 sm:text-sm"
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-green-50 text-base font-medium text-green-700 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 md:text-md text-sm"
                           >
                             Duplicate
                           </button>
@@ -1685,13 +2488,13 @@ const Superadmin = () => {
                                 setViewPasswordData({ username: passwordData.username, password: passwordData.password });
                                 setShowViewPasswordModal(true);
                                 // Don't close main modal so they return to it? Or close it? Let's close it for now as ViewPassword is a modal too.
-                                setShowSubadminViewModal(false);
+                                // setShowSubadminViewModal(false);
                               } catch (error) {
                                 console.error('Error fetching password:', error);
                                 alert('Failed to fetch password');
                               }
                             }}
-                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:text-sm"
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 md:text-md text-sm"
                           >
                             View Password
                           </button>
@@ -1700,9 +2503,9 @@ const Superadmin = () => {
                               setSelectedSubadmin(selectedSubadminForView);
                               setChangePasswordForm({ password: '' });
                               setShowChangePasswordModal(true);
-                              setShowSubadminViewModal(false);
+                              // setShowSubadminViewModal(false);
                             }}
-                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-purple-50 text-base font-medium text-purple-700 hover:bg-purple-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 sm:text-sm"
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-purple-50 text-base font-medium text-purple-700 hover:bg-purple-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 md:text-md text-sm"
                           >
                             Change Password
                           </button>
@@ -1711,17 +2514,47 @@ const Superadmin = () => {
                               handleDeleteSubadmin(selectedSubadminForView.id);
                               setShowSubadminViewModal(false);
                             }}
-                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-red-50 text-base font-medium text-red-700 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 sm:text-sm"
+                            className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-red-50 text-base font-medium text-red-700 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 md:text-md text-sm"
                           >
                             Delete Subadmin
                           </button>
                         </div></div>
 
                       <div className="mt-6 border-t pt-4">
-                        <h4 className="font-bold text-gray-900 mb-3 flex items-center gap-2">
-                          <i className="fas fa-shield-alt text-blue-600"></i>
-                          Detailed ITR Flow Permissions
-                        </h4>
+                        <div className="font-bold text-gray-900 mb-3 flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <i className="fas fa-shield-alt text-blue-600"></i>
+                            Detailed ITR Flow Permissions
+                          </div>
+                          {subadminItrPermissions && (
+                            <button
+                              onClick={async () => {
+                                const fields = ['pending', 'in_progress', 'e_verification', 'completed', 'rejected', 'flow', 'ca_change', 'recharge_not', 'itr_history'];
+                                const allSelected = fields.every(f => subadminItrPermissions[f]);
+                                const newValue = allSelected ? 0 : 1;
+
+                                try {
+                                  // We need a way to batch update or just iterate.
+                                  // Since we don't have a batch toggle API, we might have to call handleToggleItrPermission for each.
+                                  // But that's slow. Let's see if we can just update the state if the API allows it or if we can find a better way.
+                                  // Actually, handleToggleItrPermission calls toggleSubadminItrPermission which is an API call.
+                                  // It's better to just inform the user that this might take a moment or implement a batch API.
+                                  // For now, I'll just iterate to match the pattern, but it's not ideal.
+                                  for (const field of fields) {
+                                    if (!!subadminItrPermissions[field] !== !!newValue) {
+                                      await handleToggleItrPermission(selectedSubadminForView.id, field);
+                                    }
+                                  }
+                                } catch (error) {
+                                  console.error('Error batch updating permissions:', error);
+                                }
+                              }}
+                              className="text-blue-600 hover:text-blue-800 text-[10px] font-black uppercase tracking-widest border border-blue-200 px-2 py-1 rounded transition-colors"
+                            >
+                              {['pending', 'in_progress', 'e_verification', 'completed', 'rejected', 'flow', 'ca_change', 'recharge_not', 'itr_history'].every(f => subadminItrPermissions[f]) ? 'Deselect All' : 'Select All'}
+                            </button>
+                          )}
+                        </div>
                         {!subadminItrPermissions ? (
                           <div className="flex justify-center p-4">
                             <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
@@ -1811,22 +2644,34 @@ const Superadmin = () => {
   };
 
   const renderSubadmins = () => (
-    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+    <div className=" mx-auto pt-6 sm:px-6 lg:px-8">
       {renderSubadminViewModal()}
-      <div className="px-4 py-6 sm:px-0">
+      <div className="px-4 sm:px-0">
         <div className="bg-white shadow rounded-lg">
           <div className="px-4 py-5 sm:p-6">
-            <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
+            <div className="sticky top-16 bg-white z-20 py-4 -mx-4 px-4 sm:-mx-6 sm:px-6 shadow-sm flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
               <h3 className="text-lg leading-6 font-medium text-gray-900">All Subadmins</h3>
-              <div className="flex flex-1 max-w-md relative group">
-                <i className="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-indigo-500 transition-colors"></i>
-                <input
-                  type="text"
-                  placeholder="Search subadmins by username..."
-                  className="w-full pl-11 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all placeholder:text-gray-400 font-medium"
-                  value={subadminSearchQuery}
-                  onChange={(e) => setSubadminSearchQuery(e.target.value)}
-                />
+              <div className="flex-1 max-w-sm">
+                <div className="relative">
+                  <input
+                    type="text"
+                    className="w-full px-4 py-2 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all pl-10 text-sm font-medium"
+                    placeholder="Search subadmins..."
+                    value={localSearchQuery}
+                    onChange={(e) => setLocalSearchQuery(e.target.value)}
+                  />
+                  <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                    <i className="fas fa-search"></i>
+                  </div>
+                  {localSearchQuery && (
+                    <button
+                      onClick={() => setLocalSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    >
+                      <i className="fas fa-times-circle"></i>
+                    </button>
+                  )}
+                </div>
               </div>
               <div className='flex'>
                 <button
@@ -1845,21 +2690,64 @@ const Superadmin = () => {
               </div>
             ) : subadmins.length === 0 ? (
               <p className="text-center py-10 text-gray-500 italic">No subadmins found.</p>
-            ) : (
-              <div className="">
+            ) : (<>
+              <div className="overflow-x-auto max-h-[600px] overflow-y-auto relative shadow rounded-lg border border-gray-200">
                 <table className="min-w-full divide-y divide-gray-100">
-                  <thead className="bg-gray-50">
+                  <thead className="bg-gray-50 sticky top-0 z-10 shadow-sm">
                     <tr>
-                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Username</th>
-                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
+                      <th
+                        className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
+                        onClick={() => {
+                          let direction = 'ascending';
+                          if (subadminSortConfig.key === 'username' && subadminSortConfig.direction === 'ascending') {
+                            direction = 'descending';
+                          }
+                          setSubadminSortConfig({ key: 'username', direction });
+                        }}
+                      >
+                        Username {subadminSortConfig.key === 'username' ? (subadminSortConfig.direction === 'ascending' ? '▲' : '▼') : '⇅'}
+                      </th>
+                      <th
+                        className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
+                        onClick={() => {
+                          let direction = 'ascending';
+                          if (subadminSortConfig.key === 'issubadmin' && subadminSortConfig.direction === 'ascending') {
+                            direction = 'descending';
+                          }
+                          setSubadminSortConfig({ key: 'issubadmin', direction });
+                        }}
+                      >
+                        Status {subadminSortConfig.key === 'issubadmin' ? (subadminSortConfig.direction === 'ascending' ? '▲' : '▼') : '⇅'}
+                      </th>
                       <th className="px-6 py-4 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-100">
                     {subadmins
-                      .filter(s => s.username?.toLowerCase().includes(subadminSearchQuery.toLowerCase()))
+                      .filter(s => {
+                        const lowL = localSearchQuery.toLowerCase();
+                        const matchesLocal = !localSearchQuery || (s.username && s.username.toLowerCase().includes(lowL));
+                        return matchesLocal;
+                      })
+                      .sort((a, b) => {
+                        if (!subadminSortConfig.key) return 0;
+                        let aValue = a[subadminSortConfig.key];
+                        let bValue = b[subadminSortConfig.key];
+
+                        if (typeof aValue === 'string') aValue = aValue.toLowerCase();
+                        if (typeof bValue === 'string') bValue = bValue.toLowerCase();
+
+                        if (aValue < bValue) {
+                          return subadminSortConfig.direction === 'ascending' ? -1 : 1;
+                        }
+                        if (aValue > bValue) {
+                          return subadminSortConfig.direction === 'ascending' ? 1 : -1;
+                        }
+                        return 0;
+                      })
+                      .slice((currentPageSubadmins - 1) * 10, currentPageSubadmins * 10)
                       .map((subadmin) => (
-                        <tr key={subadmin.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
+                        <tr key={subadmin.id} className='hover:bg-gray-100 transition-all  cursor-pointer ease-in-out duration-300'>
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{subadmin.username}</td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${subadmin.issubadmin ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
@@ -1869,7 +2757,7 @@ const Superadmin = () => {
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                             <button
                               onClick={() => handleViewSubadmin(subadmin)}
-                              className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1 rounded-md text-sm"
+                              className="px-3 py-1 bg-indigo-50 text-indigo-600 border border-indigo-600 rounded-xl cursor-pointer text-sm hover:bg-indigo-600 hover:text-white"
                             >
                               View
                             </button>
@@ -1879,7 +2767,79 @@ const Superadmin = () => {
                   </tbody>
                 </table>
               </div>
-            )}
+
+              {/* Pagination Controls */}
+              <div className="px-4 py-6 flex items-center justify-between border-t border-gray-100 sm:px-6 mt-6">
+                <div className="flex-1 flex justify-between sm:hidden">
+                  <button
+                    onClick={() => setCurrentPageSubadmins(prev => Math.max(prev - 1, 1))}
+                    disabled={currentPageSubadmins === 1}
+                    className="relative inline-flex items-center px-4 py-2 border border-gray-200 text-sm font-bold rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all active:scale-95 shadow-sm"
+                  >
+                    <i className="fas fa-chevron-left mr-2"></i>
+                    Previous
+                  </button>
+                  <button
+                    onClick={() => {
+                      const filtered = subadmins.filter(s => !localSearchQuery || (s.username && s.username.toLowerCase().includes(localSearchQuery.toLowerCase())));
+                      setCurrentPageSubadmins(prev => Math.min(prev + 1, Math.ceil(filtered.length / 10)));
+                    }}
+                    disabled={currentPageSubadmins === Math.ceil(subadmins.filter(s => !localSearchQuery || (s.username && s.username.toLowerCase().includes(localSearchQuery.toLowerCase()))).length / 10)}
+                    className="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-200 text-sm font-bold rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all active:scale-95 shadow-sm"
+                  >
+                    Next
+                    <i className="fas fa-chevron-right ml-2"></i>
+                  </button>
+                </div>
+                <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm text-gray-500 font-medium">
+                      Showing <span className="font-bold text-gray-900">{(currentPageSubadmins - 1) * 10 + 1}</span> to <span className="font-bold text-gray-900">{Math.min(currentPageSubadmins * 10, subadmins.filter(s => !localSearchQuery || (s.username && s.username.toLowerCase().includes(localSearchQuery.toLowerCase()))).length)}</span> of{' '}
+                      <span className="font-bold text-gray-900">{subadmins.filter(s => !localSearchQuery || (s.username && s.username.toLowerCase().includes(localSearchQuery.toLowerCase()))).length}</span> results
+                    </p>
+                  </div>
+                  <div>
+                    <nav className="relative z-0 inline-flex gap-1" aria-label="Pagination">
+                      <button
+                        onClick={() => setCurrentPageSubadmins(prev => Math.max(prev - 1, 1))}
+                        disabled={currentPageSubadmins === 1}
+                        className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 hover:border-indigo-300 hover:text-indigo-600 disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                      >
+                        <span className="sr-only">Previous</span>
+                        <i className="fas fa-chevron-left"></i>
+                      </button>
+
+                      {getPaginationRange(currentPageSubadmins, Math.ceil(subadmins.filter(s => !localSearchQuery || (s.username && s.username.toLowerCase().includes(localSearchQuery.toLowerCase()))).length / 10)).map((page, index) => (
+                        <button
+                          key={index}
+                          onClick={() => typeof page === 'number' && setCurrentPageSubadmins(page)}
+                          className={`relative inline-flex items-center px-4 py-2 rounded-xl text-sm font-bold transition-all duration-300 min-w-[40px] justify-center ${currentPageSubadmins === page
+                            ? 'z-10 bg-indigo-600 text-white shadow-lg shadow-indigo-200 scale-110'
+                            : page === '...'
+                              ? 'text-gray-400 cursor-default'
+                              : 'bg-white border border-gray-200 text-gray-600 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600 shadow-sm active:scale-90'
+                            }`}
+                        >
+                          {page}
+                        </button>
+                      ))}
+
+                      <button
+                        onClick={() => {
+                          const filtered = subadmins.filter(s => !localSearchQuery || (s.username && s.username.toLowerCase().includes(localSearchQuery.toLowerCase())));
+                          setCurrentPageSubadmins(prev => Math.min(prev + 1, Math.ceil(filtered.length / 10)));
+                        }}
+                        disabled={currentPageSubadmins === Math.ceil(subadmins.filter(s => !localSearchQuery || (s.username && s.username.toLowerCase().includes(localSearchQuery.toLowerCase()))).length / 10)}
+                        className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 hover:border-indigo-300 hover:text-indigo-600 disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                      >
+                        <span className="sr-only">Next</span>
+                        <i className="fas fa-chevron-right"></i>
+                      </button>
+                    </nav>
+                  </div>
+                </div>
+              </div>
+            </>)}
           </div>
         </div>
       </div>
@@ -1890,30 +2850,69 @@ const Superadmin = () => {
     if (!showCAViewModal || !selectedCAForView) return null;
 
     return (
-      <div className="fixed z-10 mt-10 inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+      <div className="fixed z-50 mt-10 inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
         <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-          <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" aria-hidden="true" onClick={() => setShowCAViewModal(false)}></div>
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 " aria-hidden="true" onClick={() => setShowCAViewModal(false)}></div>
           <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
-          <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
-            <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+          <div className="inline-block align-bottom bg-white rounded-xl text-left overflow-hidden border shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+            <div className="bg-white relative">
+              <button
+                type="button"
+                onClick={() => setShowCAViewModal(false)}
+                className="absolute top-4 right-4 z-10 text-white hover:text-gray-200"
+              >
+                <IoMdClose size={24} />
+              </button>
               <div className="sm:flex sm:items-start">
-                <div className="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left w-full">
-                  <h3 className="text-lg leading-6 font-medium text-gray-900" id="modal-title">
+                <div className="mt-3 text-center sm:mt-0 sm:text-left w-full">
+                  <h3 className="text-lg leading-6 font-medium text-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4 rounded-xl bg-[#7A306D]" id="modal-title">
                     CA Details: {selectedCAForView.name}
                   </h3>
-                  <div className="mt-4 space-y-4">
+                  <div className="mt-4 space-y-4 px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                     <p><strong>Username:</strong> {selectedCAForView.username}</p>
                     <p><strong>Email:</strong> {selectedCAForView.email}</p>
                     <p><strong>Status:</strong> <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedCAForView.isca ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>{selectedCAForView.isca ? 'Active' : 'Inactive'}</span></p>
 
                     <div>
                       <strong>Permissions:</strong>
-                      <div className="flex flex-wrap gap-2 mt-1">
-                        <button className='bg-green-600 px-3 py-1 text-white rounded-md text-sm' onClick={() => {
-                          handleManageCACustomerPermissions(selectedCAForView);
-                          setShowCAViewModal(false);
-                        }}>{selectedCAForView.permissions}</button>
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {(() => {
+                          let perms = [];
+                          try {
+                            if (typeof selectedCAForView.permissions === 'string') {
+                              if (selectedCAForView.permissions.startsWith('[')) {
+                                perms = JSON.parse(selectedCAForView.permissions);
+                              } else {
+                                perms = selectedCAForView.permissions.split(',').map(p => p.trim()).filter(p => p);
+                              }
+                            } else if (Array.isArray(selectedCAForView.permissions)) {
+                              perms = selectedCAForView.permissions;
+                            }
+                          } catch (e) {
+                            console.error("Error parsing permissions", e);
+                            perms = [];
+                          }
+
+                          if (perms.length === 0) {
+                            return <span className="text-gray-500 italic text-sm">No specific permissions assigned</span>;
+                          }
+
+                          return perms.map((perm, idx) => (
+                            <span key={idx} className="bg-blue-100 text-blue-800 text-xs font-semibold px-2.5 py-0.5 rounded capitalize">
+                              {perm.replace(/_/g, ' ')}
+                            </span>
+                          ));
+                        })()}
                       </div>
+                      <button
+                        className='mt-3 bg-indigo-600 hover:bg-indigo-700 border hover:border-indigo-600 hover:bg-white hover:text-indigo-600 shadow-lg text-white px-3 py-1.5 rounded-md text-xs font-medium transition-colors'
+                        onClick={() => {
+                          handleManageCACustomerPermissions(selectedCAForView);
+                          // setShowCAViewModal(false);
+                        }}
+                      >
+                        Manage Customer data
+                      </button>
                     </div>
 
                     <div className="border-t pt-4">
@@ -1922,7 +2921,7 @@ const Superadmin = () => {
                         <button
                           onClick={() => {
                             handleEditCA(selectedCAForView);
-                            setShowCAViewModal(false);
+                            // setShowCAViewModal(false);
                           }}
                           className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:text-sm"
                         >
@@ -1931,7 +2930,7 @@ const Superadmin = () => {
                         <button
                           onClick={() => {
                             handleToggleCAStatus(selectedCAForView.id);
-                            setShowCAViewModal(false);
+                            // setShowCAViewModal(false);
                           }}
                           className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-yellow-50 text-base font-medium text-yellow-700 hover:bg-yellow-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-yellow-500 sm:text-sm"
                         >
@@ -1940,13 +2939,13 @@ const Superadmin = () => {
                         <button
                           onClick={() => {
                             handleManageCAPermissions(selectedCAForView);
-                            setShowCAViewModal(false);
+                            // setShowCAViewModal(false);
                           }}
                           className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:text-sm"
                         >
                           Manage Permissions
                         </button>
-                        <button
+                        {/* <button
                           onClick={() => {
                             setSelectedCAForAllot(selectedCAForView);
                             setShowCACustomerAllotModal(true);
@@ -1955,7 +2954,7 @@ const Superadmin = () => {
                           className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:text-sm"
                         >
                           Assign Customers
-                        </button>
+                        </button> */}
                         <button
                           onClick={() => {
                             handleDeleteCA(selectedCAForView.id);
@@ -2030,22 +3029,34 @@ const Superadmin = () => {
   };
 
   const renderCas = () => (
-    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+    <div className=" mx-auto pt-6 sm:px-6 lg:px-8">
       {renderCaViewModal()}
-      <div className="px-4 py-6 sm:px-0">
+      <div className="px-4 sm:px-0">
         <div className="bg-white shadow h-[100%] rounded-lg">
           <div className="px-4 py-5 sm:p-6">
             <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
               <h3 className="text-lg leading-6 font-medium text-gray-900">All Charted Accountants</h3>
-              <div className="flex flex-1 max-w-md relative group">
-                <i className="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-purple-500 transition-colors"></i>
-                <input
-                  type="text"
-                  placeholder="Search CAs by name or username..."
-                  className="w-full pl-11 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all placeholder:text-gray-400 font-medium"
-                  value={caSearchQuery}
-                  onChange={(e) => setCaSearchQuery(e.target.value)}
-                />
+              <div className="flex-1 max-w-sm">
+                <div className="relative">
+                  <input
+                    type="text"
+                    className="w-full px-4 py-2 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-purple-500 outline-none transition-all pl-10 text-sm font-medium"
+                    placeholder="Search CAs..."
+                    value={localSearchQuery}
+                    onChange={(e) => setLocalSearchQuery(e.target.value)}
+                  />
+                  <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                    <i className="fas fa-search"></i>
+                  </div>
+                  {localSearchQuery && (
+                    <button
+                      onClick={() => setLocalSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    >
+                      <i className="fas fa-times-circle"></i>
+                    </button>
+                  )}
+                </div>
               </div>
               <button
                 onClick={openCreateCAModal}
@@ -2063,24 +3074,76 @@ const Superadmin = () => {
             ) : cas.length === 0 ? (
               <p className="text-center py-10 text-gray-500 italic">No CAs found.</p>
             ) : (
-              <div className="">
+              <div className="overflow-x-auto md:overflow-visible">
                 <table className="min-w-full divide-y divide-gray-100">
-                  <thead className="bg-gray-50">
+                  <thead className="bg-gray-50 sticky top-0 z-10 shadow-sm">
                     <tr>
-                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Name</th>
-                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Username</th>
-                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
+                      <th
+                        className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
+                        onClick={() => {
+                          let direction = 'ascending';
+                          if (caSortConfig.key === 'name' && caSortConfig.direction === 'ascending') {
+                            direction = 'descending';
+                          }
+                          setCaSortConfig({ key: 'name', direction });
+                        }}
+                      >
+                        Name {caSortConfig.key === 'name' ? (caSortConfig.direction === 'ascending' ? '▲' : '▼') : '⇅'}
+                      </th>
+                      <th
+                        className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
+                        onClick={() => {
+                          let direction = 'ascending';
+                          if (caSortConfig.key === 'username' && caSortConfig.direction === 'ascending') {
+                            direction = 'descending';
+                          }
+                          setCaSortConfig({ key: 'username', direction });
+                        }}
+                      >
+                        Username {caSortConfig.key === 'username' ? (caSortConfig.direction === 'ascending' ? '▲' : '▼') : '⇅'}
+                      </th>
+                      <th
+                        className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
+                        onClick={() => {
+                          let direction = 'ascending';
+                          if (caSortConfig.key === 'isca' && caSortConfig.direction === 'ascending') {
+                            direction = 'descending';
+                          }
+                          setCaSortConfig({ key: 'isca', direction });
+                        }}
+                      >
+                        Status {caSortConfig.key === 'isca' ? (caSortConfig.direction === 'ascending' ? '▲' : '▼') : '⇅'}
+                      </th>
                       <th className="px-6 py-4 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-50">
                     {cas
-                      .filter(ca =>
-                        ca.name?.toLowerCase().includes(caSearchQuery.toLowerCase()) ||
-                        ca.username?.toLowerCase().includes(caSearchQuery.toLowerCase())
-                      )
+                      .filter(ca => {
+                        const lowL = localSearchQuery.toLowerCase();
+                        const matchesLocal = !localSearchQuery ||
+                          (ca.name && ca.name.toLowerCase().includes(lowL)) ||
+                          (ca.username && ca.username.toLowerCase().includes(lowL));
+                        return matchesLocal;
+                      })
+                      .sort((a, b) => {
+                        if (!caSortConfig.key) return 0;
+                        let aValue = a[caSortConfig.key];
+                        let bValue = b[caSortConfig.key];
+
+                        if (typeof aValue === 'string') aValue = aValue.toLowerCase();
+                        if (typeof bValue === 'string') bValue = bValue.toLowerCase();
+
+                        if (aValue < bValue) {
+                          return caSortConfig.direction === 'ascending' ? -1 : 1;
+                        }
+                        if (aValue > bValue) {
+                          return caSortConfig.direction === 'ascending' ? 1 : -1;
+                        }
+                        return 0;
+                      })
                       .map((ca) => (
-                        <tr key={ca.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
+                        <tr key={ca.id} className='hover:bg-gray-100 transition-all cursor-pointer ease-in-out duration-300'>
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{ca.name}</td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.username}</td>
                           <td className="px-6 py-4 whitespace-nowrap">
@@ -2091,7 +3154,7 @@ const Superadmin = () => {
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                             <button
                               onClick={() => handleViewCA(ca)}
-                              className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1 rounded-md text-sm"
+                              className="bg-indigo-50 text-indigo-600 border border-indigo-600 hover:bg-indigo-600 hover:text-white px-3 py-1 rounded-md text-sm"
                             >
                               View
                             </button>
@@ -2118,83 +3181,232 @@ const Superadmin = () => {
     setShowPaymentModal(true);
   };
 
-  const renderCustomers = () => (
-    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-      <div className="px-4 py-6 sm:px-0">
-        <div className="bg-white shadow rounded-lg">
-          <div className="px-4 py-5 sm:p-6">
-            <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
-              <h3 className="text-lg leading-6 font-medium text-gray-900">All Customers</h3>
-              <div className="flex flex-1 max-w-md relative group">
-                <i className="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-500 transition-colors"></i>
-                <input
-                  type="text"
-                  placeholder="Search by name, email, mobile or PAN..."
-                  className="w-full pl-11 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all placeholder:text-gray-400 font-medium"
-                  value={customerSearchQuery}
-                  onChange={(e) => setCustomerSearchQuery(e.target.value)}
-                />
+  const renderCustomers = () => {
+    const filteredCustomers = customers.filter(c => {
+      const l = localSearchQuery.toLowerCase();
+
+      const matchesLocal = !localSearchQuery ||
+        (c.name && c.name.toLowerCase().includes(l)) ||
+        (c.mail_id && c.mail_id.toLowerCase().includes(l)) ||
+        (c.mobile_no && c.mobile_no.toString().includes(l)) ||
+        (c.pan_number && c.pan_number.toLowerCase().includes(l));
+
+      return matchesLocal;
+    });
+
+    const sortedCustomers = [...filteredCustomers].sort((a, b) => {
+      if (!customerSortConfig.key) return 0;
+      let aValue = a[customerSortConfig.key];
+      let bValue = b[customerSortConfig.key];
+
+      if (typeof aValue === 'string') aValue = aValue.toLowerCase();
+      if (typeof bValue === 'string') bValue = bValue.toLowerCase();
+
+      if (aValue < bValue) {
+        return customerSortConfig.direction === 'ascending' ? -1 : 1;
+      }
+      if (aValue > bValue) {
+        return customerSortConfig.direction === 'ascending' ? 1 : -1;
+      }
+      return 0;
+    });
+
+    const requestSort = (key) => {
+      let direction = 'ascending';
+      if (customerSortConfig.key === key && customerSortConfig.direction === 'ascending') {
+        direction = 'descending';
+      }
+      setCustomerSortConfig({ key, direction });
+    };
+
+    const getSortIcon = (name) => {
+      if (customerSortConfig.key === name) {
+        return customerSortConfig.direction === 'ascending' ? <span className="ml-1 text-blue-600">▲</span> : <span className="ml-1 text-blue-600">▼</span>;
+      }
+      return <span className="ml-1 text-gray-300 group-hover:text-gray-400">⇅</span>;
+    };
+
+    return (
+      <div className=" mx-auto py-6 sm:px-6 lg:px-8">
+        <div className="px-4 sm:px-0">
+          <div className="bg-white shadow rounded-lg">
+            <div className="px-4 py-5 sm:p-6">
+              <div className="sticky top-16 bg-white z-20 py-4 -mx-4 px-4 sm:-mx-6 sm:px-6 shadow-sm flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
+                <h3 className="text-lg leading-6 font-medium text-gray-900">All Customers</h3>
+                <div className="flex-1 max-w-sm">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      className="w-full px-4 py-2 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500 outline-none transition-all pl-10 text-sm font-medium"
+                      placeholder="Search customers..."
+                      value={localSearchQuery}
+                      onChange={(e) => setLocalSearchQuery(e.target.value)}
+                    />
+                    <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                      <i className="fas fa-search"></i>
+                    </div>
+                    {localSearchQuery && (
+                      <button
+                        onClick={() => setLocalSearchQuery('')}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      >
+                        <i className="fas fa-times-circle"></i>
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
-            {loading ? (
-              <div className="flex flex-col items-center justify-center py-10">
-                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mb-4"></div>
-                <p className="text-gray-500 font-medium">Loading customers...</p>
-              </div>
-            ) : customers.length === 0 ? (
-              <p className="text-center py-10 text-gray-500 italic">No customers found.</p>
-            ) : (
-              <div className="">
-                <table className="min-w-full divide-y divide-gray-100">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Name</th>
-                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Mobile</th>
-                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Email</th>
-                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
-                      <th className="px-6 py-4 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-50">
-                    {customers
-                      .filter(c =>
-                        c.name?.toLowerCase().includes(customerSearchQuery.toLowerCase()) ||
-                        c.mail_id?.toLowerCase().includes(customerSearchQuery.toLowerCase()) ||
-                        c.mobile_no?.toString().includes(customerSearchQuery) ||
-                        c.pan_number?.toLowerCase().includes(customerSearchQuery.toLowerCase())
-                      )
-                      .map((customer) => (
-                        <tr key={customer.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{customer.name}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mobile_no}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mail_id}</td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
-                              Active
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                            <button
-                              onClick={() => handleViewCustomer(customer)}
-                              className="text-indigo-600 hover:text-indigo-900"
-                            >
-                              View
-                            </button>
-                          </td>
+              {loading ? (
+                <div className="flex flex-col items-center justify-center py-10">
+                  <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mb-4"></div>
+                  <p className="text-gray-500 font-medium">Loading customers...</p>
+                </div>
+              ) : customers.length === 0 ? (
+                <p className="text-center py-10 text-gray-500 italic">No customers found.</p>
+              ) : (
+                <>
+                  <div className="overflow-x-auto max-h-[600px] overflow-y-auto relative shadow rounded-lg border border-gray-100">
+                    <table className="min-w-full divide-y divide-gray-100">
+                      <thead className="bg-gray-50 sticky top-0 z-10 shadow-sm border-b border-gray-200">
+                        <tr>
+                          <th
+                            className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer group hover:bg-gray-100 select-none transition-colors"
+                            onClick={() => requestSort('name')}
+                          >
+                            <div className="flex items-center">
+                              Name {getSortIcon('name')}
+                            </div>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer group hover:bg-gray-100 select-none transition-colors"
+                            onClick={() => requestSort('mobile_no')}
+                          >
+                            <div className="flex items-center">
+                              Mobile {getSortIcon('mobile_no')}
+                            </div>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer group hover:bg-gray-100 select-none transition-colors"
+                            onClick={() => requestSort('mail_id')}
+                          >
+                            <div className="flex items-center">
+                              Email {getSortIcon('mail_id')}
+                            </div>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer group hover:bg-gray-100 select-none transition-colors"
+                            onClick={() => requestSort('isActive')}
+                          >
+                            <div className="flex items-center">
+                              Status {getSortIcon('isActive')}
+                            </div>
+                          </th>
+                          <th className="px-6 py-4 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</th>
                         </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-50">
+                        {sortedCustomers
+                          .slice((currentPageCustomers - 1) * 10, currentPageCustomers * 10)
+                          .map((customer) => (
+                            <tr key={customer.id} className='hover:bg-gray-50 transition-all  cursor-pointer ease-in-out duration-300'>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{customer.name?.length > 10 ? customer.name.substring(0, 10) + '...' : customer.name}</td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mobile_no}</td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mail_id}</td>
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
+                                  Active
+                                </span>
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-center">
+                                <button
+                                  onClick={() => handleViewCustomer(customer)}
+                                  className="text-indigo-600 bg-indigo-50 border border-indigo-600 hover:bg-indigo-600 rounded-xl px-2 py-1 hover:text-white font-bold"
+                                >
+                                  View
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Pagination Controls */}
+                  <div className="px-4 py-6 flex items-center justify-between border-t border-gray-100 sm:px-6 mt-6">
+                    <div className="flex-1 flex justify-between sm:hidden">
+                      <button
+                        onClick={() => setCurrentPageCustomers(prev => Math.max(prev - 1, 1))}
+                        disabled={currentPageCustomers === 1}
+                        className="relative inline-flex items-center px-4 py-2 border border-gray-200 text-sm font-bold rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all active:scale-95 shadow-sm"
+                      >
+                        <i className="fas fa-chevron-left mr-2"></i>
+                        Previous
+                      </button>
+                      <button
+                        onClick={() => setCurrentPageCustomers(prev => Math.min(prev + 1, Math.ceil(filteredCustomers.length / 10)))}
+                        disabled={currentPageCustomers === Math.ceil(filteredCustomers.length / 10)}
+                        className="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-200 text-sm font-bold rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all active:scale-95 shadow-sm"
+                      >
+                        Next
+                        <i className="fas fa-chevron-right ml-2"></i>
+                      </button>
+                    </div>
+                    <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-sm text-gray-500 font-medium">
+                          Showing <span className="font-bold text-gray-900">{(currentPageCustomers - 1) * 10 + 1}</span> to <span className="font-bold text-gray-900">{Math.min(currentPageCustomers * 10, filteredCustomers.length)}</span> of{' '}
+                          <span className="font-bold text-gray-900">{filteredCustomers.length}</span> results
+                        </p>
+                      </div>
+                      <div>
+                        <nav className="relative z-0 inline-flex gap-1" aria-label="Pagination">
+                          <button
+                            onClick={() => setCurrentPageCustomers(prev => Math.max(prev - 1, 1))}
+                            disabled={currentPageCustomers === 1}
+                            className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 hover:border-blue-300 hover:text-blue-600 disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                          >
+                            <span className="sr-only">Previous</span>
+                            <i className="fas fa-chevron-left"></i>
+                          </button>
+
+                          {getPaginationRange(currentPageCustomers, Math.ceil(filteredCustomers.length / 10)).map((page, index) => (
+                            <button
+                              key={index}
+                              onClick={() => typeof page === 'number' && setCurrentPageCustomers(page)}
+                              className={`relative inline-flex items-center px-4 py-2 rounded-xl text-sm font-bold transition-all duration-300 min-w-[40px] justify-center ${currentPageCustomers === page
+                                ? 'z-10 bg-blue-600 text-white shadow-lg shadow-blue-200 scale-110'
+                                : page === '...'
+                                  ? 'text-gray-400 cursor-default'
+                                  : 'bg-white border border-gray-200 text-gray-600 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-600 shadow-sm active:scale-90'
+                                }`}
+                            >
+                              {page}
+                            </button>
+                          ))}
+
+                          <button
+                            onClick={() => setCurrentPageCustomers(prev => Math.min(prev + 1, Math.ceil(filteredCustomers.length / 10)))}
+                            disabled={currentPageCustomers === Math.ceil(filteredCustomers.length / 10)}
+                            className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 hover:border-blue-300 hover:text-blue-600 disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                          >
+                            <span className="sr-only">Next</span>
+                            <i className="fas fa-chevron-right"></i>
+                          </button>
+                        </nav>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderWallets = () => (
-    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-4">
+    <div className=" mx-auto py-6 sm:px-6 lg:px-4">
       <div className="">
         <AgentWalletList
           onRechargeClick={(wallet) => {
@@ -2212,230 +3424,278 @@ const Superadmin = () => {
 
   const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8'];
 
-  const renderPayments = () => (
-    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-      <div className="px-4 py-4 sm:px-0">
-        <h2 className="text-2xl font-bold text-gray-900 mb-6">Payment Analytics & Management</h2>
+  const renderPayments = () => {
+    const requestSort = (key) => {
+      let direction = 'ascending';
+      if (paymentSortConfig.key === key && paymentSortConfig.direction === 'ascending') {
+        direction = 'descending';
+      }
+      setPaymentSortConfig({ key, direction });
+    };
 
-        {/* Charts Section */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex flex-col">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
-              <h3 className="text-lg font-semibold text-gray-800">Revenue Trends</h3>
-              <div className="flex p-1 bg-gray-100 rounded-xl">
-                {['daily', 'weekly', 'monthly', 'yearly'].map((tab) => (
-                  <button
-                    key={tab}
-                    onClick={() => setRevenueTab(tab)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all uppercase ${revenueTab === tab ? 'bg-white text-indigo-600 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
-                  >
-                    {tab}
-                  </button>
-                ))}
+    const getSortIcon = (name) => {
+      if (paymentSortConfig.key === name) {
+        return paymentSortConfig.direction === 'ascending' ? <span className="ml-1 text-indigo-600 font-bold">▲</span> : <span className="ml-1 text-indigo-600 font-bold">▼</span>;
+      }
+      return <span className="ml-1 text-gray-300 group-hover:text-gray-400 font-bold text-[10px]">⇅</span>;
+    };
+
+    return (
+      <div className=" mx-auto py-6 sm:px-6 lg:px-8">
+        <div className="px-4 sm:px-0">
+          <h2 className="text-2xl font-bold text-gray-900 mb-6">Payment Analytics & Management</h2>
+
+          {/* Search and Filters */}
+
+          <div className="sticky top-16 z-20 pt-4 -mx-4 px-4 sm:-mx-6 sm:px-6  flex flex-col gap-4">
+
+            {/* Advanced Filters */}
+            <div className="bg-white p-5 rounded-t-2xl border border-gray-100">
+              <div className="flex items-center gap-2 mb-4">
+                <i className="fas fa-filter text-xs text-gray-400"></i>
+                <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Advanced Filters</span>
               </div>
-            </div>
-            <div style={{ height: '300px', width: '100%' }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={revenueStats[revenueTab]} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#8884d8" stopOpacity={0.8} />
-                      <stop offset="95%" stopColor="#8884d8" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                  <Tooltip
-                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                    formatter={(value) => [`₹${value.toLocaleString()}`, 'Revenue']}
-                  />
-                  <Area type="monotone" dataKey="value" stroke="#8884d8" fillOpacity={1} fill="url(#revenueGradient)" strokeWidth={2} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex flex-col">
-            <h3 className="text-lg font-semibold mb-6 text-gray-800">Payment Methods</h3>
-            <div style={{ height: '300px', width: '100%' }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={revenueStats.methodDistribution}
-                    innerRadius={60}
-                    outerRadius={80}
-                    paddingAngle={5}
-                    dataKey="value"
-                    animationBegin={0}
-                    animationDuration={1500}
-                    label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                  >
-                    {revenueStats.methodDistribution.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                    formatter={(value) => [`₹${value.toLocaleString()}`, 'Total']}
-                  />
-                  <Legend verticalAlign="bottom" height={36} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        </div>
-
-        {/* Search and Filters */}
-        <div className="flex flex-col gap-4 mb-8">
-          {/* Global Search Bar */}
-          <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
-            <div className="bg-indigo-50 p-2.5 rounded-xl text-indigo-600">
-              <i className="fas fa-search text-lg"></i>
-            </div>
-            <div className="flex-1">
-              <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Global Transaction Search</label>
-              <input
-                type="text"
-                placeholder="Search by customer name, PAN, mobile or agent name..."
-                className="w-full bg-transparent text-gray-800 font-bold placeholder:text-gray-300 outline-none text-base"
-                value={paymentSearchQuery}
-                onChange={(e) => setPaymentSearchQuery(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {/* Advanced Filters */}
-          <div className="bg-gray-50/50 p-5 rounded-2xl border border-gray-100">
-            <div className="flex items-center gap-2 mb-4">
-              <i className="fas fa-filter text-xs text-gray-400"></i>
-              <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Advanced Filters</span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-gray-600">Filter by PAN</label>
-                <div className="relative">
-                  <i className="fas fa-id-card absolute left-3 top-1/2 -translate-y-1/2 text-gray-300 text-xs"></i>
-                  <input
-                    type="text"
-                    placeholder="Enter PAN Number"
-                    className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-medium"
-                    value={paymentFilters.pan}
-                    onChange={(e) => setPaymentFilters({ ...paymentFilters, pan: e.target.value })}
-                  />
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-gray-600">Filter by PAN</label>
+                  <div className="relative">
+                    <i className="fas fa-id-card absolute left-3 top-1/2 -translate-y-1/2 text-gray-300 text-xs"></i>
+                    <input
+                      type="text"
+                      placeholder="Enter PAN Number"
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-medium"
+                      value={paymentFilters.pan}
+                      onChange={(e) => {
+                        setPaymentFilters({ ...paymentFilters, pan: e.target.value });
+                        setCurrentPagePayments(1);
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-gray-600">Filter by Mobile</label>
-                <div className="relative">
-                  <i className="fas fa-mobile-alt absolute left-3 top-1/2 -translate-y-1/2 text-gray-300 text-xs"></i>
-                  <input
-                    type="text"
-                    placeholder="Enter Mobile Phone"
-                    className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-medium"
-                    value={paymentFilters.mobile}
-                    onChange={(e) => setPaymentFilters({ ...paymentFilters, mobile: e.target.value })}
-                  />
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-gray-600">Filter by Mobile</label>
+                  <div className="relative">
+                    <i className="fas fa-mobile-alt absolute left-3 top-1/2 -translate-y-1/2 text-gray-300 text-xs"></i>
+                    <input
+                      type="text"
+                      placeholder="Enter Mobile Phone"
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-medium"
+                      value={paymentFilters.mobile}
+                      onChange={(e) => {
+                        setPaymentFilters({ ...paymentFilters, mobile: e.target.value });
+                        setCurrentPagePayments(1);
+                      }}
+                    />
+                  </div>
                 </div>
-              </div>
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-gray-600">Filter by Agent</label>
-                <div className="relative">
-                  <i className="fas fa-user-tie absolute left-3 top-1/2 -translate-y-1/2 text-gray-300 text-xs"></i>
-                  <input
-                    type="text"
-                    placeholder="Search Agent Name"
-                    className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-medium"
-                    value={paymentFilters.agent}
-                    onChange={(e) => setPaymentFilters({ ...paymentFilters, agent: e.target.value })}
-                  />
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-gray-600">Filter by Agent</label>
+                  <div className="relative">
+                    <i className="fas fa-user-tie absolute left-3 top-1/2 -translate-y-1/2 text-gray-300 text-xs"></i>
+                    <input
+                      type="text"
+                      placeholder="Search Agent Name"
+                      className="w-full pl-9 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-medium"
+                      value={paymentFilters.agent}
+                      onChange={(e) => {
+                        setPaymentFilters({ ...paymentFilters, agent: e.target.value });
+                        setCurrentPagePayments(1);
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-
-        <div className="bg-white shadow rounded-lg overflow-hidden">
-          <div className="px-4 py-5 sm:p-6">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg leading-6 font-medium text-gray-900">Payments List</h3>
-              <span className="text-sm text-gray-500">Showing {filteredPayments.length} results</span>
-            </div>
-            {loading ? (
-              <div className="flex justify-center items-center py-12">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
-                <span className="ml-3 text-gray-600">Loading payments...</span>
+          <div className="bg-white shadow rounded-b-xl overflow-hidden border border-gray-100">
+            <div className="px-4 py-6 sm:p-6">
+              <div className="flex justify-between items-center mb-6">
+                <h3 className="text-lg leading-6 font-bold text-gray-900">Payments List</h3>
+                <span className="text-xs font-black text-indigo-600 uppercase tracking-widest bg-indigo-50 px-3 py-1 rounded-full">
+                  {filteredPayments.length} results
+                </span>
               </div>
-            ) : filteredPayments.length === 0 ? (
-              <div className="text-center py-12">
-                <p className="text-gray-500">No payments found matching your criteria.</p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">PAN / Mobile</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Agent</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {filteredPayments.map((payment, index) => (
-                      <tr key={payment.id} className="hover:bg-gray-50 transition-colors">
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{index + 1}</td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm font-semibold text-gray-900">{payment.customer_name}</div>
-                          <div className="text-xs text-gray-500">ID: {payment.customer_id}</div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm text-gray-900">{payment.customer_pan || 'N/A'}</div>
-                          <div className="text-xs text-gray-500">{payment.customer_mobile || 'N/A'}</div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm text-gray-900">{payment.agent_name}</div>
-                          <div className="text-xs text-gray-500">ID: {payment.agent_id}</div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                          <div className="font-bold">₹{payment.amount}</div>
-                          <div className="text-xs text-gray-400 capitalize">{payment.payment_method}</div>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${payment.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
-                            {payment.paid ? 'Paid' : 'Pending'}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          {new Date(payment.created_at).toLocaleDateString()}<br />
-                          {new Date(payment.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                          <button
-                            onClick={() => handleViewPayment(payment)}
-                            className="bg-indigo-50 text-indigo-600 hover:bg-indigo-100 px-3 py-1 rounded-md transition-colors"
+              {loading ? (
+                <div className="flex justify-center items-center py-12">
+                  <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-indigo-600"></div>
+                  <span className="ml-4 text-gray-500 font-medium">Loading payments...</span>
+                </div>
+              ) : filteredPayments.length === 0 ? (
+                <div className="text-center py-12">
+                  <p className="text-gray-400 italic">No payments found matching your criteria.</p>
+                </div>
+              ) : (
+                <>
+                  <div className="overflow-x-auto max-h-[600px] overflow-y-auto relative shadow rounded-lg border border-gray-200">
+                    <table className="min-w-full divide-y divide-gray-100">
+                      <thead className="bg-gray-50 sticky top-0 z-10 shadow-sm">
+                        <tr>
+                          <th className="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-widest">ID</th>
+                          <th
+                            className="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-widest cursor-pointer hover:bg-gray-100 select-none group transition-colors"
+                            onClick={() => requestSort('customer_name')}
                           >
-                            Details
+                            <div className="flex items-center">
+                              Customer {getSortIcon('customer_name')}
+                            </div>
+                          </th>
+                          <th className="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-widest">PAN / Mobile</th>
+                          <th
+                            className="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-widest cursor-pointer hover:bg-gray-100 select-none group transition-colors"
+                            onClick={() => requestSort('agent_name')}
+                          >
+                            <div className="flex items-center">
+                              Agent {getSortIcon('agent_name')}
+                            </div>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-widest cursor-pointer hover:bg-gray-100 select-none group transition-colors"
+                            onClick={() => requestSort('amount')}
+                          >
+                            <div className="flex items-center">
+                              Amount {getSortIcon('amount')}
+                            </div>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-widest cursor-pointer hover:bg-gray-100 select-none group transition-colors"
+                            onClick={() => requestSort('paid')}
+                          >
+                            <div className="flex items-center">
+                              Status {getSortIcon('paid')}
+                            </div>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-left text-xs font-bold text-gray-400 uppercase tracking-widest cursor-pointer hover:bg-gray-100 select-none group transition-colors"
+                            onClick={() => requestSort('created_at')}
+                          >
+                            <div className="flex items-center">
+                              Date {getSortIcon('created_at')}
+                            </div>
+                          </th>
+                          <th className="px-6 py-4 text-center text-xs font-bold text-gray-400 uppercase tracking-widest">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-50">
+                        {filteredPayments
+                          .slice((currentPagePayments - 1) * 10, currentPagePayments * 10)
+                          .map((payment, index) => (
+                            <tr key={payment.id} className="hover:bg-gray-50 transition-all cursor-pointer group">
+                              <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-gray-500">{(currentPagePayments - 1) * 10 + index + 1}</td>
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <div className="text-sm font-bold text-gray-900 group-hover:text-indigo-600 transition-colors uppercase">{payment.customer_name}</div>
+                                <div className="text-[10px] text-gray-400 font-black tracking-widest uppercase">ID: {payment.customer_id}</div>
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <div className="text-sm text-gray-700 font-medium">{payment.customer_pan || 'N/A'}</div>
+                                <div className="text-xs text-gray-400">{payment.customer_mobile || 'N/A'}</div>
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <div className="text-sm text-gray-700 font-bold uppercase">{payment.agent_name}</div>
+                                <div className="text-[10px] text-gray-400 font-black tracking-widest uppercase">ID: {payment.agent_id}</div>
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                                <div className="font-black text-indigo-600 text-base">₹{payment.amount}</div>
+                                <div className="text-[10px] text-gray-400 font-black uppercase tracking-widest">{payment.payment_method}</div>
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <span className={`px-3 py-1 inline-flex text-[10px] leading-5 font-black uppercase tracking-widest rounded-full ${payment.paid ? 'bg-green-50 text-green-600 border border-green-100' : 'bg-yellow-50 text-yellow-600 border border-yellow-100'}`}>
+                                  {payment.paid ? 'Paid' : 'Pending'}
+                                </span>
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-[11px] font-bold text-gray-500 leading-tight">
+                                {new Date(payment.created_at).toLocaleDateString('en-GB')}<br />
+                                <span className="text-[10px] text-gray-300 font-medium">{new Date(payment.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                <button
+                                  onClick={() => handleViewPayment(payment)}
+                                  className="bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white px-4 py-1.5 rounded-xl font-bold transition-all active:scale-95 text-xs shadow-sm shadow-indigo-100/50"
+                                >
+                                  Details
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Standardized Pagination Controls */}
+                  <div className="px-4 py-6 flex items-center justify-between border-t border-gray-50 sm:px-6 mt-4">
+                    <div className="flex-1 flex justify-between sm:hidden">
+                      <button
+                        onClick={() => setCurrentPagePayments(prev => Math.max(prev - 1, 1))}
+                        disabled={currentPagePayments === 1}
+                        className="relative inline-flex items-center px-4 py-2 border border-gray-200 text-sm font-bold rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all active:scale-95 shadow-sm"
+                      >
+                        <i className="fas fa-chevron-left mr-2"></i>
+                        Previous
+                      </button>
+                      <button
+                        onClick={() => setCurrentPagePayments(prev => Math.min(prev + 1, Math.ceil(filteredPayments.length / 10)))}
+                        disabled={currentPagePayments === Math.ceil(filteredPayments.length / 10)}
+                        className="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-200 text-sm font-bold rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all active:scale-95 shadow-sm"
+                      >
+                        Next
+                        <i className="fas fa-chevron-right ml-2"></i>
+                      </button>
+                    </div>
+                    <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-sm text-gray-500 font-medium">
+                          Showing <span className="font-bold text-gray-900">{(currentPagePayments - 1) * 10 + 1}</span> to <span className="font-bold text-gray-900">{Math.min(currentPagePayments * 10, filteredPayments.length)}</span> of{' '}
+                          <span className="font-bold text-gray-900">{filteredPayments.length}</span> results
+                        </p>
+                      </div>
+                      <div>
+                        <nav className="relative z-0 inline-flex gap-1" aria-label="Pagination">
+                          <button
+                            onClick={() => setCurrentPagePayments(prev => Math.max(prev - 1, 1))}
+                            disabled={currentPagePayments === 1}
+                            className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 hover:border-indigo-300 hover:text-indigo-600 disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                          >
+                            <span className="sr-only">Previous</span>
+                            <i className="fas fa-chevron-left"></i>
                           </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+
+                          {getPaginationRange(currentPagePayments, Math.ceil(filteredPayments.length / 10)).map((page, index) => (
+                            <button
+                              key={index}
+                              onClick={() => typeof page === 'number' && setCurrentPagePayments(page)}
+                              className={`relative inline-flex items-center px-4 py-2 rounded-xl text-sm font-bold transition-all duration-300 min-w-[40px] justify-center ${currentPagePayments === page
+                                ? 'z-10 bg-indigo-600 text-white shadow-lg shadow-indigo-200 scale-110'
+                                : page === '...'
+                                  ? 'text-gray-400 cursor-default'
+                                  : 'bg-white border border-gray-200 text-gray-600 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600 shadow-sm active:scale-90'
+                                }`}
+                            >
+                              {page}
+                            </button>
+                          ))}
+
+                          <button
+                            onClick={() => setCurrentPagePayments(prev => Math.min(prev + 1, Math.ceil(filteredPayments.length / 10)))}
+                            disabled={currentPagePayments === Math.ceil(filteredPayments.length / 10)}
+                            className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 hover:border-indigo-300 hover:text-indigo-600 disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                          >
+                            <span className="sr-only">Next</span>
+                            <i className="fas fa-chevron-right"></i>
+                          </button>
+                        </nav>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderReports = () => (
-    <div className="max-w-7xl mx-auto py-10 px-4 sm:px-6 lg:px-8 bg-gray-50/30">
+    <div className=" mx-auto py-10 px-4 sm:px-6 lg:px-8 bg-gray-50/30">
       <div className="flex flex-col gap-12">
         {/* Header Section */}
         <div className="flex flex-col md:flex-row justify-between items-end gap-6">
@@ -2443,25 +3703,25 @@ const Superadmin = () => {
             <h1 className="text-4xl font-black text-gray-900 tracking-tight mb-2">Detailed Reports & Analytics</h1>
             <p className="text-gray-500 font-medium text-lg">A comprehensive overview of system entities, financial status, and user activity.</p>
           </div>
-          <button
+          {/* <button
             onClick={() => window.print()}
             className="flex items-center gap-2 px-6 py-3 bg-white border border-gray-200 rounded-2xl text-sm font-bold text-gray-700 shadow-sm hover:shadow-md transition-all active:scale-95"
           >
             <i className="fas fa-print"></i>
             Export PDF
-          </button>
+          </button> */}
         </div>
 
         {/* Top-Level Summary Analytics */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <DashboardCard title="Total Agents" value={agents.length} icon={<i className="fas fa-users-cog"></i>} color="bg-indigo-500" />
-          <DashboardCard title="Total Subadmins" value={subadmins.length} icon={<i className="fas fa-user-shield"></i>} color="bg-emerald-500" />
-          <DashboardCard title="Total CAs" value={cas.length} icon={<i className="fas fa-user-tie"></i>} color="bg-violet-500" />
-          <DashboardCard title="Total Customers" value={customers.length} icon={<i className="fas fa-users"></i>} color="bg-amber-500" />
-          <DashboardCard title="Total Payments" value={payments.length} icon={<i className="fas fa-credit-card"></i>} color="bg-rose-500" />
-          <DashboardCard title="Total Revenue" value={`₹${(dashboardStats.totalRevenue || 0).toLocaleString()}`} icon={<i className="fas fa-wallet"></i>} color="bg-sky-500" />
-          <DashboardCard title="ITR Pending" value={dashboardStats.itrpending || 0} icon={<i className="fas fa-clock"></i>} color="bg-orange-500" />
-          <DashboardCard title="ITR Completed" value={dashboardStats.itrcompleted || 0} icon={<i className="fas fa-check-circle"></i>} color="bg-green-500" />
+          <DashboardCard title="Total Agents" onClick={() => navigate('/superadmin/agents')} value={agents.length} icon={<i className="fas fa-users-cog"></i>} color="bg-indigo-500" />
+          <DashboardCard title="Total Subadmins" onClick={() => navigate('/superadmin/subadmins')} value={subadmins.length} icon={<i className="fas fa-user-shield"></i>} color="bg-emerald-500" />
+          <DashboardCard title="Total CAs" onClick={() => navigate('/superadmin/cas')} value={cas.length} icon={<i className="fas fa-user-tie"></i>} color="bg-violet-500" />
+          <DashboardCard title="Total Customers" onClick={() => navigate('/superadmin/customers')} value={customers.length} icon={<i className="fas fa-users"></i>} color="bg-amber-500" />
+          <DashboardCard title="Total Payments" onClick={() => navigate('/superadmin/payments')} value={payments.length} icon={<i className="fas fa-credit-card"></i>} color="bg-rose-500" />
+          <DashboardCard title="Total Revenue" onClick={() => navigate('/superadmin/revenue')} value={`₹${(dashboardStats.totalRevenue || 0).toLocaleString()}`} icon={<i className="fas fa-wallet"></i>} color="bg-sky-500" />
+          <DashboardCard title="ITR Pending" onClick={() => navigate('/superadmin/ITR')} value={dashboardStats.itrpending || 0} icon={<i className="fas fa-clock"></i>} color="bg-orange-500" />
+          <DashboardCard title="ITR Completed" onClick={() => navigate('/superadmin/ITR')} value={dashboardStats.itrcompleted || 0} icon={<i className="fas fa-check-circle"></i>} color="bg-green-500" />
         </div>
 
         {/* Advanced Data Visualization */}
@@ -2537,7 +3797,7 @@ const Superadmin = () => {
         {/* Detailed Report Tables */}
         <div className="space-y-12">
           {/* Section: User Overviews */}
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-10">
+          <div className="grid grid-cols-1 overflow-hidden hover:overflow-visible xl:grid-cols-2 gap-10">
             {/* Recent Agents */}
             <ReportTable
               title="Agents Performance Overview"
@@ -2615,8 +3875,8 @@ const Superadmin = () => {
             </div>
             <div className="overflow-x-auto">
               <table className="w-full">
-                <thead>
-                  <tr className="bg-white">
+                <thead className="bg-white sticky top-0 z-10 shadow-sm">
+                  <tr>
                     <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Transaction ID</th>
                     <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Customer Details</th>
                     <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Amount</th>
@@ -2650,7 +3910,7 @@ const Superadmin = () => {
                         </span>
                       </td>
                       <td className="px-10 py-6 whitespace-nowrap text-xs font-bold text-gray-500">
-                        {new Date(p.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                        {new Date(p.created_at).toLocaleDateString('en-GB')}
                       </td>
                     </tr>
                   ))}
@@ -2664,7 +3924,7 @@ const Superadmin = () => {
   );
 
   const renderMessages = () => (
-    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+    <div className=" mx-auto py-6 sm:px-6 lg:px-8">
       <div className="px-4 py-6 sm:px-0">
         <div className="bg-white shadow rounded-lg">
           <div className="px-4 py-5 sm:p-6">
@@ -2684,7 +3944,7 @@ const Superadmin = () => {
             ) : (
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
+                  <thead className="bg-gray-50 sticky top-0 z-10 shadow-sm">
                     <tr>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Recipient</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
@@ -2705,7 +3965,7 @@ const Superadmin = () => {
                           {message.message}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                          {new Date(message.created_at).toLocaleDateString()}
+                          {new Date(message.created_at).toLocaleDateString('en-GB')}
                         </td>
                       </tr>
                     ))}
@@ -2757,8 +4017,8 @@ const Superadmin = () => {
   };
 
   const renderCustomerFormFields = () => (
-    <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-      <div className="px-4 py-6 sm:px-0">
+    <div className=" mx-auto py-6 sm:px-6 lg:px-8">
+      <div className="px-4 sm:px-0">
         <div className="bg-white shadow rounded-lg">
           <div className="px-4 py-5 sm:p-6">
             <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Customer Form Fields</h3>
@@ -2769,7 +4029,7 @@ const Superadmin = () => {
             ) : (
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
+                  <thead className="bg-gray-50 sticky top-0 z-10 shadow-sm">
                     <tr>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Label</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
@@ -2886,6 +4146,75 @@ const Superadmin = () => {
     }
   };
 
+  const fetchAgentTransactions = async (agentId, page = 1) => {
+    setLoadingTransactions(true);
+    setTransactionPage(page);
+    try {
+      const data = await getAgentWalletTransactions(agentId, page, 10);
+      setAgentTransactions(data.transactions || []);
+      setTotalTransactions(data.total || 0);
+    } catch (error) {
+      console.error('Error fetching transactions:', error);
+      alert('Failed to fetch transactions');
+    } finally {
+      setLoadingTransactions(false);
+    }
+  };
+
+  const calculateAge = (dob) => {
+    if (!dob) return '';
+    const birthDate = new Date(dob);
+    const today = new Date();
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const m = today.getMonth() - birthDate.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+      age--;
+    }
+    return age;
+  };
+
+  const handleEditITR = (itr) => {
+    setIsEditingITR(true);
+    setItrEditForm({
+      name: itr.name || '',
+      father_name: itr.father_name || '',
+      dob: itr.dob || '',
+      mobile_no: itr.mobile_no || '',
+      mail_id: itr.mail_id || '',
+      pan_number: itr.pan_number || '',
+      adhar_number: itr.adhar_number || '',
+      account_number: itr.account_number || '',
+      bank_name: itr.bank_name || '',
+      ifsc_code: itr.ifsc_code || '',
+      tds_details: itr.tds_details || '',
+      itr_password: itr.itr_password || '',
+      asst_year: itr.asst_year || '',
+      mobile_no_adhar_registered: itr.mobile_no_adhar_registered || '',
+      // Add other fields as necessary
+    });
+  };
+
+  const handleCancelEditITR = () => {
+    setIsEditingITR(false);
+    setItrEditForm({});
+  };
+
+  const handleSaveITR = async () => {
+    try {
+      if (!selectedITR) return;
+
+      const updatedITR = await updateITR(selectedITR.id, itrEditForm);
+
+      setItrs(itrs.map(i => i.id === selectedITR.id ? { ...i, ...updatedITR } : i));
+      setSelectedITR({ ...selectedITR, ...updatedITR });
+      setIsEditingITR(false);
+      alert('ITR details updated successfully');
+    } catch (error) {
+      console.error('Error updating ITR:', error);
+      alert('Failed to update ITR details');
+    }
+  };
+
   const renderITR = () => {
     const normalize = (s) => (s || '').toLowerCase();
     const completedCount = itrs.filter(i => normalize(i.status) === 'completed').length;
@@ -2896,259 +4225,407 @@ const Superadmin = () => {
     const FilledCount = itrs.filter(i => normalize(i.status) === 'filled').length;
 
     const filteredItrs = itrs.filter(itr => {
-      const s = normalize(itr.status);
-      const query = itrSearchQuery.toLowerCase();
+      const statusLow = normalize(itr.status);
 
       const matchesFilter = (
         itrFilter === 'all' ||
-        (itrFilter === 'completed' && s === 'completed') ||
-        (itrFilter === 'inprogress' && s.includes('progress')) ||
-        (itrFilter === 'e-verification' && s === 'e-verification') ||
-        (itrFilter === 'pending' && s === 'pending') ||
-        (itrFilter === 'Filled' && s === 'filled') ||
-        (itrFilter === 'rejected' && s === 'rejected')
+        (itrFilter === 'completed' && statusLow === 'completed') ||
+        (itrFilter === 'inprogress' && statusLow.includes('progress')) ||
+        (itrFilter === 'e-verification' && statusLow === 'e-verification') ||
+        (itrFilter === 'pending' && statusLow === 'pending') ||
+        (itrFilter === 'Filled' && statusLow === 'filled') ||
+        (itrFilter === 'rejected' && statusLow === 'rejected')
       );
 
-      const matchesSearch = (
-        itr.customer_name?.toLowerCase().includes(query) ||
-        itr.pan_number?.toLowerCase().includes(query) ||
-        itr.mobile_no?.toString().includes(query) ||
-        itr.id?.toString().includes(query)
+      const l = localSearchQuery.toLowerCase();
+
+      const matchesLocal = !localSearchQuery || (
+        itr.customer_name?.toLowerCase().includes(l) ||
+        itr.pan_number?.toLowerCase().includes(l) ||
+        itr.mobile_no?.toString().includes(l) ||
+        itr.id?.toString().includes(l)
       );
 
-      return matchesFilter && matchesSearch;
+      return matchesFilter && matchesLocal;
     });
+
+    const sortedItrs = [...filteredItrs].sort((a, b) => {
+      if (!itrSortConfig.key) return 0;
+      let aValue = a[itrSortConfig.key];
+      let bValue = b[itrSortConfig.key];
+
+      if (itrSortConfig.key === 'created_at') {
+        aValue = new Date(aValue);
+        bValue = new Date(bValue);
+      } else {
+        aValue = (aValue || '').toString().toLowerCase();
+        bValue = (bValue || '').toString().toLowerCase();
+      }
+
+      if (aValue < bValue) {
+        return itrSortConfig.direction === 'ascending' ? -1 : 1;
+      }
+      if (aValue > bValue) {
+        return itrSortConfig.direction === 'ascending' ? 1 : -1;
+      }
+      return 0;
+    });
+
+    const requestSort = (key) => {
+      let direction = 'ascending';
+      if (itrSortConfig.key === key && itrSortConfig.direction === 'ascending') {
+        direction = 'descending';
+      }
+      setItrSortConfig({ key, direction });
+    };
+
+    const getSortIcon = (name) => {
+      if (itrSortConfig.key === name) {
+        return itrSortConfig.direction === 'ascending' ? <span className="ml-1 text-indigo-600">▲</span> : <span className="ml-1 text-indigo-600">▼</span>;
+      }
+      return <span className="ml-1 text-gray-300 group-hover:text-gray-400">⇅</span>;
+    };
+
+
     return (
-      <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-        <div className="px-4 py-6 sm:px-0">
+      <div className="mx-auto pt-6 sm:px-6 lg:px-8">
+        <div className="px-4 sm:px-0">
           <div className="bg-white shadow rounded-lg">
-            <div className="px-4 py-5 sm:p-6">
-              <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
-                <div className="flex items-center gap-4">
-                  <h3 className="text-lg leading-6 font-medium text-gray-900">All ITRs</h3>
-                  <div className="flex flex-1 max-w-sm relative group">
-                    <i className="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#7A306D] transition-colors"></i>
-                    <input
-                      type="text"
-                      placeholder="Search by name, PAN, mobile, ID..."
-                      className="w-full pl-11 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#7A306D] transition-all placeholder:text-gray-400 font-medium"
-                      value={itrSearchQuery}
-                      onChange={(e) => setItrSearchQuery(e.target.value)}
-                    />
+            <div className="px-4 py-5 sm:p-6 border-b border-gray-100">
+              <div className="sticky top-16 bg-white z-20 py-4 -mx-4 px-4 sm:-mx-6 sm:px-6 shadow-sm flex flex-col mb-6 gap-4">
+                <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+                  <div className="flex items-center gap-4 w-full md:w-auto">
+                    <h3 className="text-lg leading-6 font-bold text-gray-900 border-l-4 border-[#7A306D] pl-3">All ITRs</h3>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { id: 'all', label: 'Total', count: itrs.length, color: 'bg-[#7A306D]' },
+                      { id: 'pending', label: 'Pending', count: pendingCount, color: 'bg-yellow-600' },
+                      { id: 'inprogress', label: 'In Progress', count: inProgressCount, color: 'bg-blue-600' },
+                      { id: 'Filled', label: 'CA', count: FilledCount, color: 'bg-purple-600' },
+                      { id: 'e-verification', label: 'E-verify', count: eVerificationCount, color: 'bg-teal-500' },
+                      { id: 'completed', label: 'Completed', count: completedCount, color: 'bg-green-600' },
+                      { id: 'rejected', label: 'Rejected', count: rejectedCount, color: 'bg-red-600' }
+                    ].map((filter) => (
+                      <button
+                        key={filter.id}
+                        onClick={() => {
+                          setItrFilter(filter.id);
+                          setCurrentPageITR(1);
+                        }}
+                        className={`${filter.color} flex items-center px-4 py-2 gap-2 rounded-xl shadow-sm hover:shadow-md active:scale-95 transition-all text-white ${itrFilter === filter.id ? 'ring-2 ring-offset-2 ring-indigo-400 opacity-100' : 'opacity-80'}`}
+                      >
+                        <span className="text-xs font-bold uppercase tracking-tight">{filter.label}</span>
+                        <span className="bg-white/20 px-2 py-0.5 rounded-lg text-sm font-black">{filter.count}</span>
+                      </button>
+                    ))}
                   </div>
                 </div>
-                <div
-                  role="button"
-                  aria-pressed={itrFilter === 'all'}
-                  onClick={() => setItrFilter('all')}
-                  className={`bg-[#7A306D] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'all' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
-                >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
-                  <div className="text-white text-sm">Total ITR</div>
-                  <div className="text-3xl font-bold text-white mb-1">{itrs.length}</div>
-                </div>
-                <div
-                  role="button"
-                  aria-pressed={itrFilter === 'inprogress'}
-                  onClick={() => setItrFilter('inprogress')}
-                  className={`bg-blue-600 hover:bg-blue-700 ring-2 ring-blue-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'inprogress' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
-                >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
-                  <div className="text-white text-sm">In Progress</div>
-                  <div className="text-3xl font-bold text-white mb-1">{inProgressCount}</div>
-                </div>
-                <div
-                  role="button"
-                  aria-pressed={itrFilter === 'pending'}
-                  onClick={() => setItrFilter('pending')}
-                  className={`bg-yellow-600 hover:bg-yellow-700 ring-2 ring-yellow-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'pending' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
-                >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
-                  <div className="text-white text-sm">Pending</div>
-                  <div className="text-3xl font-bold text-white mb-1">{pendingCount}</div>
-                </div>
-                <div
-                  role="button"
-                  aria-pressed={itrFilter === 'Filled'}
-                  onClick={() => setItrFilter('Filled')}
-                  className={`bg-purple-600 hover:bg-purple-700 ring-2 ring-purple-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'Filled' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
-                >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
-                  <div className="text-white text-sm">Filled</div>
-                  <div className="text-3xl font-bold text-white mb-1">{FilledCount}</div>
-                </div>
-                <div
-                  role="button"
-                  aria-pressed={itrFilter === 'e-verification'}
-                  onClick={() => setItrFilter('e-verification')}
-                  className={`bg-teal-500 hover:bg-teal-600 ring-2 ring-teal-400 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'e-verification' ? 'ring-2 ring-offset-2 ring-teal-300' : ''}`}
-                >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
-                  <div className="text-white text-sm">E-verify</div>
-                  <div className="text-3xl font-bold text-white mb-1">{eVerificationCount}</div>
-                </div>
-                <div
-                  role="button"
-                  aria-pressed={itrFilter === 'completed'}
-                  onClick={() => setItrFilter('completed')}
-                  className={`bg-green-600 hover:bg-green-700 ring-2 ring-green-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'completed' ? 'ring-2 ring-offset-2 ring-purple-400' : ''}`}
-                >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
-                  <div className="text-white text-sm">Completed</div>
-                  <div className="text-3xl font-bold text-white mb-1">{completedCount}</div>
-                </div>
-                <div
-                  role="button"
-                  aria-pressed={itrFilter === 'rejected'}
-                  onClick={() => setItrFilter('rejected')}
-                  className={`bg-red-600 hover:bg-red-700 ring-2 ring-red-500 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl ${itrFilter === 'rejected' ? 'ring-2 ring-offset-2 ring-bg-red-400' : ''}`}
-                >
-                  <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
-                  <div className="text-white text-sm">Rejected</div>
-                  <div className="text-3xl font-bold text-white mb-1">{rejectedCount}</div>
+
+                <div className="w-full">
+                  <div className="relative">
+                    <input
+                      type="text"
+                      className="w-full px-4 py-2 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-[#7A306D] outline-none transition-all pl-10 text-sm font-medium"
+                      placeholder="Search ITRs by Name, PAN, Mobile or ID..."
+                      value={localSearchQuery}
+                      onChange={(e) => setLocalSearchQuery(e.target.value)}
+                    />
+                    <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                      <i className="fas fa-search"></i>
+                    </div>
+                    {localSearchQuery && (
+                      <button
+                        onClick={() => setLocalSearchQuery('')}
+                        class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      >
+                        <i className="fas fa-times-circle"></i>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
+
               {loading ? (
-                <p>Loading ITRs...</p>
+                <div className="py-20 text-center">
+                  <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-[#7A306D] border-t-transparent mb-4"></div>
+                  <p className="text-gray-500 font-bold uppercase tracking-widest text-xs">Loading ITRs...</p>
+                </div>
               ) : itrs.length === 0 ? (
-                <p>No ITRs found.</p>
+                <div className="py-20 text-center">
+                  <i className="fas fa-folder-open text-gray-200 text-5xl mb-4"></i>
+                  <p className="text-gray-400 font-medium">No ITRs found in the system.</p>
+                </div>
               ) : filteredItrs.length === 0 ? (
-                <p>No ITRs match the selected filter.</p>
+                <div className="py-20 text-center text-gray-400">
+                  <i className="fas fa-search text-5xl mb-4 opacity-20"></i>
+                  <p className="text-lg font-medium">No ITRs match your criteria.</p>
+                </div>
               ) : (
-                <div className="">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer Name</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Agent ID</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created At</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Assign CA</th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {filteredItrs.map((itr, index) => (
-                        <tr key={itr.id} className='cursor-pointer hover:scale-105 hover:bg-gray-100 transition-all duration-300'>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{index + 1}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.customer_name || 'N/A'}</td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            {(() => {
-                              const status = itr.status || 'Pending';
-                              let bgColor = '#FFA500'; // Default Pending
+                <>
+                  <div className="overflow-x-auto max-h-[600px] overflow-y-auto relative shadow rounded-lg border border-gray-100">
+                    <table className="min-w-full divide-y divide-gray-100">
+                      <thead className="bg-gray-50 sticky top-0 z-10 shadow-sm">
+                        <tr>
+                          {/* <th className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">ID</th> */}
+                          <th
+                            className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest cursor-pointer hover:bg-gray-100 select-none group transition-colors"
+                            onClick={() => requestSort('created_at')}
+                          >
+                            <div className="flex items-center">
+                              Created {getSortIcon('created_at')}
+                            </div>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest cursor-pointer hover:bg-gray-100 select-none group transition-colors"
+                            onClick={() => requestSort('customer_name')}
+                          >
+                            <div className="flex items-center">
+                              Customer Name {getSortIcon('customer_name')}
+                            </div>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest cursor-pointer hover:bg-gray-100 select-none group transition-colors"
+                            onClick={() => requestSort('status')}
+                          >
+                            <div className="flex items-center">
+                              Status {getSortIcon('status')}
+                            </div>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest cursor-pointer hover:bg-gray-100 select-none group transition-colors"
+                            onClick={() => requestSort('agent_id')}
+                          >
+                            <div className="flex items-center">
+                              Agent {getSortIcon('agent_id')}
+                            </div>
+                          </th>
 
-                              if (status === 'Pending') bgColor = '#FFA500';
-                              else if (status.includes('Progress')) bgColor = '#2196F3';
-                              else if (status === 'Filled') bgColor = '#9C27B0';
-                              else if (status === 'E-verification') bgColor = '#00BCD4';
-                              else if (status === 'Completed') bgColor = '#4CAF50';
-                              else if (status === 'Rejected') bgColor = '#F44336';
+                          <th className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">Assigned CA</th>
+                          <th className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="bg-white divide-y divide-gray-50">
+                        {sortedItrs
+                          .slice((currentPageITR - 1) * 10, currentPageITR * 10)
+                          .map((itr, index) => (
+                            <tr key={itr.id} className='hover:bg-gray-100 transition-all  transition-all duration-300 group'>
+                              {/* <td className="px-6 py-4 whitespace-nowrap text-xs font-bold text-gray-400 uppercase">
+                                {(currentPageITR - 1) * 10 + index + 1}
+                              </td> */}
+                              <td className="px-6 py-4 whitespace-nowrap text-[11px] font-bold text-gray-500">
+                                {new Date(itr.created_at).toLocaleDateString('en-GB')}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <span className="text-sm font-bold text-gray-800 group-hover:text-indigo-600 transition-colors uppercase tracking-tight">
+                                  {itr.customer_name || 'N/A'}
+                                </span>
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                {(() => {
+                                  const status = itr.status || 'Pending';
+                                  let bgColor = '#FFA500';
 
-                              return (
-                                <div className="relative group">
-                                  <span
-                                    className="px-2 inline-block w-24 text-center text-xs leading-5 font-semibold rounded-full p-2 text-white"
-                                    style={{ backgroundColor: bgColor }}
-                                  >
-                                    {status}
-                                  </span>
-                                  {status === 'Rejected' && (
-                                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block bg-gray-900/90 text-white text-[10px] py-1.5 px-3 rounded-lg whitespace-normal min-w-[150px] max-w-[250px] backdrop-blur-sm border border-white/10 shadow-xl z-50">
-                                      <div className="relative p-1.5">
-                                        <p className="font-bold mb-1 border-b border-white/20 pb-1 flex justify-between items-center">
-                                          Rejection Reason:
-                                          <button
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              handleUndoReject(itr.id);
-                                            }}
-                                            className="ml-2 bg-red-600 hover:bg-red-700 text-white text-[8px] px-1.5 py-0.5 rounded cursor-pointer transition-colors duration-200"
-                                          >
-                                            Cancel Rejection
-                                          </button>
-                                        </p>
-                                        <div className="mb-2">
-                                          {itr.Comment || 'No comment provided'}
+                                  if (status === 'Pending') bgColor = '#FFA500';
+                                  else if (status.includes('Progress')) bgColor = '#2196F3';
+                                  else if (status === 'Filled') bgColor = '#9C27B0';
+                                  else if (status === 'E-verification') bgColor = '#00BCD4';
+                                  else if (status === 'Completed') bgColor = '#4CAF50';
+                                  else if (status === 'Rejected') bgColor = '#F44336';
+
+                                  return (
+                                    <div className="relative group/status">
+                                      <span
+                                        className="inline-flex items-center justify-center w-32 text-center text-[10px] leading-5 font-black uppercase tracking-widest rounded-full py-1 text-white shadow-sm"
+                                        style={{ backgroundColor: bgColor }}
+                                      >
+                                        {status}
+                                      </span>
+                                      {status === 'Rejected' && (
+                                        <div
+                                          className="absolute bottom-full left-1/2 -translate-x-1/2 hidden group-hover/status:block z-50 animate-in fade-in slide-in-from-bottom-2 duration-200"
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
+                                          {/* Visual Gap Bridge: Padding ensures the hover state remains continuous */}
+                                          <div className="pb-4">
+                                            <div className="bg-gray-900/95 text-white text-[10px] py-3 px-4 rounded-2xl whitespace-normal min-w-[220px] max-w-[320px] backdrop-blur-md border border-white/10 shadow-2xl relative">
+                                              <p className="font-black mb-2 border-b border-white/10 pb-2 flex justify-between items-center text-[9px] uppercase tracking-widest text-red-400">
+                                                Rejection Log
+                                                <button
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleUndoReject(itr.id);
+                                                  }}
+                                                  className="ml-2 bg-red-600 hover:bg-red-700 text-white text-[8px] px-2 py-1 rounded cursor-pointer transition-all duration-200 active:scale-95 font-bold uppercase"
+                                                >
+                                                  Cancel Rejection
+                                                </button>
+                                              </p>
+                                              <div className="mb-2 text-gray-200 leading-relaxed font-medium italic">
+                                                "{itr.Comment || 'No comment provided'}"
+                                              </div>
+                                              {itr.extra_charge && (
+                                                <p className='bg-red-500/20 text-red-200 border border-red-500/30 rounded-lg px-2 py-1 inline-block text-[9px] font-black tracking-widest'>
+                                                  EXTRA: ₹{itr.extra_charge}
+                                                </p>
+                                              )}
+                                              {/* Triangle Indicator */}
+                                              <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-gray-900/95"></div>
+                                            </div>
+                                          </div>
                                         </div>
-                                        {itr.extra_charge && (
-                                          <p className='bg-red-500/30 text-red-200 border border-red-500/50 rounded-md px-1.5 py-0.5 inline-block text-[9px] font-medium'>
-                                            Extra Charge: ₹{itr.extra_charge}
-                                          </p>
-                                        )}
-                                        <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-gray-900/90"></div>
-                                      </div>
+                                      )}
                                     </div>
+                                  );
+                                })()}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-[10px] font-black tracking-tighter text-gray-400 uppercase">
+                                ID: {itr.agent_id || 'N/A'}
+                              </td>
+
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                {itr.status === 'Filled' ? (
+                                  <select
+                                    className="bg-white border border-gray-200 rounded-xl px-3 py-1.5 text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none hover:border-indigo-300 transition-all cursor-pointer shadow-sm text-indigo-600"
+                                    value={itr.ca_id || ''}
+                                    onChange={(e) => handleUpdateAssignCA(itr.id, e.target.value)}
+                                  >
+                                    <option value="">Select CA</option>
+                                    {cas.map(ca => (
+                                      <option key={ca.id} value={ca.id}>{ca.name}</option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <span className='bg-indigo-50 text-indigo-600 border border-indigo-100 text-[10px] py-1.5 px-4 font-black uppercase tracking-widest rounded-full shadow-sm'>
+                                    {cas.find(ca => ca.id === itr.ca_id)?.name || 'N/A'}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                <div className="flex flex-wrap gap-1">
+                                  <button
+                                    onClick={() => {
+                                      setSelectedITR(itr);
+                                      setShowITRModal(true);
+                                    }}
+                                    className="px-3 py-1.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest shadow-sm shadow-indigo-100"
+                                  >
+                                    View
+                                  </button>
+                                  <button
+                                    onClick={() => handleViewITRFlow(itr)}
+                                    className="px-3 py-1.5 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-600 hover:text-white transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest border border-indigo-100"
+                                  >
+                                    Flow
+                                  </button>
+                                  {(itr.status === "E-verification") && (
+                                    <button
+                                      onClick={() => {
+                                        setSelectedITRForOtp(itr);
+                                        setShowOtpCheckModal(true);
+                                      }}
+                                      className={`px-3 py-1.5 rounded-xl transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest shadow-sm ${itr.Superadmin_doc1 ? 'bg-green-50 text-green-600 border border-green-100' : 'bg-orange-50 text-orange-600 border border-orange-100'}`}
+                                    >
+                                      OTP
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={() => handleViewHistory(itr)}
+                                    className="px-3 py-1.5 bg-gray-50 text-gray-600 rounded-xl hover:bg-gray-700 hover:text-white transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest border border-gray-100"
+                                  >
+                                    Payment
+                                  </button>
+                                  {(itr.status === "Completed") && (
+                                    <button
+                                      onClick={() => {
+                                        setSelectedFilledDocument(itr.Superadmin_doc1);
+                                        setShowFilledDocumentModal(true);
+                                      }}
+                                      className={`px-3 py-1.5 rounded-xl transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest shadow-sm ${itr.Superadmin_doc1 ? 'bg-green-600 text-white' : 'bg-indigo-50 text-indigo-600 border border-indigo-100'}`}
+                                    >
+                                      Doc
+                                    </button>
+                                  )}
+                                  {!itr.Superadmin_doc1 && (
+                                    <button
+                                      onClick={() => {
+                                        setSelectedForReject(itr);
+                                        setIsRejectOpen(true);
+                                      }}
+                                      className="px-3 py-1.5 bg-red-50 text-red-600 rounded-xl hover:bg-red-600 hover:text-white transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest border border-red-100"
+                                    >
+                                      Reject
+                                    </button>
                                   )}
                                 </div>
-                              );
-                            })()}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{itr.agent_id || 'N/A'}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{new Date(itr.created_at).toLocaleDateString()}</td>
-                          <td className="px-6 py-4 hover:scale-105 cursor-pointer transition-all duration-300 whitespace-nowrap text-sm text-gray-500">
-                            {itr.status === 'Filled' ? (
-                              <select
-                                className="bg-white border border-gray-300 rounded-full px-2 py-1 focus:ring-indigo-500 focus:border-indigo-500 hover:scale-105 cursor-pointer transition-all duration-300"
-                                value={itr.ca_id || ''}
-                                onChange={(e) => handleUpdateAssignCA(itr.id, e.target.value)}
-                              >
-                                <option value="">Select CA</option>
-                                {cas.map(ca => (
-                                  <option key={ca.id} value={ca.id}>{ca.name}</option>
-                                ))}
-                              </select>
-                            ) : (
-                              <span className='bg-pink-300 text-white text-md py-2 ring-2 ring-pink-400 font-bold rounded-full w-24 inline-block text-center'>{cas.find(ca => ca.id === itr.ca_id)?.name || 'N/A'}</span>
-                            )}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                            <button
-                              onClick={() => {
-                                setSelectedITR(itr);
-                                setShowITRModal(true);
-                              }}
-                              className="m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A] transition-all duration-300 hover:scale-105"
-                            >
-                              View
-                            </button>
-                            <button
-                              onClick={() => handleViewITRFlow(itr)}
-                              className="m-2 bg-[#7A306D] p-2 text-white rounded-[10px] hover:bg-[#95598A] transition-all duration-300 hover:scale-105"
-                            >
-                              Flow
-                            </button>
-                            {(itr.status === "E-verification") && <button onClick={() => {
-                              setSelectedITRForOtp(itr);
-                              setShowOtpCheckModal(true);
-                            }} className={`m-2 p-2 text-white hover:scale-105 transition-all duration-300 rounded-[10px] hover:opacity-80 ${itr.Superadmin_doc1 ? 'bg-green-600' : 'bg-[#7A306D] hover:bg-[#95598A]'}`}>OTP check</button>}
-                            <button
-                              onClick={() => handleViewHistory(itr)}
-                              className="m-2 bg-purple-600 p-2 text-white rounded-[10px] hover:bg-purple-700 transition-all duration-300 hover:scale-105"
-                            >
-                              History
-                            </button>
-                            {(itr.status === "Completed") && <button onClick={() => {
-                              setSelectedFilledDocument(itr.Superadmin_doc1);
-                              setShowFilledDocumentModal(true);
-                            }} className={`m-2 p-2 text-white hover:scale-105 transition-all duration-300 rounded-[10px] hover:opacity-80 ${itr.Superadmin_doc1 ? 'bg-green-600' : 'bg-[#7A306D] hover:bg-[#95598A]'}`}>Filled</button>}
-                            {!itr.Superadmin_doc1 && (
-                              <button
-                                onClick={() => {
-                                  setSelectedForReject(itr);
-                                  setIsRejectOpen(true);
-                                }}
-                                className="m-2 bg-red-600 p-2 text-white rounded-[10px] hover:bg-red-700 transition-all duration-300 hover:scale-105"
-                              >
-                                Reject
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Standardized Pagination Controls */}
+                  <div className="px-4 py-8 flex items-center justify-between border-t border-gray-50 bg-gray-50/30 mt-6 rounded-b-lg">
+                    <div className="flex-1 flex justify-between sm:hidden">
+                      <button
+                        onClick={() => setCurrentPageITR(prev => Math.max(prev - 1, 1))}
+                        disabled={currentPageITR === 1}
+                        className="relative inline-flex items-center px-4 py-2 border border-gray-200 text-xs font-black uppercase tracking-widest rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-30 transition-all active:scale-95 shadow-sm"
+                      >
+                        Prev
+                      </button>
+                      <button
+                        onClick={() => setCurrentPageITR(prev => Math.min(prev + 1, Math.ceil(filteredItrs.length / 10)))}
+                        disabled={currentPageITR === Math.ceil(filteredItrs.length / 10) || filteredItrs.length === 0}
+                        className="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-200 text-xs font-black uppercase tracking-widest rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-30 transition-all active:scale-95 shadow-sm"
+                      >
+                        Next
+                      </button>
+                    </div>
+                    <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-xs text-gray-500 font-bold uppercase tracking-widest">
+                          Showing <span className="text-indigo-600">{(currentPageITR - 1) * 10 + 1}</span> - <span className="text-indigo-600">{Math.min(currentPageITR * 10, filteredItrs.length)}</span> of{' '}
+                          <span className="text-gray-900">{filteredItrs.length}</span> results
+                        </p>
+                      </div>
+                      <nav className="relative z-0 inline-flex gap-1" aria-label="Pagination">
+                        <button
+                          onClick={() => setCurrentPageITR(prev => Math.max(prev - 1, 1))}
+                          disabled={currentPageITR === 1}
+                          className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-500 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600 disabled:opacity-30 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                        >
+                          <i className="fas fa-chevron-left text-xs"></i>
+                        </button>
+
+                        {getPaginationRange(currentPageITR, Math.ceil(filteredItrs.length / 10)).map((page, index) => (
+                          <button
+                            key={index}
+                            onClick={() => typeof page === 'number' && setCurrentPageITR(page)}
+                            className={`relative inline-flex items-center px-4 py-2 rounded-xl text-xs font-black tracking-widest transition-all duration-300 min-w-[42px] justify-center ${currentPageITR === page
+                              ? 'z-10 bg-indigo-600 text-white shadow-lg shadow-indigo-200 scale-110'
+                              : page === '...'
+                                ? 'text-gray-400 cursor-default'
+                                : 'bg-white border border-gray-200 text-gray-600 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600 shadow-sm active:scale-90'
+                              }`}
+                          >
+                            {page}
+                          </button>
+                        ))}
+
+                        <button
+                          onClick={() => setCurrentPageITR(prev => Math.min(prev + 1, Math.ceil(filteredItrs.length / 10)))}
+                          disabled={currentPageITR === Math.ceil(filteredItrs.length / 10) || filteredItrs.length === 0}
+                          className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-500 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600 disabled:opacity-30 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                        >
+                          <i className="fas fa-chevron-right text-xs"></i>
+                        </button>
+                      </nav>
+                    </div>
+                  </div>
+                </>
               )}
               <PaymentHistoryModal
                 isOpen={showHistoryModal}
@@ -3189,7 +4666,19 @@ const Superadmin = () => {
       case 'itr':
         return renderITR();
       case 'wallets':
-        return renderWallets();
+        return (
+          <div className=" mx-auto py-6 sm:px-6 lg:px-4">
+            <div className="">
+              <AgentWalletList
+                initialAgentHistoryId={walletAgentHistoryId}
+                onRechargeClick={(wallet) => {
+                  setSelectedWalletAgent(wallet);
+                  setRechargeModalOpen(true);
+                }}
+              />
+            </div>
+          </div>
+        );
       case 'ratecard':
         return renderRatecard();
       case 'chat-rooms':
@@ -3204,29 +4693,50 @@ const Superadmin = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 ml-64 mt-16">
-      <div className="bg-white shadow">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center py-6">
+    <div className={`min-h-[calc(100vh-4rem)] bg-gray-100 ${isCollapsed ? 'md:ml-20' : 'md:ml-64'} mt-16 transition-all-300`}>
+      {fetchError && (
+        <div className="mx-auto pt-6 sm:px-6 lg:px-8">
+          <div className="bg-red-50 border-l-4 border-red-400 p-4 shadow-sm rounded-r-lg flex items-center justify-between">
             <div className="flex items-center">
-              <h1 className="text-2xl font-bold text-gray-900">
-                {activeSection.charAt(0).toUpperCase() + activeSection.slice(1)}
-              </h1>
+              <div className="flex-shrink-0">
+                <i className="fas fa-exclamation-circle text-red-400 text-xl"></i>
+              </div>
+              <div className="ml-3">
+                <p className="text-sm text-red-700 font-bold">
+                  {fetchError}
+                </p>
+              </div>
             </div>
+            <button
+              onClick={() => {
+                setFetchError(null);
+                fetchData();
+                if (activeSection === 'messages') fetchMessagesData();
+              }}
+              className="ml-4 bg-red-100 text-red-800 px-4 py-2 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-red-200 transition-all active:scale-95 shadow-sm"
+            >
+              Retry Connection
+            </button>
           </div>
         </div>
-      </div>
+      )}
       {renderContent()}
 
       {/* Subadmin Modal */}
       {showSubadminModal && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full px-2 z-50">
+          <div className="relative top-20 mx-auto border w-full md:w-[50%] shadow-lg rounded-xl bg-white">
+            <div className="">
+              <h3 className="text-lg rounded-xl font-medium p-5 text-white bg-[#7A306D] mb-4">
                 {editingSubadmin ? 'Edit Subadmin' : 'Create Subadmin'}
               </h3>
-              <div className="space-y-4">
+              <button
+                onClick={() => setShowSubadminModal(false)}
+                className="absolute top-4 right-4 text-gray-300 hover:text-gray-500"
+              >
+                <i className="fas fa-times text-xl"></i>
+              </button>
+              <div className="space-y-4 p-5">
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Username</label>
                   <input
@@ -3248,7 +4758,7 @@ const Superadmin = () => {
                   />
                 </div>
               </div>
-              <div className="flex justify-end space-x-3 mt-6">
+              <div className="flex justify-end pb-5 px-5 space-x-3 mt-6">
                 <button
                   onClick={() => {
                     setShowSubadminModal(false);
@@ -3273,13 +4783,41 @@ const Superadmin = () => {
 
       {/* Permissions Modal */}
       {showPermissionsModal && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">
-                Manage Permissions for {selectedSubadmin?.username}
-              </h3>
-              <div className="space-y-4">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto  border w-full md:w-[50%] shadow-lg rounded-xl bg-white">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPermissionsModal(false);
+                  setSelectedSubadmin(null);
+                  setPermissionsForm([]);
+                }}
+                className="absolute top-4 right-4 z-10 text-white hover:text-gray-200"
+              >
+                <IoMdClose size={24} />
+              </button>
+              <div className="flex justify-between items-center bg-[#7A306D] rounded-xl p-5 mb-4">
+                <h3 className="text-lg font-medium text-white">
+                  Manage Permissions for {selectedSubadmin?.username}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const fields = ['manage_agents', 'view_reports', 'manage_payments', 'manage_itr', 'manage_chat_room', 'manage_everification_otpcheck'];
+                    const allSelected = fields.every(f => permissionsForm.includes(f));
+                    if (allSelected) {
+                      setPermissionsForm([]);
+                    } else {
+                      setPermissionsForm(fields);
+                    }
+                  }}
+                  className="text-white hover:text-[#7A306D] hover:bg-white text-sm font-bold border border-white/30 px-3 py-1 rounded transition-colors mr-8 "
+                >
+                  {['manage_agents', 'view_reports', 'manage_payments', 'manage_itr', 'manage_chat_room', 'manage_everification_otpcheck'].every(f => permissionsForm.includes(f)) ? 'Deselect All' : 'Select All'}
+                </button>
+              </div>
+              <div className="space-y-4 p-5">
                 {['manage_agents', 'view_reports', 'manage_payments', 'manage_itr', 'manage_chat_room', 'manage_everification_otpcheck'].map((permission) => (
                   <div key={permission} className="flex items-center">
                     <input
@@ -3301,7 +4839,7 @@ const Superadmin = () => {
                   </div>
                 ))}
               </div>
-              <div className="flex justify-end space-x-3 mt-6">
+              <div className="flex pb-5 px-5 justify-end space-x-3 mt-6">
                 <button
                   onClick={() => {
                     setShowPermissionsModal(false);
@@ -3326,13 +4864,24 @@ const Superadmin = () => {
 
       {/* CA Modal */}
       {showCAModal && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full z-50 px-2">
+          <div className="relative top-20 mx-auto max-w-xl border w-full md:w-50% shadow-lg rounded-xl bg-white">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCAModal(false);
+                  setEditingCA(null);
+                  setCaForm({ name: '', username: '', email: '', password: '' });
+                }}
+                className="absolute top-4 right-4 z-10 text-white hover:text-gray-200"
+              >
+                <IoMdClose size={24} />
+              </button>
+              <h3 className="text-lg font-medium p-5 text-white rounded-xl bg-[#7A306D]  mb-4">
                 {editingCA ? 'Edit CA' : 'Create CA'}
               </h3>
-              <div className="space-y-4">
+              <div className="space-y-4 p-5">
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Name</label>
                   <input
@@ -3374,7 +4923,7 @@ const Superadmin = () => {
                   />
                 </div>
               </div>
-              <div className="flex justify-end space-x-3 mt-6">
+              <div className="flex justify-end pb-5 px-5 space-x-3 mt-6">
                 <button
                   onClick={() => {
                     setShowCAModal(false);
@@ -3409,18 +4958,27 @@ const Superadmin = () => {
                 </div>
                 <div>
                   <h3 className="text-xl font-bold">Customer Profile</h3>
-                  <p className="text-blue-100 text-xs">ID: #{selectedCustomer.id} | Created: {new Date(selectedCustomer.apply_date).toLocaleDateString()}</p>
+                  <p className="text-blue-100 text-xs font-bold uppercase tracking-tight">ID: #{selectedCustomer.id} | Created: {new Date(selectedCustomer.apply_date).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}</p>
                 </div>
               </div>
-              <button
-                onClick={() => {
-                  setShowCustomerModal(false);
-                  setSelectedCustomer(null);
-                }}
-                className="text-white/80 hover:text-white transition-colors bg-white/10 hover:bg-white/20 p-2 rounded-full"
-              >
-                <i className="fas fa-times text-xl"></i>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => handleEditCustomer(selectedCustomer)}
+                  className="bg-white/10 hover:bg-white/20 text-white px-3 py-1.5 rounded-lg flex items-center gap-2 transition-all text-xs font-bold border border-white/20"
+                >
+                  <i className="fas fa-edit text-xs"></i>
+                  Edit
+                </button>
+                <button
+                  onClick={() => {
+                    setShowCustomerModal(false);
+                    setSelectedCustomer(null);
+                  }}
+                  className="text-white/80 hover:text-white transition-colors bg-white/10 hover:bg-white/20 p-2 rounded-full"
+                >
+                  <i className="fas fa-times text-xl"></i>
+                </button>
+              </div>
             </div>
 
             {/* Modal Body */}
@@ -3438,10 +4996,20 @@ const Superadmin = () => {
                       {[
                         { label: 'Full Name', value: selectedCustomer.name, icon: 'fa-user' },
                         { label: "Father's Name", value: selectedCustomer.father_name, icon: 'fa-male' },
-                        { label: 'Date of Birth', value: selectedCustomer.dob, icon: 'fa-calendar-alt' },
+                        {
+                          label: 'Date of Birth', value: selectedCustomer.dob && !isNaN(new Date(selectedCustomer.dob).getTime())
+                            ? new Date(selectedCustomer.dob).toLocaleDateString('en-GB')
+                            : (selectedCustomer.dob || ''), icon: 'fa-calendar-alt'
+                        },
                         { label: 'Mobile Number', value: selectedCustomer.mobile_no, icon: 'fa-mobile-alt' },
                         { label: 'Email Address', value: selectedCustomer.mail_id, icon: 'fa-envelope' },
                         { label: 'Customer Type', value: selectedCustomer.customer_type, icon: 'fa-tags', tag: true },
+                        {
+                          label: 'Assigned Agent',
+                          value: agents.find(a => a.id === selectedCustomer.agent_id)?.name || `ID: ${selectedCustomer.agent_id}`,
+                          icon: 'fa-user-cog',
+                          tag: true
+                        },
                       ].map((item, idx) => (
                         <div key={idx} className="flex flex-col">
                           <span className="text-xs font-medium text-gray-500 mb-1">{item.label}</span>
@@ -3612,6 +5180,291 @@ const Superadmin = () => {
         </div>
       )}
 
+      {/* Edit Customer Modal */}
+      {showEditCustomerModal && editingCustomer && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm overflow-y-auto h-full w-full z-[60] flex items-center justify-center p-4">
+          <div className="relative mx-auto border w-full max-w-5xl shadow-2xl rounded-xl bg-white max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Modal Header */}
+            <div className="px-6 py-4 bg-[#7A306D] text-white flex justify-between items-center shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="bg-white/20 p-2 rounded-lg">
+                  <i className="fas fa-edit text-xl text-white"></i>
+                </div>
+                <div>
+                  <h3 className="text-xl font-bold">Edit Customer Profile</h3>
+                  <p className="text-blue-100 text-xs">ID: #{editingCustomer.id}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  setShowEditCustomerModal(false);
+                  setEditingCustomer(null);
+                }}
+                className="text-white/80 hover:text-white transition-colors bg-white/10 hover:bg-white/20 p-2 rounded-full"
+              >
+                <i className="fas fa-times text-xl"></i>
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 overflow-y-auto flex-1 bg-gray-50/50">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {/* Personal Information */}
+                <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-100 space-y-4">
+                  <h4 className="text-sm font-bold text-[#7A306D] uppercase tracking-wider mb-2 flex items-center gap-2">
+                    <i className="fas fa-user text-blue-500"></i>
+                    Personal Details
+                  </h4>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Full Name</label>
+                    <input
+                      type="text"
+                      value={customerEditForm.name || ''}
+                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, name: e.target.value })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Father's Name</label>
+                    <input
+                      type="text"
+                      value={customerEditForm.father_name || ''}
+                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, father_name: e.target.value })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Date of Birth</label>
+                    <input
+                      type="date"
+                      value={customerEditForm.dob || ''}
+                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, dob: e.target.value })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Mobile Number</label>
+                    <input
+                      type="text"
+                      value={customerEditForm.mobile_no || ''}
+                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, mobile_no: e.target.value })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Email Address</label>
+                    <input
+                      type="email"
+                      value={customerEditForm.mail_id || ''}
+                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, mail_id: e.target.value })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Full Address</label>
+                    <textarea
+                      value={customerEditForm.address || ''}
+                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, address: e.target.value })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none h-20 resize-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Identity & Bank */}
+                <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-100 space-y-4">
+                  <h4 className="text-sm font-bold text-[#7A306D] uppercase tracking-wider mb-2 flex items-center gap-2">
+                    <i className="fas fa-id-card text-emerald-500"></i>
+                    Identity & Banking
+                  </h4>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">PAN Number</label>
+                    <input
+                      type="text"
+                      value={customerEditForm.pan_number || ''}
+                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, pan_number: e.target.value.toUpperCase() })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Aadhaar Number</label>
+                    <input
+                      type="text"
+                      value={customerEditForm.adhar_number || ''}
+                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, adhar_number: e.target.value })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Bank Name</label>
+                    <input
+                      type="text"
+                      value={customerEditForm.bank_name || ''}
+                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, bank_name: e.target.value })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Account Number</label>
+                    <input
+                      type="text"
+                      value={customerEditForm.account_number || ''}
+                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, account_number: e.target.value })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">IFSC Code</label>
+                    <input
+                      type="text"
+                      value={customerEditForm.ifsc_code || ''}
+                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, ifsc_code: e.target.value.toUpperCase() })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                    />
+                  </div>
+                  <div className="pt-2">
+                    <label className="block text-xs font-bold text-red-500 mb-1">Update Password (Optional)</label>
+                    <input
+                      type="password"
+                      placeholder="Leave blank to keep current"
+                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, password: e.target.value })}
+                      className="w-full px-3 py-2 border border-red-100 rounded-lg text-sm focus:ring-2 focus:ring-red-500/20 outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* ITR Details */}
+                <div className="bg-white p-5 rounded-xl shadow-sm border border-gray-100 space-y-4">
+                  <h4 className="text-sm font-bold text-[#7A306D] uppercase tracking-wider mb-2 flex items-center gap-2">
+                    <i className="fas fa-file-invoice text-purple-500"></i>
+                    ITR & Other Details
+                  </h4>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">ITR Password</label>
+                    <input
+                      type="text"
+                      value={customerEditForm.itr_password || ''}
+                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, itr_password: e.target.value })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">Customer Type</label>
+                      <select
+                        value={customerEditForm.customer_type || ''}
+                        onChange={(e) => setCustomerEditForm({ ...customerEditForm, customer_type: e.target.value })}
+                        className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                      >
+                        <option value="Prime">PRIME</option>
+                        <option value="Non-Prime">NON-PRIME</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">Income Slab</label>
+                      <select
+                        value={customerEditForm.income_slab || ''}
+                        onChange={(e) => setCustomerEditForm({ ...customerEditForm, income_slab: e.target.value })}
+                        className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                      >
+                        <option value="">Select</option>
+                        <option value="0 TO 3 LAC">0 TO 3 LAC</option>
+                        <option value="3 TO 5 LAC">3 TO 5 LAC</option>
+                        <option value="5 TO 7 LAC">5 TO 7 LAC</option>
+                        <option value="7 TO 12 LAC">7 TO 12 LAC</option>
+                        <option value="12 LAC ABOVE">12 LAC ABOVE</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-500 mb-1">TDS Amount</label>
+                      <input
+                        type="number"
+                        value={customerEditForm.tds_amount || 0}
+                        onChange={(e) => setCustomerEditForm({ ...customerEditForm, tds_amount: e.target.value })}
+                        className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">Agent Comments</label>
+                    <textarea
+                      value={customerEditForm.comment_box || ''}
+                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, comment_box: e.target.value })}
+                      className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none h-24 resize-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Document/File Uploads */}
+              <div className="mt-6 bg-white p-5 rounded-xl shadow-sm border border-gray-100">
+                <h4 className="text-sm font-bold text-[#7A306D] uppercase tracking-wider mb-4 flex items-center gap-2">
+                  <i className="fas fa-file-upload text-orange-500"></i>
+                  Attachments
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {[
+                    { label: 'Profile Photo', key: 'profile_photo' },
+                    { label: 'Attachment 1', key: 'attachments_1' },
+                    { label: 'Attachment 2', key: 'attachments_2' },
+                    { label: 'Attachment 3', key: 'attachments_3' },
+                    { label: 'Attachment 4', key: 'attachments_4' },
+                    { label: 'Attachment 5', key: 'attachments_5' },
+                  ].map((field) => (
+                    <div key={field.key} className="p-3 border rounded-lg bg-gray-50/50 hover:bg-gray-50 transition-colors">
+                      <label className="block text-xs font-bold text-gray-600 mb-2">{field.label}</label>
+                      <input
+                        type="file"
+                        onChange={(e) => setCustomerEditForm({ ...customerEditForm, [field.key]: e.target.files[0] })}
+                        className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-[#7A306D]/10 file:text-[#7A306D] hover:file:bg-[#7A306D]/20"
+                      />
+                      {editingCustomer[field.key] && typeof editingCustomer[field.key] === 'string' && (
+                        <div className="mt-2 flex items-center gap-2">
+                          <span className="text-[10px] text-green-600 font-bold bg-green-50 px-2 py-0.5 rounded-full flex items-center gap-1">
+                            <i className="fas fa-check-circle"></i> Existing File
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t flex justify-end gap-3 shrink-0">
+              <button
+                onClick={() => {
+                  setShowEditCustomerModal(false);
+                  setEditingCustomer(null);
+                }}
+                className="px-6 py-2 bg-white border border-gray-300 text-gray-700 font-bold rounded-xl hover:bg-gray-50 transition-all text-sm shadow-sm active:scale-95"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleUpdateCustomer}
+                disabled={loading}
+                className="px-8 py-2 bg-[#7A306D] text-white font-bold rounded-xl hover:bg-[#5a2350] transition-all text-sm shadow-lg active:scale-95 disabled:opacity-50 flex items-center gap-2"
+              >
+                {loading ? (
+                  <>
+                    <i className="fas fa-spinner fa-spin"></i>
+                    Updating...
+                  </>
+                ) : (
+                  <>
+                    <i className="fas fa-save"></i>
+                    Save Changes
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Payment Modal */}
       {showPaymentModal && selectedPayment && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-opacity duration-300">
@@ -3625,7 +5478,8 @@ const Superadmin = () => {
                   </div>
                   <div>
                     <h3 className="text-xl font-bold">Transaction Details</h3>
-                    <p className="text-blue-100 text-sm opacity-90">ID: #{selectedPayment.id} | {new Date(selectedPayment.created_at).toLocaleString()}</p>
+                    <p className="text-blue-100 text-sm opacity-90">ID: #{selectedPayment.id} | {new Date(selectedPayment.created_at).toLocaleDateString('en-GB')}<br />
+                      {new Date(selectedPayment.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
                   </div>
                 </div>
                 <button
@@ -3731,7 +5585,15 @@ const Superadmin = () => {
         <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
           <div className="relative top-20 mx-auto p-5 border w-full max-w-2xl shadow-lg rounded-md bg-white">
             <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Send New Message</h3>
+              <div className="flex justify-between items-center mb-4">
+                <h3 className="text-lg font-medium text-gray-900">Send New Message</h3>
+                <button
+                  onClick={() => setShowMessageModal(false)}
+                  className="text-gray-400 hover:text-gray-500 transition-colors"
+                >
+                  <IoMdClose size={24} />
+                </button>
+              </div>
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Recipient Type</label>
@@ -3799,144 +5661,24 @@ const Superadmin = () => {
         </div>
       )}
 
-      {/* Agent Modal */}
-      {showAgentModal && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-[50%] shadow-lg rounded-md bg-white">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">
-                Edit Agent
-              </h3>
-              <div className="space-y-0 grid grid-cols-1 gap-2">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Name</label>
-                  <input
-                    type="text"
-                    value={agentForm.name}
-                    onChange={(e) => setAgentForm({ ...agentForm, name: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter name"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Father's Name</label>
-                  <input
-                    type="text"
-                    value={agentForm.father_name}
-                    onChange={(e) => setAgentForm({ ...agentForm, father_name: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter father's name"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Mobile</label>
-                  <input
-                    type="text"
-                    value={agentForm.mobile_no}
-                    onChange={(e) => setAgentForm({ ...agentForm, mobile_no: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter mobile"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Alternate Mobile</label>
-                  <input
-                    type="text"
-                    value={agentForm.alternate_mobile_no}
-                    onChange={(e) => setAgentForm({ ...agentForm, alternate_mobile_no: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter alternate mobile"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Email</label>
-                  <input
-                    type="email"
-                    value={agentForm.mail_id}
-                    onChange={(e) => setAgentForm({ ...agentForm, mail_id: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter email"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Address</label>
-                  <input
-                    type="text"
-                    value={agentForm.address}
-                    onChange={(e) => setAgentForm({ ...agentForm, address: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter address"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Wallet Balance</label>
-                  <input
-                    type="number"
-                    value={agentForm.wbalance}
-                    onChange={(e) => setAgentForm({ ...agentForm, wbalance: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter wallet balance"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Profile Photo</label>
-                  <input
-                    type="text"
-                    value={agentForm.profile_photo}
-                    onChange={(e) => setAgentForm({ ...agentForm, profile_photo: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter profile photo URL"
-                  />
-                  {agentForm.profile_photo && (
-                    <div className="mt-2 mb-2">
-                      <img
-                        src={agentForm.profile_photo}
-                        alt="Profile"
-                        className="w-24 h-24 object-cover rounded border"
-                        onError={() => setAgentForm({ ...agentForm, profile_photo: '' })}
-                      />
-                    </div>
-                  )}
-                  {agentForm.profile_photo && (
-                    <button
-                      type="button"
-                      onClick={() => setAgentForm({ ...agentForm, profile_photo: '' })}
-                      className="mt-2 px-3 py-1 text-sm bg-red-600 text-white rounded hover:bg-red-700"
-                    >
-                      Remove Photo
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="flex justify-end space-x-3 mt-6">
-                <button
-                  onClick={() => {
-                    setShowAgentModal(false);
-                    setEditingAgent(null);
-                    setAgentForm({ name: '', mobile_no: '', mail_id: '' });
-                  }}
-                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleUpdateAgent}
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
-                >
-                  Update
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+
 
       {/* Agent View Modal */}
       {showAgentViewModal && selectedAgent && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-full max-w-2xl shadow-lg rounded-md bg-white">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Agent Details & Permissions</h3>
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 bg-opacity-50 overflow-y-auto px-2 h-full w-full z-50">
+          <div className="relative top-10 md:top-10  mx-auto border w-full max-w-2xl shadow-lg rounded-xl bg-white">
+            <div className='rounded-t-xl bg-[#7A306D] text-white flex justify-between'>
+              <h3 className="text-2xl font-medium p-5 mb-1 ">Agent Details & Permissions</h3>
+              <button
+                onClick={() => {
+                  setShowAgentViewModal(false);
+                  setSelectedAgent(null);
+                }}
+                className="p-2 my-4 mr-2 hover:bg-gray-100 hover:text-gray-500 bg-white/20 rounded-full transition-colors"
+              >
+                <IoMdClose className='h-6 w-6 text-gray-100 hover:text-gray-500' />
+              </button></div>
+            <div className="mt-3 p-5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700">ID</label>
@@ -3951,12 +5693,20 @@ const Superadmin = () => {
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedAgent.mobile_no}</p>
                 </div>
                 <div>
+                  <label className="block text-sm font-medium text-gray-700">Alternate Mobile</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedAgent.alternate_mobile_no}</p>
+                </div>
+                <div>
                   <label className="block text-sm font-medium text-gray-700">Email</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedAgent.mail_id}</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Wallet Balance</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">₹{selectedAgent.wbalance}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Register Date</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedAgent.register_date ? new Date(selectedAgent.register_date).toLocaleDateString('en-GB') : 'N/A'}</p>
                 </div>
 
                 <div>
@@ -3992,8 +5742,14 @@ const Superadmin = () => {
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">₹{selectedAgent.file_charge}</p>
                   <input
                     type="number"
+                    min="0"
                     value={newFileCharge}
-                    onChange={(e) => setNewFileCharge(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '' || parseFloat(val) >= 0) {
+                        setNewFileCharge(val);
+                      }
+                    }}
                     className="mt-2 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
                     placeholder="Enter new file charge"
                   />
@@ -4021,10 +5777,41 @@ const Superadmin = () => {
                   </button>
                 </div>
               </div>
-              <div className="flex justify-end space-x-1 mt-6">
+              <div className="flex flex-wrap justify-end gap-2 mt-6">
+                <button
+                  onClick={() => {
+                    setShowAgentTransactionModal(true);
+                    fetchAgentTransactions(selectedAgent.id, 1);
+                  }}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors flex items-center gap-2"
+                >
+                  <CiWallet className="text-xl" />
+                  Wallets History
+                </button>
+                <button
+                  onClick={() => {
+                    setSelectedWalletAgent(selectedAgent);
+                    setRechargeModalOpen(true);
+                  }}
+                  className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors flex items-center gap-2"
+                >
+                  <i className="fas fa-plus-circle"></i>
+                  Recharge
+                </button>
+                <button
+                  onClick={() => {
+                    const agentItrs = itrs.filter(itr => itr.agent_id == selectedAgent.id);
+                    setAgentHistoryItrs(agentItrs);
+                    setShowAgentHistoryModal(true);
+                  }}
+                  className="px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 transition-colors flex items-center gap-2"
+                >
+                  <i className="fas fa-history"></i>
+                  History
+                </button>
                 <button
                   onClick={() => handleEditAgent(selectedAgent)}
-                  className="text-white bg-[#7A306D] rounded-md py-2 px-5 hover:bg-purple-800 mr-4"
+                  className="text-white bg-[#7A306D] rounded-md py-2 px-5 hover:bg-purple-800"
                 >
                   Edit
                 </button>
@@ -4043,10 +5830,180 @@ const Superadmin = () => {
         </div>
       )}
 
+      {/* Agent Modal */}
+      {showAgentModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 bg-opacity-50 overflow-y-auto px-2 h-full w-full z-50">
+          <div className="relative top-10 md:top-10 mx-auto  border w-full md:w-[50%] shadow-lg rounded-xl bg-white">
+            <div className="flex justify-between items-center p-5 rounded-xl text-white bg-[#7A306D]">
+              <h3 className="text-2xl flex items-center font-medium">
+                Edit Agent
+              </h3>
+              <button
+                onClick={() => {
+                  setShowAgentModal(false);
+                  setEditingAgent(null);
+                  setAgentForm({ name: '', mobile_no: '', mail_id: '' });
+                }}
+                className="p-2 hover:bg-gray-100 hover:text-gray-500 bg-white/20 rounded-full transition-colors"
+              >
+                <IoMdClose className='h-6 w-6 text-gray-100 hover:text-gray-500' />
+              </button></div>
+            <div className="mt-3 p-5">
+              <div className="space-y-0 grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Name</label>
+                  <input
+                    type="text"
+                    value={agentForm.name}
+                    onChange={(e) => setAgentForm({ ...agentForm, name: e.target.value.replace(/[^a-zA-Z\s]/g, '') })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Father's Name</label>
+                  <input
+                    type="text"
+                    value={agentForm.father_name}
+                    onChange={(e) => setAgentForm({ ...agentForm, father_name: e.target.value.replace(/[^a-zA-Z\s]/g, '') })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter father's name"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Mobile</label>
+                  <input
+                    type="text"
+                    value={agentForm.mobile_no}
+                    maxLength={10}
+                    onChange={(e) => setAgentForm({ ...agentForm, mobile_no: e.target.value.replace(/\D/g, '') })}
+                    className={`mt-1 block w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 ${agentForm.mobile_no && agentForm.mobile_no.length !== 10 ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                    placeholder="Enter mobile"
+                  />
+                  {agentForm.mobile_no && agentForm.mobile_no.length !== 10 && (
+                    <p className="mt-1 text-[10px] text-red-500 italic font-medium uppercase tracking-widest">Must be 10 digits</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Alternate Mobile</label>
+                  <input
+                    type="text"
+                    value={agentForm.alternate_mobile_no}
+                    maxLength={10}
+                    onChange={(e) => setAgentForm({ ...agentForm, alternate_mobile_no: e.target.value.replace(/\D/g, '') })}
+                    className={`mt-1 block w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 ${agentForm.alternate_mobile_no && agentForm.alternate_mobile_no.length !== 10 ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                    placeholder="Enter alternate mobile"
+                  />
+                  {agentForm.alternate_mobile_no && agentForm.alternate_mobile_no.length !== 10 && (
+                    <p className="mt-1 text-[10px] text-red-500 italic font-medium uppercase tracking-widest">Must be 10 digits</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Email</label>
+                  <input
+                    type="email"
+                    value={agentForm.mail_id}
+                    onChange={(e) => setAgentForm({ ...agentForm, mail_id: e.target.value.replace(/\s/g, '') })}
+                    className={`mt-1 block w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 ${agentForm.mail_id && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(agentForm.mail_id) ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                    placeholder="Enter email"
+                  />
+                  {agentForm.mail_id && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(agentForm.mail_id) && (
+                    <p className="mt-1 text-[10px] text-red-500 italic font-medium uppercase tracking-widest">Invalid email format</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Address</label>
+                  <input
+                    type="text"
+                    value={agentForm.address}
+                    onChange={(e) => setAgentForm({ ...agentForm, address: e.target.value })}
+                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
+                    placeholder="Enter address"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Wallet Actions</label>
+                  <div className="mt-1 flex gap-2">
+                    <div className="flex-1 px-3 py-2 border border-gray-300 rounded-md bg-gray-50 text-gray-600 truncate">
+                      Current: ₹{agentForm.wbalance}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedWalletAgent(selectedAgent);
+                        setRechargeModalOpen(true);
+                      }}
+                      className="px-4 py-2 bg-purple-100 text-purple-700 rounded-md hover:bg-purple-200 font-bold text-xs transition-colors flex items-center gap-2"
+                    >
+                      <i className="fas fa-wallet"></i>
+                      Wallet
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Profile Photo</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAgentFileChange}
+                    className="mt-1 block w-full text-xs text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+                  />
+                  {agentForm.profile_photo && (
+                    <div className="mt-2 mb-2 relative group w-24">
+                      <img
+                        src={typeof agentForm.profile_photo === 'string' ? agentForm.profile_photo : URL.createObjectURL(agentForm.profile_photo)}
+                        alt="Profile"
+                        className="w-24 h-24 object-cover rounded-xl border-2 border-indigo-100 shadow-sm transition-transform group-hover:scale-105"
+                        onError={(e) => { e.target.style.display = 'none'; }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setAgentForm({ ...agentForm, profile_photo: '' })}
+                        className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] shadow-md hover:bg-red-600 transition-colors"
+                      >
+                        <i className="fas fa-times"></i>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="flex justify-end space-x-3 mt-6">
+                <button
+                  onClick={() => {
+                    setShowAgentModal(false);
+                    setEditingAgent(null);
+                    setAgentForm({ name: '', mobile_no: '', mail_id: '' });
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleUpdateAgent}
+                  className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
+                >
+                  Update
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Duplicate Subadmin Modal */}
       {showDuplicateModal && (
         <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+          <div className="relative top-20 mx-auto p-5 border w-full md:w-[50%] shadow-lg rounded-md bg-white">
+            <button
+              onClick={() => {
+                setShowDuplicateModal(false);
+                setSelectedSubadmin(null);
+                setDuplicateForm({ username: '', password: '' });
+              }}
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 z-10"
+            >
+              <IoMdClose size={24} />
+            </button>
             <div className="mt-3">
               <h3 className="text-lg font-medium text-gray-900 mb-4">
                 Duplicate Subadmin: {selectedSubadmin?.username}
@@ -4099,7 +6056,17 @@ const Superadmin = () => {
       {/* Change Password Modal */}
       {showChangePasswordModal && (
         <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+          <div className="relative top-20 mx-auto p-5 border w-full md:w-[50%] shadow-lg rounded-md bg-white">
+            <button
+              onClick={() => {
+                setShowChangePasswordModal(false);
+                setSelectedSubadmin(null);
+                setChangePasswordForm({ password: '' });
+              }}
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 z-10"
+            >
+              <IoMdClose size={24} />
+            </button>
             <div className="mt-3">
               <h3 className="text-lg font-medium text-gray-900 mb-4">
                 Change Password for {selectedSubadmin?.username}
@@ -4142,7 +6109,16 @@ const Superadmin = () => {
       {/* View Password Modal */}
       {showViewPasswordModal && (
         <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+          <div className="relative top-20 mx-auto p-5 border w-full md:w-[50%] shadow-lg rounded-md bg-white">
+            <button
+              onClick={() => {
+                setShowViewPasswordModal(false);
+                setViewPasswordData({ username: '', password: '' });
+              }}
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 z-10"
+            >
+              <IoMdClose size={24} />
+            </button>
             <div className="mt-3">
               <h3 className="text-lg font-medium text-gray-900 mb-4">
                 Password for {viewPasswordData.username}
@@ -4177,6 +6153,16 @@ const Superadmin = () => {
       {showCustomerAllotModal && selectedSubadminForAllot && (
         <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
           <div className="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white">
+            <button
+              onClick={() => {
+                setShowCustomerAllotModal(false);
+                setSelectedSubadminForAllot(null);
+                setSelectedCustomers([]);
+              }}
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 z-10"
+            >
+              <IoMdClose size={24} />
+            </button>
             <div className="mt-3">
               <h3 className="text-lg font-medium text-gray-900 mb-4">
                 Customer Allot for {selectedSubadminForAllot.username}
@@ -4252,7 +6238,7 @@ const Superadmin = () => {
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{customer.name}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.father_name}</td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.dob}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.dob && !isNaN(new Date(customer.dob).getTime()) ? new Date(customer.dob).toLocaleDateString('en-GB') : (customer.dob || 'N/A')}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mobile_no}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mail_id}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.pan_number}</td>
@@ -4319,13 +6305,39 @@ const Superadmin = () => {
 
       {/* CA Permissions Modal */}
       {showCAPermissionsModal && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">
-                Manage Permissions for {selectedCA?.name}
-              </h3>
-              <div className="space-y-4">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto border w-full md:w-[20%] shadow-lg rounded-xl bg-white">
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setShowCAPermissionsModal(false);
+                  setSelectedCA(null);
+                  setCaPermissionsForm([]);
+                }}
+                className="absolute top-4 right-4 text-white hover:text-gray-200 z-10"
+              >
+                <IoMdClose size={24} />
+              </button>
+              <div className="flex justify-between items-center bg-[#7A306D] rounded-xl p-5 mb-4">
+                <h3 className="text-lg font-medium text-white">
+                  Manage Permissions for {selectedCA?.name}
+                </h3>
+                <button
+                  onClick={() => {
+                    const fields = ['manage_itr', 'manage_reports'];
+                    const allSelected = fields.every(f => caPermissionsForm.includes(f));
+                    if (allSelected) {
+                      setCaPermissionsForm([]);
+                    } else {
+                      setCaPermissionsForm(fields);
+                    }
+                  }}
+                  className="text-white hover:text-gray-200 text-sm font-bold border border-white/30 px-3 py-1 rounded transition-colors"
+                >
+                  {['manage_itr', 'manage_reports'].every(f => caPermissionsForm.includes(f)) ? 'Deselect All' : 'Select All'}
+                </button>
+              </div>
+              <div className="space-y-4 p-5">
                 {['manage_itr', 'manage_reports'].map((permission) => (
                   <div key={permission} className="flex items-center">
                     <input
@@ -4347,7 +6359,7 @@ const Superadmin = () => {
                   </div>
                 ))}
               </div>
-              <div className="flex justify-end space-x-3 mt-6">
+              <div className="flex justify-end space-x-3 mt-6 p-5">
                 <button
                   onClick={() => {
                     setShowCAPermissionsModal(false);
@@ -4374,6 +6386,16 @@ const Superadmin = () => {
       {showCACustomerAllotModal && selectedCAForAllot && (
         <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
           <div className="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white">
+            <button
+              onClick={() => {
+                setShowCACustomerAllotModal(false);
+                setSelectedCAForAllot(null);
+                setSelectedCustomersForCA([]);
+              }}
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 z-10"
+            >
+              <IoMdClose size={24} />
+            </button>
             <div className="mt-3">
               <h3 className="text-lg font-medium text-gray-900 mb-4">
                 Customer Allot for {selectedCAForAllot.name}
@@ -4449,7 +6471,7 @@ const Superadmin = () => {
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{customer.name}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.father_name}</td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.dob}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.dob && !isNaN(new Date(customer.dob).getTime()) ? new Date(customer.dob).toLocaleDateString('en-GB') : (customer.dob || 'N/A')}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mobile_no}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mail_id}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.pan_number}</td>
@@ -4516,14 +6538,40 @@ const Superadmin = () => {
 
       {/* Agent Permissions Modal */}
       {showAgentPermissionsModal && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 bg-opacity-50 overflow-y-auto h-full w-full z-50 px-2">
+          <div className="relative top-20 mx-auto  border w-full md:w-[50%] shadow-lg rounded-xl bg-white">
+            <button
+              onClick={() => {
+                setShowAgentPermissionsModal(false);
+                setSelectedAgentForPermissions(null);
+                setAgentPermissionsForm([]);
+              }}
+              className="absolute top-4 right-4 text-white hover:text-gray-200 z-10"
+            >
+              <IoMdClose size={24} />
+            </button>
+            <div className="flex justify-between items-center bg-[#7A306D] rounded-xl p-5 mb-4">
+              <h3 className="text-lg font-medium text-white">
                 Manage Permissions for {selectedAgentForPermissions?.name}
               </h3>
+              <button
+                onClick={() => {
+                  const fields = ['manage_wallet', 'manage_customer', 'manage_add_new_itr', 'manage_itr_history'];
+                  const allSelected = fields.every(f => agentPermissionsForm.includes(f));
+                  if (allSelected) {
+                    setAgentPermissionsForm([]);
+                  } else {
+                    setAgentPermissionsForm(fields);
+                  }
+                }}
+                className="text-white hover:text-gray-200 text-sm font-bold border border-white/30 px-3 py-1 rounded transition-colors"
+              >
+                {['manage_wallet', 'manage_customer', 'manage_add_new_itr', 'manage_itr_history'].every(f => agentPermissionsForm.includes(f)) ? 'Deselect All' : 'Select All'}
+              </button>
+            </div>
+            <div className="mt-3 p-5">
               <div className="space-y-4">
-                {['manage_dashboard', 'manage_customer_history', 'manage_add_new_itr', 'manage_itr_history'].map((permission) => (
+                {['manage_wallet', 'manage_customer', 'manage_add_new_itr', 'manage_itr_history'].map((permission) => (
                   <div key={permission} className="flex items-center">
                     <input
                       type="checkbox"
@@ -4569,13 +6617,38 @@ const Superadmin = () => {
 
       {/* Subadmin Agent Permissions Modal */}
       {showSubadminAgentPermissionsModal && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">
-                Manage Agent Permissions for {selectedSubadmin?.username}
-              </h3>
-              <div className="space-y-4">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto border w-full md:w-[50%] shadow-lg rounded-xl bg-white">
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setShowSubadminAgentPermissionsModal(false);
+                  setSelectedSubadmin(null);
+                  setSubadminAgentPermissionsForm({});
+                }}
+                className="absolute top-4 right-4 text-white hover:text-gray-200 z-10"
+              >
+                <IoMdClose size={24} />
+              </button>
+              <div className="flex justify-between items-center bg-[#7A306D] rounded-t-xl p-5 mb-4">
+                <h3 className="text-lg font-medium text-white">
+                  Manage Agent Permissions for {selectedSubadmin?.username}
+                </h3>
+                <button
+                  onClick={() => {
+                    const fields = ['name', 'father_name', 'mobile_no', 'mail_id', 'address', 'profile_photo', 'alternate_mobile_no', 'password', 'wbalance'];
+                    const allSelected = fields.every(f => subadminAgentPermissionsForm[f] === 1);
+                    const newValue = allSelected ? 0 : 1;
+                    const newPermissions = { ...subadminAgentPermissionsForm };
+                    fields.forEach(f => newPermissions[f] = newValue);
+                    setSubadminAgentPermissionsForm(newPermissions);
+                  }}
+                  className="text-white hover:bg-white hover:text-[#7A306D] text-sm font-bold border border-white/30 px-3 py-1 rounded transition-colors mr-8"
+                >
+                  {['name', 'father_name', 'mobile_no', 'mail_id', 'address', 'profile_photo', 'alternate_mobile_no', 'password', 'wbalance'].every(f => subadminAgentPermissionsForm[f] === 1) ? 'Deselect All' : 'Select All'}
+                </button>
+              </div>
+              <div className="space-y-4 p-5">
                 {['name', 'father_name', 'mobile_no', 'mail_id', 'address', 'profile_photo', 'alternate_mobile_no', 'password', 'wbalance'].map((field) => (
                   <div key={field} className="flex items-center">
                     <input
@@ -4596,7 +6669,7 @@ const Superadmin = () => {
                   </div>
                 ))}
               </div>
-              <div className="flex justify-end space-x-3 mt-6">
+              <div className="flex justify-end pb-5 px-5 space-x-3 mt-6">
                 <button
                   onClick={() => {
                     setShowSubadminAgentPermissionsModal(false);
@@ -4621,13 +6694,38 @@ const Superadmin = () => {
 
       {/* Subadmin Customer Permissions Modal */}
       {showSubadminCustomerPermissionsModal && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">
-                Manage Customer Permissions for {selectedSubadmin?.username}
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto border w-full max-w-4xl shadow-lg rounded-xl bg-white max-h-screen overflow-y-auto">
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setShowSubadminCustomerPermissionsModal(false);
+                  setSelectedSubadmin(null);
+                  setSubadminCustomerPermissionsForm({});
+                }}
+                className="absolute top-4 right-4 text-white hover:text-gray-200 z-10"
+              >
+                <IoMdClose size={24} />
+              </button>
+              <div className="flex justify-between items-center bg-[#7A306D] p-5 mb-4">
+                <h3 className="text-lg font-medium text-white">
+                  Manage Customer Permissions for {selectedSubadmin?.username}
+                </h3>
+                <button
+                  onClick={() => {
+                    const fields = ['name', 'father_name', 'dob', 'pan_number', 'adhar_number', 'account_number', 'bank_name', 'ifsc_code', 'tds_amount', 'itr_password', 'asst_year_3yr', 'income_type', 'mobile_no', 'mail_id', 'filling_type', 'last_ay_income', 'profile_photo', 'user_id', 'password', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'file_charge', 'apply_date', 'updated_date', 'income_slab', 'comment_box', 'customer_type'];
+                    const allSelected = fields.every(f => subadminCustomerPermissionsForm[f] === 1);
+                    const newValue = allSelected ? 0 : 1;
+                    const newPermissions = { ...subadminCustomerPermissionsForm };
+                    fields.forEach(f => newPermissions[f] = newValue);
+                    setSubadminCustomerPermissionsForm(newPermissions);
+                  }}
+                  className="text-white hover:text-[#7A306D] hover:bg-white text-sm font-bold border border-white/30 px-3 py-1 rounded transition-colors mr-10"
+                >
+                  {['name', 'father_name', 'dob', 'pan_number', 'adhar_number', 'account_number', 'bank_name', 'ifsc_code', 'tds_amount', 'itr_password', 'asst_year_3yr', 'income_type', 'mobile_no', 'mail_id', 'filling_type', 'last_ay_income', 'profile_photo', 'user_id', 'password', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'file_charge', 'apply_date', 'updated_date', 'income_slab', 'comment_box', 'customer_type'].every(f => subadminCustomerPermissionsForm[f] === 1) ? 'Deselect All' : 'Select All'}
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-5">
                 {[
                   'name', 'father_name', 'dob', 'pan_number', 'adhar_number', 'account_number', 'bank_name', 'ifsc_code', 'tds_amount', 'itr_password', 'asst_year_3yr', 'income_type', 'mobile_no', 'mail_id', 'filling_type', 'last_ay_income', 'profile_photo', 'user_id', 'password', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'file_charge', 'apply_date', 'updated_date', 'income_slab', 'comment_box', 'customer_type'
                 ].map((field) => (
@@ -4650,7 +6748,7 @@ const Superadmin = () => {
                   </div>
                 ))}
               </div>
-              <div className="flex justify-end space-x-3 mt-6">
+              <div className="flex justify-end space-x-3 pb-5 px-5 mt-6">
                 <button
                   onClick={() => {
                     setShowSubadminCustomerPermissionsModal(false);
@@ -4675,13 +6773,38 @@ const Superadmin = () => {
 
       {/* CA Customer Permissions Modal */}
       {showCACustomerPermissionsModal && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">
-                Manage Customer Permissions for {selectedCA?.name}
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full z-50">
+          <div className="relative top-20 mx-auto border w-full max-w-4xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setShowCACustomerPermissionsModal(false);
+                  setSelectedCA(null);
+                  setCaCustomerPermissionsForm({});
+                }}
+                className="absolute top-4 right-4 text-white hover:text-gray-200 z-10"
+              >
+                <IoMdClose size={24} />
+              </button>
+              <div className="flex justify-between items-center bg-[#7A306D] p-5 mb-4">
+                <h3 className="text-lg font-medium text-white">
+                  Manage Customer Permissions for {selectedCA?.name}
+                </h3>
+                <button
+                  onClick={() => {
+                    const fields = ['name', 'father_name', 'dob', 'pan_number', 'adhar_number', 'account_number', 'bank_name', 'ifsc_code', 'tds_amount', 'itr_password', 'asst_year_3yr', 'income_type', 'mobile_no', 'mail_id', 'filling_type', 'last_ay_income', 'profile_photo', 'user_id', 'password', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'file_charge', 'apply_date', 'updated_date', 'income_slab', 'comment_box', 'customer_type'];
+                    const allSelected = fields.every(f => caCustomerPermissionsForm[f] === 1);
+                    const newValue = allSelected ? 0 : 1;
+                    const newPermissions = { ...caCustomerPermissionsForm };
+                    fields.forEach(f => newPermissions[f] = newValue);
+                    setCaCustomerPermissionsForm(newPermissions);
+                  }}
+                  className="text-white hover:text-[#7A306D] hover:bg-white text-sm font-bold border border-white/30 px-3 py-1 rounded transition-colors mr-8"
+                >
+                  {['name', 'father_name', 'dob', 'pan_number', 'adhar_number', 'account_number', 'bank_name', 'ifsc_code', 'tds_amount', 'itr_password', 'asst_year_3yr', 'income_type', 'mobile_no', 'mail_id', 'filling_type', 'last_ay_income', 'profile_photo', 'user_id', 'password', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'file_charge', 'apply_date', 'updated_date', 'income_slab', 'comment_box', 'customer_type'].every(f => caCustomerPermissionsForm[f] === 1) ? 'Deselect All' : 'Select All'}
+                </button>
+              </div>
+              <div className="grid p-5 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {[
                   'name', 'father_name', 'dob', 'pan_number', 'adhar_number', 'account_number', 'bank_name', 'ifsc_code', 'tds_amount', 'itr_password', 'asst_year_3yr', 'income_type', 'mobile_no', 'mail_id', 'filling_type', 'last_ay_income', 'profile_photo', 'user_id', 'password', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'file_charge', 'apply_date', 'updated_date', 'income_slab', 'comment_box', 'customer_type'
                 ].map((field) => (
@@ -4704,7 +6827,7 @@ const Superadmin = () => {
                   </div>
                 ))}
               </div>
-              <div className="flex justify-end space-x-3 mt-6">
+              <div className="flex justify-end p-5 space-x-3 mt-6">
                 <button
                   onClick={() => {
                     setShowCACustomerPermissionsModal(false);
@@ -4727,13 +6850,358 @@ const Superadmin = () => {
         </div>
       )}
 
+      {/* Transaction Detail Modal */}
+      {showTxDetailModal && selectedTx && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md transition-opacity duration-300 overflow-y-auto h-full px-4 w-full z-[80] flex items-center justify-center">
+          <div className="relative mx-auto border-none w-full max-w-lg shadow-2xl rounded-2xl bg-white overflow-hidden transform transition-all scale-100">
+            {/* Gradient Header */}
+            <div className={`px-6 py-8 text-white flex justify-between items-start ${selectedTx.transaction_type === 'credit' ? 'bg-gradient-to-br from-red-600 to-red-800' : 'bg-gradient-to-br from-green-600 to-green-800'
+              }`}>
+              <div>
+                <div className="bg-white/20 p-2 rounded-lg backdrop-blur-sm w-fit mb-3">
+                  <i className={`fas ${selectedTx.transaction_type === 'credit' ? 'fa-arrow-down' : 'fa-arrow-up'} text-xl`}></i>
+                </div>
+                <h3 className="text-2xl font-black tracking-tight uppercase">
+                  {selectedTx.transaction_type === 'credit' ? 'Recharge Detail' : 'Payment Detail'}
+                </h3>
+                <p className="text-white/80 text-xs font-bold mt-1 tracking-widest uppercase">Transaction ID: #{selectedTx.id}</p>
+              </div>
+              <button
+                onClick={() => {
+                  setShowTxDetailModal(false);
+                  setSelectedTx(null);
+                }}
+                className="bg-white/10 hover:bg-white/20 p-2 rounded-full transition-all hover:rotate-90"
+              >
+                <i className="fas fa-times text-lg"></i>
+              </button>
+            </div>
+
+            <div className="p-8 space-y-6">
+              {/* Amount Highlight */}
+              <div className="text-center py-4 bg-gray-50 rounded-2xl border border-gray-100">
+                <span className="text-gray-400 text-[10px] font-black uppercase tracking-[0.2em] block mb-1">Transaction Amount</span>
+                <div className={`text-4xl font-black ${selectedTx.transaction_type === 'credit' ? 'text-red-600' : 'text-green-600'}`}>
+                  {selectedTx.transaction_type === 'credit' ? '-' : '+'}₹{selectedTx.amount}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-6">
+                <div className="space-y-1">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Customer Name</label>
+                  <p className="text-sm font-bold text-gray-800">{selectedTx.customer_name || 'N/A'}</p>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">PAN Number</label>
+                  <p className="text-sm font-bold text-gray-800 mono tracking-tighter">{selectedTx.pan_number || 'N/A'}</p>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Date & Time</label>
+                  <p className="text-sm font-bold text-gray-800">{new Date(selectedTx.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}</p>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Status</label>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${selectedTx.status === 'success' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
+                    }`}>
+                    {selectedTx.status}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1 pt-4 border-t border-gray-100">
+                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">Description</label>
+                <p className="text-sm text-gray-600 italic bg-gray-50 p-4 rounded-xl border border-gray-100 min-h-[60px]">
+                  {selectedTx.description || 'No description provided.'}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 pt-4">
+                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                  <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1">Balance Before</span>
+                  <span className="text-sm font-bold text-gray-700">₹{selectedTx.balance_before}</span>
+                </div>
+                <div className="p-3 bg-gray-50 rounded-xl border border-gray-100">
+                  <span className="text-[8px] font-black text-gray-400 uppercase tracking-widest block mb-1">Balance After</span>
+                  <span className="text-sm font-bold text-gray-700">₹{selectedTx.balance_after}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-6 bg-gray-50 flex justify-center">
+              <button
+                onClick={() => setShowTxDetailModal(false)}
+                className="w-full py-4 bg-gray-800 text-white rounded-xl font-black text-xs uppercase tracking-[0.2em] hover:bg-black transition-all shadow-lg active:scale-95"
+              >
+                Return to History
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Agent Wallet Transaction History Modal */}
+      {showAgentTransactionModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full px-2 w-full z-[60]">
+          <div className="relative top-10 md:top-20 mx-auto border w-full max-w-4xl shadow-lg rounded-xl bg-white max-h-screen overflow-y-auto">
+            <div className="px-6 py-4 bg-[#2563eb] text-white flex justify-between items-center shrink-0 shadow-lg mb-2 rounded-t-xl">
+              <div className="flex items-center gap-4">
+                <div className="bg-white/20 p-2.5 rounded-xl backdrop-blur-md shadow-inner">
+                  <CiWallet className="text-2xl" />
+                </div>
+                <div>
+                  <h3 className="text-xl font-bold tracking-tight">Wallet Transaction History</h3>
+                  <p className="text-white text-[10px] font-medium uppercase tracking-wider flex items-center gap-1 opacity-80">
+                    <span className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-pulse"></span>
+                    Transactions for {selectedAgent?.name}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  setShowAgentTransactionModal(false);
+                  setAgentTransactions([]);
+                }}
+                className="bg-white/10 hover:bg-white/20 p-2 rounded-xl transition-colors"
+              >
+                <i className="fas fa-times text-xl"></i>
+              </button>
+            </div>
+
+            <div className="p-6">
+              {loadingTransactions ? (
+                <div className="flex flex-col items-center justify-center py-20">
+                  <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-4"></div>
+                  <p className="text-gray-500 font-medium">Fetching transactions...</p>
+                </div>
+              ) : agentTransactions.length === 0 ? (
+                <div className="text-center py-10 text-gray-500">
+                  No wallet transactions found for this agent.
+                </div>
+              ) : (
+                <>
+                  <div className="overflow-x-auto max-h-[500px] overflow-y-auto relative border border-gray-100 rounded-lg">
+                    <table className="w-full text-sm text-left text-gray-500">
+                      <thead className="text-xs text-gray-700 uppercase bg-gray-50 font-bold border-b sticky top-0 z-10 shadow-sm">
+                        <tr>
+                          <th className="px-6 py-4">Date</th>
+                          <th className="px-6 py-4">Customer Name</th>
+                          <th className="px-6 py-4">PAN Number</th>
+                          <th className="px-6 py-4">Type</th>
+                          <th className="px-6 py-4">Amount</th>
+                          <th className="px-6 py-4">Status</th>
+                          <th className="px-6 py-4 text-center">Info</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-200">
+                        {agentTransactions.map((tx, idx) => (
+                          <tr key={idx} className="hover:bg-gray-50 transition-colors">
+                            <td className="px-6 py-4 text-xs font-semibold text-gray-900">
+                              {new Date(tx.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}
+                            </td>
+                            <td className="px-6 py-4 text-xs font-medium text-gray-800">
+                              {tx.customer_name || 'N/A'}
+                            </td>
+                            <td className="px-6 py-4 text-xs font-mono">
+                              {tx.pan_number || 'N/A'}
+                            </td>
+                            <td className="px-6 py-4">
+                              <span className={`px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${tx.transaction_type === 'credit' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
+                                }`}>
+                                {tx.transaction_type === 'credit' ? 'Recharge' : 'ITR Payment'}
+                              </span>
+                            </td>
+                            <td className={`px-6 py-4 font-bold ${tx.transaction_type === 'credit' ? 'text-red-600' : 'text-green-600'}`}>
+                              {tx.transaction_type === 'credit' ? '-' : '+'}₹{tx.amount}
+                            </td>
+                            <td className="px-6 py-4">
+                              <span className={`px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${tx.status === 'success' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
+                                }`}>
+                                {tx.status}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4 text-center">
+                              <button
+                                onClick={() => {
+                                  setSelectedTx(tx);
+                                  setShowTxDetailModal(true);
+                                }}
+                                className="text-blue-600 hover:text-blue-800 transition-colors"
+                              >
+                                <i className="fas fa-info-circle text-lg"></i>
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {/* Pagination Controls */}
+                  <div className="flex items-center justify-between mt-4 px-2 bg-gray-50 p-3 rounded-lg border border-gray-100">
+                    <div className="text-xs text-gray-500 font-bold uppercase tracking-wider">
+                      Page {transactionPage} • Showing {agentTransactions.length} of {totalTransactions} records
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => fetchAgentTransactions(selectedAgent.id, transactionPage - 1)}
+                        disabled={transactionPage === 1 || loadingTransactions}
+                        className="px-4 py-2 bg-white border border-gray-300 rounded-lg text-xs font-black uppercase tracking-widest enabled:hover:bg-gray-50 disabled:opacity-50 transition-all active:scale-95 flex items-center gap-2 shadow-sm"
+                      >
+                        <i className="fas fa-chevron-left"></i>
+                        Previous
+                      </button>
+                      <button
+                        onClick={() => fetchAgentTransactions(selectedAgent.id, transactionPage + 1)}
+                        disabled={transactionPage * 10 >= totalTransactions || loadingTransactions}
+                        className="px-4 py-2 bg-white border border-gray-300 rounded-lg text-xs font-black uppercase tracking-widest enabled:hover:bg-gray-50 disabled:opacity-50 transition-all active:scale-95 flex items-center gap-2 shadow-sm"
+                      >
+                        Next
+                        <i className="fas fa-chevron-right"></i>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="flex justify-end p-6 border-t bg-gray-50 rounded-b-xl gap-3">
+              <button
+                onClick={() => setShowAgentTransactionModal(false)}
+                className="px-6 py-2 bg-white text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 font-bold text-sm transition-all"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Agent ITR History Modal */}
+      {showAgentHistoryModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full px-2 w-full z-[60]">
+          <div className="relative top-10 md:top-20 mx-auto border w-full max-w-5xl shadow-lg rounded-xl bg-white max-h-screen overflow-y-auto">
+            <div className="px-6 py-4 bg-[#6366f1] text-white flex justify-between items-center shrink-0 shadow-lg mb-2 rounded-t-xl">
+              <div className="flex items-center gap-4">
+                <div className="bg-white/20 p-2.5 rounded-xl backdrop-blur-md shadow-inner">
+                  <i className="fas fa-history text-2xl"></i>
+                </div>
+                <div>
+                  <h3 className="text-xl font-bold tracking-tight">Agent ITR History</h3>
+                  <p className="text-white text-[10px] font-medium uppercase tracking-wider flex items-center gap-1 opacity-80">
+                    <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></span>
+                    ITRs filed by {selectedAgent?.name}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => {
+                  setShowAgentHistoryModal(false);
+                  setAgentHistoryItrs([]);
+                }}
+                className="bg-white/10 hover:bg-white/20 p-2 rounded-xl transition-colors"
+              >
+                <i className="fas fa-times text-xl"></i>
+              </button>
+            </div>
+
+            <div className="p-6">
+              {agentHistoryItrs.length === 0 ? (
+                <div className="text-center py-10 text-gray-500">
+                  No ITRs found for this agent.
+                </div>
+              ) : (
+                // <div className="overflow-x-auto">
+                <div className="overflow-x-auto max-h-[500px] overflow-y-auto relative border border-gray-100 rounded-lg">
+                  <table className="w-full text-sm text-left text-gray-500">
+                    <thead className="text-xs text-gray-700 uppercase bg-gray-50 font-bold border-b sticky top-0 z-10 shadow-sm">
+                      <tr>
+                        <th className="px-6 py-4">ID</th>
+                        <th className="px-6 py-4">Customer Name</th>
+                        <th className="px-6 py-4">PAN Number</th>
+                        <th className="px-6 py-4">Status</th>
+                        <th className="px-6 py-4">Date</th>
+                        <th className="px-6 py-4">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-200">
+                      {agentHistoryItrs.map((itr) => (
+                        <tr key={itr.id} className="hover:bg-gray-50 transition-colors">
+                          <td className="px-6 py-4 font-bold text-gray-900">{itr.id}</td>
+                          <td className="px-6 py-4 font-medium">{itr.customer_name || 'N/A'}</td>
+                          <td className="px-6 py-4 text-xs font-mono">{itr.pan_number || 'N/A'}</td>
+                          <td className="px-6 py-4">
+                            <span className={`px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${itr.status === 'completed' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
+                              }`}>
+                              {itr.status || 'Pending'}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-xs">{new Date(itr.created_at).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}</td>
+                          <td className="px-6 py-4">
+                            <button
+                              onClick={() => {
+                                setSelectedITR(itr);
+                                setShowITRModal(true);
+                              }}
+                              className="px-4 py-1.5 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700 transition-all shadow-sm active:scale-95"
+                            >
+                              Detail
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end p-6 border-t bg-gray-50 rounded-b-xl gap-3">
+              <button
+                onClick={() => setShowAgentHistoryModal(false)}
+                className="px-6 py-2 bg-white text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 font-bold text-sm transition-all"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ITR Modal */}
       {showITRModal && selectedITR && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">ITR Details</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full px-2 w-full z-[70]">
+          <div className="relative top-10 md:top-20 mx-auto  border w-full max-w-4xl shadow-lg rounded-xl bg-white max-h-screen overflow-y-auto">
+            <div className="">
+              <div className="flex justify-between items-center p-5 bg-[#7A306D] mb-4 rounded-t-xl">
+                <h3 className="text-lg font-medium text-white">ITR Details</h3>
+                <div className="flex space-x-2">
+                  {!isEditingITR ? (
+                    <button
+                      onClick={() => handleEditITR(selectedITR)}
+                      className="px-3 py-1 bg-white text-[#7A306D] rounded-md text-sm font-bold hover:bg-gray-100"
+                    >
+                      Edit
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        onClick={handleSaveITR}
+                        className="px-3 py-1 bg-green-500 text-white rounded-md text-sm font-bold hover:bg-green-600"
+                      >
+                        Save
+                      </button>
+                      <button
+                        onClick={handleCancelEditITR}
+                        className="px-3 py-1 bg-red-500 text-white rounded-md text-sm font-bold hover:bg-red-600"
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  )}
+                  <div className="text-white items-center flex hover:bg-purple-900 bg-purple-800 cursor-pointer rounded-full p-2"><IoMdClose onClick={() => setShowITRModal(false)} /></div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 p-5 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700">ID</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.id}</p>
@@ -4757,89 +7225,77 @@ const Superadmin = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Created At</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{new Date(selectedITR.created_at).toLocaleString()}</p>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{new Date(selectedITR.created_at).toLocaleDateString('en-GB')}</p>
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Updated At</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.updated_at ? new Date(selectedITR.updated_at).toLocaleString() : 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Name</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.name || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Father's Name</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.father_name || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Date of Birth</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.dob || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">PAN Number</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.pan_number || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Aadhaar Number</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.adhar_number || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Account Number</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.account_number || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Bank Name</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.bank_name || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">IFSC Code</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.ifsc_code || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">TDS Details</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.tds_details || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">ITR Password</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.itr_password || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Assessment Year</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.asst_year || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Mobile (Aadhaar Registered)</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.mobile_no_adhar_registered || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Email</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.mail_id || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Income Slab</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.income_slab || 'N/A'}</p>
-                </div>
+
+                {['father_name', 'dob', 'pan_number', 'adhar_number', 'account_number', 'bank_name', 'ifsc_code', 'tds_details', 'itr_password', 'asst_year', 'mobile_no', 'mail_id', 'income_slab'].map(field => (
+                  <div key={field}>
+                    <label className="block text-sm font-medium text-gray-700 capitalize">{field.replaceAll('_', ' ')}</label>
+                    {isEditingITR ? (
+                      field === 'income_slab' ? (
+                        <select
+                          value={itrEditForm[field] || ''}
+                          onChange={(e) => setItrEditForm({ ...itrEditForm, [field]: e.target.value })}
+                          className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500"
+                        >
+                          <option value="">Select</option>
+                          <option value="0 TO 3 LAC">0 TO 3 LAC</option>
+                          <option value="3 TO 5 LAC">3 TO 5 LAC</option>
+                          <option value="5 TO 7 LAC">5 TO 7 LAC</option>
+                          <option value="7 TO 12 LAC">7 TO 12 LAC</option>
+                          <option value="12 LAC ABOVE">12 LAC ABOVE</option>
+                        </select>
+                      ) : (
+                        <input
+                          type={field.includes('date') || field === 'dob' ? 'date' : 'text'}
+                          value={field === 'dob' && itrEditForm[field] && !isNaN(new Date(itrEditForm[field]).getTime())
+                            ? new Date(itrEditForm[field]).toISOString().split('T')[0]
+                            : (itrEditForm[field] || '')}
+                          onChange={(e) => setItrEditForm({ ...itrEditForm, [field]: e.target.value })}
+                          className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500"
+                        />
+                      )
+                    ) : (
+                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
+                        {field === 'dob' && selectedITR[field] && !isNaN(new Date(selectedITR[field]).getTime())
+                          ? new Date(selectedITR[field]).toLocaleDateString('en-GB')
+                          : (selectedITR[field] || 'N/A')}
+                      </p>
+                    )}
+                  </div>
+                ))}
+
                 <div className="md:col-span-2">
                   <label className="block text-sm font-medium text-gray-700">Comment Box</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.comment_box || 'N/A'}</p>
+                  {isEditingITR ? (
+                    <textarea
+                      value={itrEditForm.comment_box || ''}
+                      onChange={(e) => setItrEditForm({ ...itrEditForm, comment_box: e.target.value })}
+                      className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500"
+                      rows="3"
+                    />
+                  ) : (
+                    <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.comment_box || 'N/A'}</p>
+                  )}
+                </div>
+
+                {/* <div>
+                  <label className="block text-sm font-medium text-gray-700">Updated At</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.updated_at ? new Date(selectedITR.updated_at).toLocaleDateString('en-GB') : 'N/A'}</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Attachments</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.attachments || 'N/A'}</p>
                 </div>
-
-
-
-
                 <div>
                   <label className="block text-sm font-medium text-gray-700">CA ID</label>
                   <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.ca_id || 'N/A'}</p>
-                </div>
+                </div> */}
 
               </div>
 
               {/* Uploads Section */}
-              <div className="mt-6">
+              <div className="mt-6 p-5">
                 <h4 className="text-xl font-bold text-gray-900 border-b pb-2 mb-4">Document Management</h4>
 
                 {/* Customer Uploads */}
@@ -4923,7 +7379,7 @@ const Superadmin = () => {
                 </div>
               </div>
 
-              <div className="flex justify-end space-x-3 mt-6">
+              <div className="flex justify-end space-x-3 mt-6 p-5">
                 <button
                   onClick={() => {
                     setShowITRModal(false);
@@ -4991,7 +7447,7 @@ const Superadmin = () => {
                         </div>
                         <p className="text-xs text-gray-500 flex items-center gap-2">
                           <i className="far fa-calendar-alt"></i>
-                          {itrFlowHistory?.flow?.itr_date ? new Date(itrFlowHistory.flow.itr_date).toLocaleString() : 'Pending'}
+                          {itrFlowHistory?.flow?.itr_date ? new Date(itrFlowHistory.flow.itr_date).toLocaleDateString('en-GB') : 'Pending'}
                         </p>
                       </div>
                     </div>
@@ -5016,7 +7472,7 @@ const Superadmin = () => {
                             </p>
                             <p className="text-xs text-blue-600/70 flex items-center gap-2">
                               <i className="far fa-clock"></i>
-                              {new Date(itrFlowHistory.flow.subadmin_take_date).toLocaleString()}
+                              {new Date(itrFlowHistory.flow.subadmin_take_date).toLocaleDateString('en-GB')}
                             </p>
                           </div>
                         ) : (
@@ -5046,7 +7502,7 @@ const Superadmin = () => {
                               </div>
                               <div>
                                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter mb-1">Assignment Date</p>
-                                <p className="text-xs text-gray-600">{new Date(itrFlowHistory.flow.ca_assign_date).toLocaleString()}</p>
+                                <p className="text-xs text-gray-600">{new Date(itrFlowHistory.flow.ca_assign_date).toLocaleDateString('en-GB')}</p>
                               </div>
                             </div>
                             {itrFlowHistory.flow.ca_filled_date && (
@@ -5054,7 +7510,7 @@ const Superadmin = () => {
                                 <p className="text-[10px] font-bold text-purple-400 uppercase tracking-tighter mb-1">Filing Completed</p>
                                 <p className="text-xs text-purple-700 font-bold flex items-center gap-2">
                                   <i className="fas fa-file-invoice text-purple-400"></i>
-                                  {new Date(itrFlowHistory.flow.ca_filled_date).toLocaleString()}
+                                  {new Date(itrFlowHistory.flow.ca_filled_date).toLocaleDateString('en-GB')}
                                 </p>
                               </div>
                             )}
@@ -5077,7 +7533,7 @@ const Superadmin = () => {
                         {itrFlowHistory?.flow?.everification_date ? (
                           <p className="text-xs text-teal-700 font-bold flex items-center gap-2">
                             <i className="fas fa-shield-check"></i>
-                            Verified on: {new Date(itrFlowHistory.flow.everification_date).toLocaleString()}
+                            Verified on: {new Date(itrFlowHistory.flow.everification_date).toLocaleDateString('en-GB')}
                           </p>
                         ) : (
                           <p className="text-xs text-gray-400 italic">Pending verification...</p>
@@ -5098,7 +7554,7 @@ const Superadmin = () => {
                           <div>
                             <h5 className={`text-lg font-black ${itrFlowHistory?.flow?.completed_date ? 'text-emerald-900' : 'text-gray-400'}`}>Processing Complete</h5>
                             {itrFlowHistory?.flow?.completed_date && (
-                              <p className="text-sm text-emerald-700 font-bold">Successfully completed on {new Date(itrFlowHistory.flow.completed_date).toLocaleDateString()}</p>
+                              <p className="text-sm text-emerald-700 font-bold">Successfully completed on {new Date(itrFlowHistory.flow.completed_date).toLocaleDateString('en-GB')}</p>
                             )}
                           </div>
                         </div>
@@ -5132,7 +7588,7 @@ const Superadmin = () => {
                                   </span>
                                   <span className="text-xs font-bold text-gray-800">{rej.rejected_by_name}</span>
                                 </div>
-                                <span className="text-[10px] text-gray-400">{new Date(rej.created_at).toLocaleDateString()}</span>
+                                <span className="text-[10px] text-gray-400">{new Date(rej.created_at).toLocaleDateString('en-GB')}</span>
                               </div>
                               <p className="text-xs text-gray-600 bg-white p-2 rounded-lg border border-gray-50 italic">"{rej.reason}"</p>
                               {rej.extra_charge && (
@@ -5240,7 +7696,7 @@ const Superadmin = () => {
 
       {/* OTP Check Modal */}
       {showOtpCheckModal && selectedITRForOtp && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 px-2 bg-opacity-50 overflow-y-auto h-full w-full z-50">
           <div className="relative top-20 mx-auto p-5 border w-full max-w-lg max-h-xl shadow-lg rounded-md bg-white">
             <div className="mt-3">
               <h3 className="text-lg font-medium text-gray-900 mb-4">OTP Check for ITR #{selectedITRForOtp.id}</h3>
@@ -5324,7 +7780,7 @@ const Superadmin = () => {
 
       {/* Filled Document Modal */}
       {showFilledDocumentModal && selectedFilledDocument && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full z-50">
           <div className="relative top-20 mx-auto p-5 border w-full max-w-5xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
             <div className="mt-3">
               <h3 className="text-lg font-medium text-gray-900 mb-4">Filled Document Preview</h3>
@@ -5363,9 +7819,16 @@ const Superadmin = () => {
           onRechargeSuccess={async () => {
             setRechargeModalOpen(false);
             setSelectedWalletAgent(null);
-            // Refresh wallet list
-            const walletsData = await getAllAgentWallets();
-            // You may want to refetch or update local state here
+            try {
+              const agentsData = await getAgents();
+              setAgents(agentsData);
+              if (selectedAgent) {
+                const updated = agentsData.find(a => a.id === selectedAgent.id);
+                if (updated) setSelectedAgent(updated);
+              }
+            } catch (error) {
+              console.error('Error refreshing agents after recharge:', error);
+            }
           }}
         />
       )}
@@ -5488,6 +7951,58 @@ const Superadmin = () => {
         </div>
       )}
 
+      {isCropping && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black bg-opacity-75 p-4">
+          <div className="bg-white rounded-2xl overflow-hidden w-full max-w-lg">
+            <div className="p-4 border-b border-gray-100 flex justify-between items-center">
+              <h3 className="text-lg font-bold text-gray-800">Crop Profile Photo</h3>
+              <button onClick={() => setIsCropping(false)} className="text-gray-400 hover:text-red-500">
+                <i className="fas fa-times"></i>
+              </button>
+            </div>
+            <div className="relative h-80 w-full bg-gray-900">
+              <Cropper
+                image={tempImage}
+                crop={crop}
+                zoom={zoom}
+                aspect={1}
+                onCropChange={setCrop}
+                onCropComplete={onCropComplete}
+                onZoomChange={setZoom}
+              />
+            </div>
+            <div className="p-4 space-y-4">
+              <div className="flex items-center gap-4">
+                <span className="text-xs font-bold text-gray-500 uppercase">Zoom</span>
+                <input
+                  type="range"
+                  value={zoom}
+                  min={1}
+                  max={3}
+                  step={0.1}
+                  aria-labelledby="Zoom"
+                  onChange={(e) => setZoom(e.target.value)}
+                  className="flex-1 accent-purple-600"
+                />
+              </div>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setIsCropping(false)}
+                  className="flex-1 py-2 rounded-xl font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleAgentCropSave}
+                  className="flex-1 py-2 rounded-xl font-bold text-white bg-purple-600 hover:bg-purple-700 transition-colors"
+                >
+                  Save & Apply
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

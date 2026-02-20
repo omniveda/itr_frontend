@@ -1,7 +1,6 @@
 import React, { useContext, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
-import Navbar from '../components/Navbar';
 import { useHomeData } from '../hooks/useHomeData';
 import { useModalState } from '../hooks/useModalState';
 import { CiWallet } from "react-icons/ci";
@@ -22,7 +21,7 @@ import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
 import WalletTransactionsView from '../components/views/WalletTransactionsView';
 
 export default function Home() {
-    const { logout } = useContext(AuthContext);
+    const { logout, isCollapsed } = useContext(AuthContext);
     const navigate = useNavigate();
     const location = useLocation();
     const activeView = location.pathname === '/' ? 'dashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : location.pathname === '/wallet' ? 'wallet' : 'dashboard';
@@ -307,148 +306,139 @@ export default function Home() {
     return (
         <div className=" bg-purple-100
         min-h-screen p-5">
-            <div className=" flex">
-                {/* Navbar component */}
-                <div>
-                    <Navbar />
-                </div>
-                <div className="flex-1 ml-64 pt-20">
-                    {/* <div className="bg-white flex p-5 gap-2 rounded-xl justify-center shadow-lg mb-2">
+            <div className={`flex-1 ml-0 ${isCollapsed ? 'md:ml-20' : 'md:ml-64'} pt-20 transition-all-300`}>
+                {/* <div className="bg-white flex p-5 gap-2 rounded-xl justify-center shadow-lg mb-2">
                         <h4 className="text-3xl font-semibold text-center text-gray-900 mb-2">Agent Dashboard</h4>
 
                     </div> */}
 
-                    {activeView === 'itr' && (
-                        <ItrManagementView
-                            customers={customers}
-                            itrs={itrs}
-                            user={user}
-                            openPaymentModal={openPaymentModal}
-                            walletBalance={walletBalance}
-                            selectedCustomers={selectedCustomers}
-                            handleCustomerSelection={handleCustomerSelection}
-                            customerAsstYears={customerAsstYears}
-                            handleAsstYearChange={handleAsstYearChange}
-                            selectedAsstYear={selectedAsstYear}
-                            openCustomerViewModal={openCustomerViewModal}
-                            openEditModal={openEditModal}
-                            customerPaymentStatuses={customerPaymentStatuses}
-                            handleSendToSubadmin={handleSendToSubadmin}
-                        />
-                    )}
-
-                    {activeView === 'wallet' && (
-                        <WalletTransactionsView walletBalance={walletBalance} />
-                    )}
-
-
-
-                    <EditCustomerModal
-                        isOpen={editModalOpen}
-                        onClose={closeEditModal}
-                        editFormData={editFormData}
-                        handleEditChange={handleEditChange}
-                        handleEditSubmit={handleEditSubmit}
-                        setPreviewFile={setPreviewFile}
-                        setPreviewType={setPreviewType}
-                        setShowModal={setShowModal}
-                    />
-
-                    <EditItrModal
-                        isOpen={itrEditModalOpen}
-                        onClose={closeItrEditModal}
-                        itrEditFormData={itrEditFormData}
-                        handleItrEditChange={handleItrEditChange}
-                        handleItrEditSubmit={handleItrEditSubmit}
-                    />
-
-                    <ViewCustomerModal
-                        isOpen={customerViewModalOpen}
-                        onClose={closeCustomerViewModal}
-                        customerViewData={customerViewData}
+                {activeView === 'itr' && (
+                    <ItrManagementView
+                        customers={customers}
+                        itrs={itrs}
+                        user={user}
+                        openPaymentModal={openPaymentModal}
+                        walletBalance={walletBalance}
+                        selectedCustomers={selectedCustomers}
+                        handleCustomerSelection={handleCustomerSelection}
+                        customerAsstYears={customerAsstYears}
+                        handleAsstYearChange={handleAsstYearChange}
+                        selectedAsstYear={selectedAsstYear}
+                        openCustomerViewModal={openCustomerViewModal}
                         openEditModal={openEditModal}
-                        closeCustomerViewModal={closeCustomerViewModal}
-                        setPreviewFile={setPreviewFile}
-                        setPreviewType={setPreviewType}
-                        setShowModal={setShowModal}
+                        customerPaymentStatuses={customerPaymentStatuses}
+                        handleSendToSubadmin={handleSendToSubadmin}
                     />
+                )}
 
-                    <ViewItrModal
-                        isOpen={itrViewModalOpen}
-                        onClose={closeItrViewModal}
-                        itrViewData={itrViewData}
-                        itrAttachments={itrAttachments}
-                        setPreviewFile={setPreviewFile}
-                        setPreviewType={setPreviewType}
-                        setShowModal={setShowModal}
-                    />
+                {activeView === 'wallet' && (
+                    <WalletTransactionsView walletBalance={walletBalance} />
+                )}
 
-                    {verificationModalOpen && (
-                        <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
-                            <div className="bg-white rounded-lg p-6 w-full max-w-md">
-                                <h2 className="text-2xl font-semibold mb-4">Verify Details</h2>
-                                <p className="mb-4 text-gray-600">Please verify the customer details before proceeding to payment.</p>
-                                <div className="mb-4">
-                                    <label className="flex items-center">
-                                        <input
-                                            type="checkbox"
-                                            checked={detailsChecked}
-                                            onChange={(e) => setDetailsChecked(e.target.checked)}
-                                            className="mr-2"
-                                        />
-                                        I have verified all the details
-                                    </label>
-                                </div>
-                                <div className="flex justify-end gap-4">
-                                    <button
-                                        type="button"
-                                        onClick={closeVerificationModal}
-                                        className="px-4 py-2 bg-gray-300 rounded-md hover:bg-gray-400"
-                                    >
-                                        Cancel
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={handleVerificationSubmit}
-                                        disabled={!detailsChecked}
-                                        className={`px-4 py-2 rounded-md ${detailsChecked ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}
-                                    >
-                                        Proceed to Payment
-                                    </button>
-                                </div>
+
+
+                <EditCustomerModal
+                    isOpen={editModalOpen}
+                    onClose={closeEditModal}
+                    editFormData={editFormData}
+                    handleEditChange={handleEditChange}
+                    handleEditSubmit={handleEditSubmit}
+                    setPreviewFile={setPreviewFile}
+                    setPreviewType={setPreviewType}
+                    setShowModal={setShowModal}
+                />
+
+                <EditItrModal
+                    isOpen={itrEditModalOpen}
+                    onClose={closeItrEditModal}
+                    itrEditFormData={itrEditFormData}
+                    handleItrEditChange={handleItrEditChange}
+                    handleItrEditSubmit={handleItrEditSubmit}
+                />
+
+                <ViewCustomerModal
+                    isOpen={customerViewModalOpen}
+                    onClose={closeCustomerViewModal}
+                    customerViewData={customerViewData}
+                    openEditModal={openEditModal}
+                    closeCustomerViewModal={closeCustomerViewModal}
+                    setPreviewFile={setPreviewFile}
+                    setPreviewType={setPreviewType}
+                    setShowModal={setShowModal}
+                />
+
+                <ViewItrModal
+                    isOpen={itrViewModalOpen}
+                    onClose={closeItrViewModal}
+                    itrViewData={itrViewData}
+                    itrAttachments={itrAttachments}
+                    setPreviewFile={setPreviewFile}
+                    setPreviewType={setPreviewType}
+                    setShowModal={setShowModal}
+                />
+
+                {verificationModalOpen && (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
+                        <div className="bg-white rounded-lg p-6 w-full max-w-md">
+                            <h2 className="text-2xl font-semibold mb-4">Verify Details</h2>
+                            <p className="mb-4 text-gray-600">Please verify the customer details before proceeding to payment.</p>
+                            <div className="mb-4">
+                                <label className="flex items-center">
+                                    <input
+                                        type="checkbox"
+                                        checked={detailsChecked}
+                                        onChange={(e) => setDetailsChecked(e.target.checked)}
+                                        className="mr-2"
+                                    />
+                                    I have verified all the details
+                                </label>
+                            </div>
+                            <div className="flex justify-end gap-4">
+                                <button
+                                    type="button"
+                                    onClick={closeVerificationModal}
+                                    className="px-4 py-2 bg-gray-300 rounded-md hover:bg-gray-400"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleVerificationSubmit}
+                                    disabled={!detailsChecked}
+                                    className={`px-4 py-2 rounded-md ${detailsChecked ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}
+                                >
+                                    Proceed to Payment
+                                </button>
                             </div>
                         </div>
-                    )}
+                    </div>
+                )}
 
-                    <PaymentModal
-                        isOpen={paymentModalOpen}
-                        onClose={closePaymentModal}
-                        user={user}
-                        paymentAmount={paymentAmount}
-                        totalFees={totalFees}
-                        totalBaseCharges={totalBaseCharges}
-                        totalPenalties={totalPenalties}
-                        isCalculatingFees={isCalculatingFees}
-                        unpaidCustomers={unpaidCustomers}
-                        currentPaymentCustomer={currentPaymentCustomer}
-                        paymentMethod={paymentMethod}
-                        customerAsstYears={customerAsstYears}
-                        setPaymentMethod={setPaymentMethod}
-                        walletBalance={walletBalance}
-                        handlePaymentSubmit={handlePaymentSubmitWrapper}
-                    />
+                <PaymentModal
+                    isOpen={paymentModalOpen}
+                    onClose={closePaymentModal}
+                    user={user}
+                    paymentAmount={paymentAmount}
+                    totalFees={totalFees}
+                    totalBaseCharges={totalBaseCharges}
+                    totalPenalties={totalPenalties}
+                    isCalculatingFees={isCalculatingFees}
+                    unpaidCustomers={unpaidCustomers}
+                    currentPaymentCustomer={currentPaymentCustomer}
+                    paymentMethod={paymentMethod}
+                    customerAsstYears={customerAsstYears}
+                    setPaymentMethod={setPaymentMethod}
+                    walletBalance={walletBalance}
+                    handlePaymentSubmit={handlePaymentSubmitWrapper}
+                />
 
-                    <DocumentPreviewModal
-                        isOpen={showModal}
-                        onClose={() => setShowModal(false)}
-                        previewFile={previewFile}
-                        previewType={previewType}
-                    />
-                </div>
-
-
+                <DocumentPreviewModal
+                    isOpen={showModal}
+                    onClose={() => setShowModal(false)}
+                    previewFile={previewFile}
+                    previewType={previewType}
+                />
             </div>
         </div>
-
     );
 }

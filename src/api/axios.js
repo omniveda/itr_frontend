@@ -4,10 +4,10 @@ const API = axios.create({
   baseURL:
     process.env.NODE_ENV === "production"
       ? `${window.location.origin}/api`
-      : "http://85.217.170.83/api",
+      : "https://itrjainbandhutrust.com/api",
 
   withCredentials: true,
-  timeout: 10000, // 10 seconds timeout to prevent hanging requests
+  timeout: 30000, // 30 seconds timeout to prevent hanging requests during large data loads
 });
 
 // Request interceptor

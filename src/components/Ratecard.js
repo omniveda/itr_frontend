@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import API from '../api/axios';
-import { HiPencilSquare, HiTrash } from 'react-icons/hi2';
+import { HiPencilSquare, HiTrash, HiXMark } from 'react-icons/hi2';
 
 const Ratecard = () => {
     const [ratecards, setRatecards] = useState([]);
+    const [sortConfig, setSortConfig] = useState({ key: '', direction: '' });
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
     const [currentRatecard, setCurrentRatecard] = useState({
@@ -14,6 +15,35 @@ const Ratecard = () => {
         calendar_to: '',
         penalty_amount: '',
     });
+    const [currentPage, setCurrentPage] = useState(1);
+
+    const getPaginationRange = (current, total) => {
+        const delta = 2;
+        const range = [];
+        const rangeWithDots = [];
+        let l;
+
+        range.push(1);
+        for (let i = current - delta; i <= current + delta; i++) {
+            if (i < total && i > 1) {
+                range.push(i);
+            }
+        }
+        if (total > 1) range.push(total);
+
+        for (let i of range) {
+            if (l) {
+                if (i - l === 2) {
+                    rangeWithDots.push(l + 1);
+                } else if (i - l !== 1) {
+                    rangeWithDots.push('...');
+                }
+            }
+            rangeWithDots.push(i);
+            l = i;
+        }
+        return rangeWithDots;
+    };
 
     const incomeSlabOptions = [
         { value: '0 TO 3 LAC', label: '0 TO 3 LAC' },
@@ -122,10 +152,48 @@ const Ratecard = () => {
         }
     };
 
+    const sortedRatecards = React.useMemo(() => {
+        let sortableRatecards = [...ratecards];
+        if (sortConfig.key) {
+            sortableRatecards.sort((a, b) => {
+                let aValue = a[sortConfig.key];
+                let bValue = b[sortConfig.key];
+
+                if (typeof aValue === 'string') aValue = aValue.toLowerCase();
+                if (typeof bValue === 'string') bValue = bValue.toLowerCase();
+
+                if (aValue < bValue) {
+                    return sortConfig.direction === 'ascending' ? -1 : 1;
+                }
+                if (aValue > bValue) {
+                    return sortConfig.direction === 'ascending' ? 1 : -1;
+                }
+                return 0;
+            });
+        }
+        return sortableRatecards;
+    }, [ratecards, sortConfig]);
+
+    const requestSort = (key) => {
+        let direction = 'ascending';
+        if (sortConfig.key === key && sortConfig.direction === 'ascending') {
+            direction = 'descending';
+        }
+        setSortConfig({ key, direction });
+    };
+
+    const getSortIcon = (name) => {
+        if (sortConfig.key === name) {
+            return sortConfig.direction === 'ascending' ? <span className="ml-1">▲</span> : <span className="ml-1">▼</span>;
+        }
+        return <span className="ml-1 text-gray-300">⇅</span>;
+    };
+
+
     return (
-        <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-4">
+        <div className=" mx-auto pt-6 px-2 md:px-4">
             <div className="bg-white shadow rounded-lg p-6">
-                <div className="flex justify-between items-center mb-6">
+                <div className="sticky top-16 bg-white z-20 py-4 -mx-6 px-6 shadow-sm flex justify-between items-center mb-6">
                     <h2 className="text-xl font-semibold text-gray-800">Penalty Ratecard</h2>
                     <button
                         onClick={openCreateModal}
@@ -135,96 +203,192 @@ const Ratecard = () => {
                     </button>
                 </div>
 
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto max-h-[500px] overflow-y-auto custom-scrollbar border rounded-xl border-gray-100">
                     <table className="min-w-full divide-y divide-gray-200">
-                        <thead className="bg-gray-50">
-                            <tr>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Created At</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Income Slab</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">A. Y Year</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Calendar From</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Calendar To</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Penalty</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                        <thead className="sticky top-0 z-10 shadow-sm bg-gray-50">
+                            <tr className="bg-gray-50">
+                                <th
+                                    className="px-6 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider bg-gray-50 cursor-pointer hover:bg-gray-100 select-none"
+                                    onClick={() => requestSort('created_at')}
+                                >
+                                    Created At {getSortIcon('created_at')}
+                                </th>
+                                <th
+                                    className="px-6 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider bg-gray-50 cursor-pointer hover:bg-gray-100 select-none"
+                                    onClick={() => requestSort('income_slab')}
+                                >
+                                    Income Slab {getSortIcon('income_slab')}
+                                </th>
+                                <th
+                                    className="px-6 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider bg-gray-50 cursor-pointer hover:bg-gray-100 select-none"
+                                    onClick={() => requestSort('assessment_year')}
+                                >
+                                    A. Y Year {getSortIcon('assessment_year')}
+                                </th>
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider bg-gray-50">Calendar From</th>
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider bg-gray-50">Calendar To</th>
+                                <th
+                                    className="px-6 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider bg-gray-50 cursor-pointer hover:bg-gray-100 select-none"
+                                    onClick={() => requestSort('penalty_amount')}
+                                >
+                                    Penalty {getSortIcon('penalty_amount')}
+                                </th>
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider bg-gray-50">Status</th>
+                                <th className="px-6 py-3 text-left text-xs font-bold text-gray-600 uppercase tracking-wider bg-gray-50">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="bg-white divide-y divide-gray-200">
                             {ratecards.length === 0 ? (
                                 <tr>
-                                    <tr>
-                                        <td colSpan="8" className="px-6 py-4 text-center text-sm text-gray-500">
-                                            No penalties found.
-                                        </td>
-                                    </tr>
+                                    <td colSpan="8" className="px-6 py-4 text-center text-sm text-gray-500">
+                                        No penalties found.
+                                    </td>
                                 </tr>
                             ) : (
-                                ratecards.map((ratecard) => (
-                                    <tr key={ratecard.id} className="hover:bg-gray-50">
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                            {new Date(ratecard.created_at).toLocaleDateString()}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                                            {ratecard.income_slab}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                            {ratecard.assessment_year}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                            {new Date(ratecard.calendar_from).toLocaleDateString()}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                            {new Date(ratecard.calendar_to).toLocaleDateString()}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-red-600">
-                                            ₹{ratecard.penalty_amount}
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm">
-                                            <button
-                                                onClick={() => handleToggleStatus(ratecard)}
-                                                className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${ratecard.is_enabled ? 'bg-green-600' : 'bg-gray-200'}`}
-                                            >
-                                                <span
-                                                    aria-hidden="true"
-                                                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${ratecard.is_enabled ? 'translate-x-5' : 'translate-x-0'}`}
-                                                />
-                                            </button>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                            <div className="flex space-x-3">
+                                sortedRatecards
+                                    .slice((currentPage - 1) * 10, currentPage * 10)
+                                    .map((ratecard) => (
+                                        <tr key={ratecard.id} className="hover:bg-gray-50">
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                {new Date(ratecard.created_at).toLocaleDateString('en-GB')}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                                {ratecard.income_slab}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                {ratecard.assessment_year}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                {new Date(ratecard.calendar_from).toLocaleDateString('en-GB')}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                                {new Date(ratecard.calendar_to).toLocaleDateString('en-GB')}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-red-600">
+                                                ₹{ratecard.penalty_amount}
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm">
                                                 <button
-                                                    onClick={() => openEditModal(ratecard)}
-                                                    className="text-indigo-600 hover:text-indigo-900"
+                                                    onClick={() => handleToggleStatus(ratecard)}
+                                                    className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${ratecard.is_enabled ? 'bg-green-600' : 'bg-gray-200'}`}
                                                 >
-                                                    <HiPencilSquare className="h-5 w-5" />
+                                                    <span
+                                                        aria-hidden="true"
+                                                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${ratecard.is_enabled ? 'translate-x-5' : 'translate-x-0'}`}
+                                                    />
                                                 </button>
-                                                <button
-                                                    onClick={() => handleDelete(ratecard.id)}
-                                                    className="text-red-600 hover:text-red-900"
-                                                >
-                                                    <HiTrash className="h-5 w-5" />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                                                <div className="flex space-x-3">
+                                                    <button
+                                                        onClick={() => openEditModal(ratecard)}
+                                                        className="text-indigo-600 hover:text-indigo-900"
+                                                    >
+                                                        <HiPencilSquare className="h-5 w-5" />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleDelete(ratecard.id)}
+                                                        className="text-red-600 hover:text-red-900"
+                                                    >
+                                                        <HiTrash className="h-5 w-5" />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))
                             )}
                         </tbody>
                     </table>
                 </div>
+
+                {/* Pagination Controls */}
+                {ratecards.length > 10 && (
+                    <div className="flex items-center justify-between px-4 py-3 bg-white border-t border-gray-200 sm:px-6 mt-4 rounded-lg shadow-sm">
+                        <div className="flex justify-between flex-1 sm:hidden">
+                            <button
+                                onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                                disabled={currentPage === 1}
+                                className="relative inline-flex items-center px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50"
+                            >
+                                Previous
+                            </button>
+                            <button
+                                onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(ratecards.length / 10)))}
+                                disabled={currentPage === Math.ceil(ratecards.length / 10)}
+                                className="relative ml-3 inline-flex items-center px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50"
+                            >
+                                Next
+                            </button>
+                        </div>
+                        <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+                            <div>
+                                <p className="text-sm text-gray-700">
+                                    Showing <span className="font-medium">{(currentPage - 1) * 10 + 1}</span> to{' '}
+                                    <span className="font-medium">
+                                        {Math.min(currentPage * 10, ratecards.length)}
+                                    </span>{' '}
+                                    of <span className="font-medium">{ratecards.length}</span> results
+                                </p>
+                            </div>
+                            <div>
+                                <nav className="relative z-0 inline-flex rounded-md shadow-sm -space-x-px" aria-label="Pagination">
+                                    <button
+                                        onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                                        disabled={currentPage === 1}
+                                        className="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50"
+                                    >
+                                        <span className="sr-only">Previous</span>
+                                        <i className="fas fa-chevron-left h-5 w-5 flex items-center justify-center"></i>
+                                    </button>
+
+                                    {getPaginationRange(currentPage, Math.ceil(ratecards.length / 10)).map((page, index) => (
+                                        <button
+                                            key={index}
+                                            onClick={() => typeof page === 'number' && setCurrentPage(page)}
+                                            className={`relative inline-flex items-center px-4 py-2 border text-sm font-medium ${currentPage === page
+                                                ? 'z-10 bg-purple-50 border-purple-500 text-purple-600'
+                                                : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50'
+                                                } ${typeof page !== 'number' ? 'cursor-default' : 'cursor-pointer'}`}
+                                        >
+                                            {page}
+                                        </button>
+                                    ))}
+
+                                    <button
+                                        onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(ratecards.length / 10)))}
+                                        disabled={currentPage === Math.ceil(ratecards.length / 10)}
+                                        className="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50"
+                                    >
+                                        <span className="sr-only">Next</span>
+                                        <i className="fas fa-chevron-right h-5 w-5 flex items-center justify-center"></i>
+                                    </button>
+                                </nav>
+                            </div>
+                        </div>
+                    </div>
+                )}
             </div>
 
             {isModalOpen && (
                 <div className="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
                     <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-                        <div className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" onClick={() => setIsModalOpen(false)}></div>
+                        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm duration-300 bg-opacity-75 transition-opacity" onClick={() => setIsModalOpen(false)}></div>
                         <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
                         <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
                             <form onSubmit={handleSubmit}>
-                                <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-                                    <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4" id="modal-title">
+                                <div className="relative">
+                                    <h3 className="text-2xl leading-6 font-medium text-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4 bg-[#7A306D] mb-4" id="modal-title">
                                         {isEditing ? 'Edit Penalty' : 'Create New Penalty'}
                                     </h3>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsModalOpen(false)}
+                                        className="absolute top-4 right-4 text-white/80 hover:text-white transition-colors"
+                                    >
+                                        <HiXMark className="h-6 w-6" />
+                                    </button>
+                                </div>
+                                <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
                                     <div className="space-y-4">
                                         <div>
                                             <label className="block text-sm font-medium text-gray-700">Income Slab</label>

@@ -122,7 +122,43 @@ export const toggleCAStatus = async (caId) => {
 };
 
 export const updateAgent = async (agentId, agentData) => {
-  const response = await axios.put(`/superadmin/agents/${agentId}`, agentData);
+  const formData = new FormData();
+  Object.keys(agentData).forEach(key => {
+    // Only append if value is not null/undefined
+    if (agentData[key] !== null && agentData[key] !== undefined) {
+      formData.append(key, agentData[key]);
+    }
+  });
+
+  const response = await axios.put(`/superadmin/agents/${agentId}`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+  return response.data;
+};
+
+export const updateCustomer = async (customerId, customerData) => {
+  const formData = new FormData();
+  Object.keys(customerData).forEach(key => {
+    if (customerData[key] !== null && customerData[key] !== undefined) {
+      if (key === 'profile_photo' || key.startsWith('attachments_')) {
+        if (customerData[key] instanceof File) {
+          formData.append(key, customerData[key]);
+        } else {
+          formData.append(key, customerData[key]);
+        }
+      } else {
+        formData.append(key, customerData[key]);
+      }
+    }
+  });
+
+  const response = await axios.put(`/superadmin/customers/${customerId}`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
   return response.data;
 };
 
@@ -309,5 +345,21 @@ export const undoRejectITR = async (itrId) => {
 
 export const getITRHistory = async (itrId) => {
   const response = await axios.get(`/payment/itr-history/${itrId}`);
+  return response.data;
+};
+
+export const updateITR = async (itrId, data) => {
+  const response = await axios.put(`/superadmin/itrs/${itrId}`, data);
+  return response.data;
+};
+
+export const importAgents = async (file) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await axios.post('/superadmin/import-agents', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
   return response.data;
 };

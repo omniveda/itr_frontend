@@ -1,12 +1,43 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useContext } from 'react';
 import { getCustomersITR } from '../api/subadmin';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { AuthContext } from '../context/AuthContext';
 
 export default function SubadminReports() {
   const [itrs, setItrs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const { isCollapsed } = useContext(AuthContext);
+
+  const getPaginationRange = (current, total) => {
+    const delta = 2;
+    const range = [];
+    const rangeWithDots = [];
+    let l;
+
+    range.push(1);
+    for (let i = current - delta; i <= current + delta; i++) {
+      if (i < total && i > 1) {
+        range.push(i);
+      }
+    }
+    if (total > 1) range.push(total);
+
+    for (let i of range) {
+      if (l) {
+        if (i - l === 2) {
+          rangeWithDots.push(l + 1);
+        } else if (i - l !== 1) {
+          rangeWithDots.push('...');
+        }
+      }
+      rangeWithDots.push(i);
+      l = i;
+    }
+    return rangeWithDots;
+  };
 
   useEffect(() => {
     fetchData();
@@ -52,7 +83,7 @@ export default function SubadminReports() {
     // Add subtitle and date
     doc.setFontSize(11);
     doc.setTextColor(100);
-    doc.text(`Generated on: ${new Date().toLocaleString()}`, 14, 30);
+    doc.text(`Generated on: ${new Date().toLocaleDateString('en-GB')}`, 14, 30);
     doc.text(`Total Records: ${filteredItrs.length}`, 14, 37);
 
     // Prepare table data
@@ -64,7 +95,7 @@ export default function SubadminReports() {
       itr.mobile_no,
       itr.status || 'Pending',
       itr.asst_year,
-      new Date(itr.created_at).toLocaleDateString()
+      new Date(itr.created_at).toLocaleDateString('en-GB')
     ]);
 
     // Generate table
@@ -101,7 +132,7 @@ export default function SubadminReports() {
   };
 
   return (
-    <div className="block font-sans bg-gray-50/50 min-h-screen ml-64 pt-20 pb-10 px-8">
+    <div className={`block font-sans bg-gray-50/50 min-h-screen ${isCollapsed ? 'md:ml-20' : 'md:ml-64'} pt-20 pb-10 px-8 transition-all-300`}>
       <div className="max-w-7xl mx-auto space-y-10">
 
         {/* Header Section */}
@@ -145,7 +176,10 @@ export default function SubadminReports() {
                 placeholder="Search by name, PAN or mobile..."
                 className="w-full pl-12 pr-6 py-4 bg-white border border-gray-200 rounded-2xl text-sm font-bold text-gray-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all shadow-sm"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setCurrentPage(1);
+                }}
               />
             </div>
           </div>
@@ -165,46 +199,110 @@ export default function SubadminReports() {
                 <p className="text-gray-400 text-sm font-medium mt-1">Try adjusting your search filters or check back later.</p>
               </div>
             ) : (
-              <table className="w-full">
-                <thead>
-                  <tr className="bg-white">
-                    <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">#</th>
-                    <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Customer Details</th>
-                    <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Identity</th>
-                    <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Status</th>
-                    <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Period</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50/50">
-                  {filteredItrs.map((itr, index) => (
-                    <tr key={itr.itr_id} className="hover:bg-indigo-50/20 transition-colors group">
-                      <td className="px-10 py-6 whitespace-nowrap">
-                        <span className="text-xs font-black text-gray-400">{(index + 1).toString().padStart(2, '0')}</span>
-                      </td>
-                      <td className="px-10 py-6 whitespace-nowrap">
-                        <div className="text-sm font-black text-gray-800">{itr.name}</div>
-                        <div className="text-xs font-bold text-gray-400 flex items-center gap-1.5 mt-0.5">
-                          <i className="fas fa-phone-alt scale-75"></i>
-                          {itr.mobile_no}
-                        </div>
-                      </td>
-                      <td className="px-10 py-6 whitespace-nowrap">
-                        <div className="flex flex-col">
-                          <span className="text-[10px] font-black text-gray-300 uppercase tracking-tighter mb-0.5">PAN Number</span>
-                          <span className="text-sm font-black text-gray-700 font-mono tracking-wider">{itr.pan_number || 'N/A'}</span>
-                        </div>
-                      </td>
-                      <td className="px-10 py-6 whitespace-nowrap">
-                        <StatusBadge status={itr.status} />
-                      </td>
-                      <td className="px-10 py-6 whitespace-nowrap">
-                        <div className="text-sm font-black text-gray-800">{itr.asst_year}</div>
-                        <div className="text-[10px] font-bold text-gray-400 uppercase">{new Date(itr.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</div>
-                      </td>
+              <>
+                <table className="w-full">
+                  <thead>
+                    <tr className="bg-white">
+                      <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">#</th>
+                      <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Customer Details</th>
+                      <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Identity</th>
+                      <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Status</th>
+                      <th className="px-10 py-6 text-left text-xs font-black text-gray-400 uppercase tracking-widest border-b border-gray-50">Period</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50/50">
+                    {filteredItrs
+                      .slice((currentPage - 1) * 10, currentPage * 10)
+                      .map((itr, index) => (
+                        <tr key={itr.itr_id} className="hover:bg-indigo-50/20 transition-colors group">
+                          <td className="px-10 py-6 whitespace-nowrap">
+                            <span className="text-xs font-black text-gray-400">{((currentPage - 1) * 10 + index + 1).toString().padStart(2, '0')}</span>
+                          </td>
+                          <td className="px-10 py-6 whitespace-nowrap">
+                            <div className="text-sm font-black text-gray-800">{itr.name}</div>
+                            <div className="text-xs font-bold text-gray-400 flex items-center gap-1.5 mt-0.5">
+                              <i className="fas fa-phone-alt scale-75"></i>
+                              {itr.mobile_no}
+                            </div>
+                          </td>
+                          <td className="px-10 py-6 whitespace-nowrap">
+                            <div className="flex flex-col">
+                              <span className="text-[10px] font-black text-gray-300 uppercase tracking-tighter mb-0.5">PAN Number</span>
+                              <span className="text-sm font-black text-gray-700 font-mono tracking-wider">{itr.pan_number || 'N/A'}</span>
+                            </div>
+                          </td>
+                          <td className="px-10 py-6 whitespace-nowrap">
+                            <StatusBadge status={itr.status} />
+                          </td>
+                          <td className="px-10 py-6 whitespace-nowrap">
+                            <div className="text-sm font-black text-gray-800">{itr.asst_year}</div>
+                            <div className="text-[10px] font-bold text-gray-400 uppercase">{new Date(itr.created_at).toLocaleDateString('en-GB')}</div>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+
+                {/* Pagination Controls */}
+                <div className="px-10 py-10 flex items-center justify-between border-t border-gray-50 bg-gray-50/20">
+                  <div className="flex-1 flex justify-between sm:hidden">
+                    <button
+                      onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                      disabled={currentPage === 1}
+                      className="relative inline-flex items-center px-6 py-3 border border-gray-200 text-xs font-black uppercase tracking-widest rounded-2xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-30 transition-all active:scale-95 shadow-sm"
+                    >
+                      Prev
+                    </button>
+                    <button
+                      onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filteredItrs.length / 10)))}
+                      disabled={currentPage === Math.ceil(filteredItrs.length / 10) || filteredItrs.length === 0}
+                      className="ml-3 relative inline-flex items-center px-6 py-3 border border-gray-200 text-xs font-black uppercase tracking-widest rounded-2xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-30 transition-all active:scale-95 shadow-sm"
+                    >
+                      Next
+                    </button>
+                  </div>
+                  <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-xs text-gray-400 font-black uppercase tracking-widest">
+                        Showing <span className="text-indigo-600">{(currentPage - 1) * 10 + 1}</span> - <span className="text-indigo-600">{Math.min(currentPage * 10, filteredItrs.length)}</span> of{' '}
+                        <span className="text-gray-900">{filteredItrs.length}</span> results
+                      </p>
+                    </div>
+                    <nav className="relative z-0 inline-flex gap-2" aria-label="Pagination">
+                      <button
+                        onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                        disabled={currentPage === 1}
+                        className="relative inline-flex items-center px-4 py-3 rounded-2xl border border-gray-100 bg-white text-gray-500 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600 disabled:opacity-30 disabled:hover:bg-white disabled:hover:border-gray-100 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                      >
+                        <i className="fas fa-chevron-left text-xs"></i>
+                      </button>
+
+                      {getPaginationRange(currentPage, Math.ceil(filteredItrs.length / 10)).map((page, index) => (
+                        <button
+                          key={index}
+                          onClick={() => typeof page === 'number' && setCurrentPage(page)}
+                          className={`relative inline-flex items-center px-5 py-3 rounded-2xl text-xs font-black tracking-widest transition-all duration-300 min-w-[48px] justify-center ${currentPage === page
+                            ? 'z-10 bg-indigo-600 text-white shadow-xl shadow-indigo-100 scale-110'
+                            : page === '...'
+                              ? 'text-gray-400 cursor-default'
+                              : 'bg-white border border-gray-100 text-gray-500 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600 shadow-sm active:scale-90'
+                            }`}
+                        >
+                          {page}
+                        </button>
+                      ))}
+
+                      <button
+                        onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filteredItrs.length / 10)))}
+                        disabled={currentPage === Math.ceil(filteredItrs.length / 10) || filteredItrs.length === 0}
+                        className="relative inline-flex items-center px-4 py-3 rounded-2xl border border-gray-100 bg-white text-gray-500 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600 disabled:opacity-30 disabled:hover:bg-white disabled:hover:border-gray-100 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                      >
+                        <i className="fas fa-chevron-right text-xs"></i>
+                      </button>
+                    </nav>
+                  </div>
+                </div>
+              </>
             )}
           </div>
         </div>

@@ -1,11 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
+import { useLocation } from 'react-router-dom';
 
 import ViewCustomerModal from '../components/modals/ViewCustomerModal';
 import EditCustomerModal from '../components/modals/EditCustomerModal';
 import { getCustomersITR, toggleAgentEdit, getAllCAs, assignCAtoITR, updateCustomerBySubadmin, takeITR, rejectITR, getTakenITRs, getRejectedITRs, getITRHistory, getITRFlowHistory } from '../api/subadmin';
-import { updateCustomer } from '../api/customer';
+import { updateCustomer, importCustomers } from '../api/customer';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
-import { FaDownload } from "react-icons/fa";
+import { FaDownload, FaSortAmountDown, FaSortAmountUp } from "react-icons/fa";
+import { AuthContext } from '../context/AuthContext';
+import { IoMdClose } from 'react-icons/io';
 
 export default function SubadminCustomers() {
   const [data, setData] = useState([]);
@@ -41,6 +44,41 @@ export default function SubadminCustomers() {
   const [showITRFlowModal, setShowITRFlowModal] = useState(false);
   const [selectedITRFlow, setSelectedITRFlow] = useState(null);
   const [itrFlowHistory, setItrFlowHistory] = useState(null);
+  const [sortOrder, setSortOrder] = useState('desc'); // 'asc' or 'desc'
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importFile, setImportFile] = useState(null);
+  const [importing, setImporting] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [localSearchQuery, setLocalSearchQuery] = useState('');
+  const { isCollapsed } = useContext(AuthContext);
+
+  const getPaginationRange = (current, total) => {
+    const delta = 2;
+    const range = [];
+    const rangeWithDots = [];
+    let l;
+
+    range.push(1);
+    for (let i = current - delta; i <= current + delta; i++) {
+      if (i < total && i > 1) {
+        range.push(i);
+      }
+    }
+    if (total > 1) range.push(total);
+
+    for (let i of range) {
+      if (l) {
+        if (i - l === 2) {
+          rangeWithDots.push(l + 1);
+        } else if (i - l !== 1) {
+          rangeWithDots.push('...');
+        }
+      }
+      rangeWithDots.push(i);
+      l = i;
+    }
+    return rangeWithDots;
+  };
 
   useEffect(() => {
     const fetchData = async () => {
@@ -78,11 +116,35 @@ export default function SubadminCustomers() {
     return () => clearInterval(interval); // Cleanup on unmount
   }, [selectedFilter]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [localSearchQuery, selectedFilter]);
+
+  const location = useLocation();
+
+  useEffect(() => {
+    if (location.state && location.state.openViewModal && location.state.customerData) {
+      setSelectedCustomer(location.state.customerData);
+      setIsViewModalOpen(true);
+      // Clear navigation state to prevent re-opening on refresh
+      window.history.replaceState({}, document.title);
+    }
+  }, [location.state]);
+
   console.log('Fetched customers ITR data:', data);
 
   const getIsTakenByMe = (row) => takenItrs.some(ti => ti.itr_id === (row.itr_id || row.id));
 
   const filteredData = data.filter(row => {
+    // Search filter
+    const searchLow = localSearchQuery.toLowerCase();
+    const matchesSearch = !localSearchQuery ||
+      (row.name && row.name.toLowerCase().includes(searchLow)) ||
+      (row.pan_number && row.pan_number.toLowerCase().includes(searchLow)) ||
+      (row.mobile_no && row.mobile_no.toLowerCase().includes(searchLow));
+
+    if (!matchesSearch) return false;
+
     const isTakenByMe = getIsTakenByMe(row);
 
     // Check flow permissions for the current row status
@@ -105,6 +167,18 @@ export default function SubadminCustomers() {
       return row.status === selectedFilter && isTakenByMe;
     }
     return row.status === selectedFilter;
+  }).sort((a, b) => {
+    const dateA = new Date(a.snapshot_date || 0);
+    const dateB = new Date(b.snapshot_date || 0);
+    return sortOrder === 'asc' ? dateA - dateB : dateB - dateA;
+  });
+
+  const filteredRejectedData = rejectedData.filter(row => {
+    const s = localSearchQuery.toLowerCase();
+    return !localSearchQuery ||
+      (row.name && row.name.toLowerCase().includes(s)) ||
+      (row.pan_number && row.pan_number.toLowerCase().includes(s)) ||
+      (row.mobile_no && row.mobile_no.toLowerCase().includes(s));
   });
 
   if (loading) return <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16 p-5">Loading...</div>;
@@ -115,14 +189,14 @@ export default function SubadminCustomers() {
     'name', 'father_name', 'dob', 'pan_number', 'adhar_number', 'account_number', 'bank_name', 'ifsc_code',
     'tds_amount', 'itr_password', 'asst_year_3yr', 'income_type', 'mobile_no', 'mail_id', 'filling_type',
     'last_ay_income', 'profile_photo', 'user_id', 'password', 'attachments_1', 'attachments_2', 'attachments_3',
-    'attachments_4', 'attachments_5', 'file_charge', 'apply_date', 'updated_date', 'income_slab', 'comment_box', 'customer_type'
+    'attachments_4', 'attachments_5', 'attachments_6', 'file_charge', 'apply_date', 'updated_date', 'income_slab', 'comment_box', 'customer_type'
   ];
 
   // Filter fields based on permissions
   const allowedCustomerFields = customerFields.filter(field => permissions[field] === 1);
 
   // ITR fields (assuming all are shown)
-  const itrFields = ['asst_year', 'pan_number', 'name', 'agentedit'];
+  const itrFields = ['time', 'asst_year', 'pan_number', 'name', 'status'];
 
   const handleTakeITR = async (itrId) => {
     if (!window.confirm('Are you sure you want to take this ITR?')) return;
@@ -157,7 +231,27 @@ export default function SubadminCustomers() {
   };
 
   const handleEditChange = (e) => {
-    const { name, value } = e.target;
+    let { name, value, type, files } = e.target;
+
+    if (type === 'file') {
+      value = files[0];
+    } else {
+      // Input Validation
+      if (name === 'name' || name === 'father_name') {
+        value = value.replace(/[^a-zA-Z\s]/g, '');
+      } else if (name === 'pan_number') {
+        value = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+      } else if (name === 'ifsc_code') {
+        value = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11);
+      } else if (name === 'adhar_number') {
+        value = value.replace(/[^0-9]/g, '').slice(0, 12);
+      } else if (name === 'mobile_no') {
+        value = value.replace(/[^0-9]/g, '').slice(0, 10);
+      } else if (name === 'account_number') {
+        value = value.replace(/[^0-9]/g, '');
+      }
+    }
+
     setEditFormData(prev => ({
       ...prev,
       [name]: value
@@ -171,6 +265,7 @@ export default function SubadminCustomers() {
     }
     try {
       // Call the update customer API for subadmin using itr_id (snapshot update)
+      // The API function updateCustomerBySubadmin handles FormData if files are present.
       await updateCustomerBySubadmin(editFormData.itr_id, editFormData);
       console.log("Subadmin customer snapshot updated");
       // Refresh data
@@ -199,11 +294,59 @@ export default function SubadminCustomers() {
     }
   };
 
+  const handleImportSubmit = async (e) => {
+    e.preventDefault();
+    if (!importFile) return alert('Please select a CSV file');
+
+    setImporting(true);
+    try {
+      const result = await importCustomers(importFile);
+      alert(`Import completed!\nSuccess: ${result.summary.success}\nFailed: ${result.summary.failed}`);
+      if (result.summary.details.length > 0) {
+        console.table(result.summary.details);
+      }
+      setIsImportModalOpen(false);
+      setImportFile(null);
+      // Refresh data
+      const customersResult = await getCustomersITR();
+      setData(customersResult.data);
+    } catch (error) {
+      console.error('Import error:', error);
+      alert(error.message || 'Import failed');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const downloadTemplate = () => {
+    const csvContent = "name,mobile_no,mail_id,pan_number,income_slab,father_name,dob,account_number,bank_name,ifsc_code\nJohn Doe,9876543210,john@example.com,ABCDE1234F,5L-10L,James Doe,1985-07-15,1234567890,SBI,SBIN0001";
+    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'itr_customer_import_template.csv';
+    a.click();
+    window.URL.revokeObjectURL(url);
+  };
+
+  const handleRefresh = async () => {
+    try {
+      const result = await getCustomersITR();
+      setData(result.data);
+      if (selectedCustomer) {
+        const updated = result.data.find(c => (c.itr_id === (selectedCustomer.itr_id || selectedCustomer.id)) || (c.id === (selectedCustomer.itr_id || selectedCustomer.id)));
+        if (updated) setSelectedCustomer(updated);
+      }
+    } catch (err) {
+      console.error('Error refreshing data:', err);
+    }
+  };
+
   const PaymentHistoryModal = ({ isOpen, onClose, historyData, loading }) => {
     if (!isOpen) return null;
 
     return (
-      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60]">
+      <div className="fixed inset-0 px-2 bg-black/60 backdrop-blur-sm transition-opacity duration-300 flex items-center justify-center z-[60]">
         <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden">
           <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
             <div>
@@ -250,7 +393,7 @@ export default function SubadminCustomers() {
                             {item.type === 'payment' ? (item.amount > 0 ? 'Payment Received' : 'Payment Status') : 'Rejection Recorded'}
                           </span>
                           <span className="text-xs text-gray-500">
-                            {new Date(item.created_at).toLocaleString()}
+                            {new Date(item.created_at).toLocaleDateString('en-GB')}
                           </span>
                         </div>
 
@@ -318,58 +461,52 @@ export default function SubadminCustomers() {
 
 
   return (
-    <div className="block font-sans bg-purple-100 pt-20 min-h-screen ml-64">
-      <div className="max-w-7xl mx-auto p-5">
-        <div className="bg-white p-6 rounded-xl shadow-lg">
-          <div className="text-xl text-gray-800 mb-5 flex items-center gap-2.5">
+    <div className={`block font-sans bg-purple-100 pt-20 min-h-screen ${isCollapsed ? 'md:ml-20' : 'md:ml-64'} transition-all-300`}>
+      <div className="max-w-7xl mx-auto p-2 md:p-5">
+        <div className="bg-white p-4 md:p-6 rounded-xl shadow-lg">
+          <div className="text-xl text-gray-800 mb-5 flex flex-wrap items-center gap-2 md:gap-2.5">
             <i className="fas fa-users"></i>
             ITR Management
 
             {flowPermissions.pending !== 0 && (
-              <div onClick={() => setSelectedFilter('All')} className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
-                <div className="text-white text-sm">Total ITR</div>
-                <div className="text-3xl font-bold text-white mb-1">
+              <div onClick={() => { setSelectedFilter('All'); setCurrentPage(1); }} className={`bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-4 py-0 gap-2 rounded-xl transition-all duration-300 ease-in-out cursor-pointer hover:-translate-y-1 hover:shadow-2xl ${selectedFilter === 'All' ? '-translate-y-1 shadow-2xl ring-2 ring-white scale-105' : 'shadow-lg'}`}>
+                <div className="text-white text-sm font-bold">ITR</div>
+                <div className="text-2xl font-black text-white">
                   {data.filter(itr => itr.status === 'Pending' || itr.status === "Rejected").length}
                 </div>
               </div>
             )}
             {flowPermissions.in_progress !== 0 && (
-              <div onClick={() => setSelectedFilter('In Progress')} className="bg-orange-600 ring-2 ring-orange-400 hover:bg-orange-700 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
-                <div className="text-white text-sm">In Progress</div>
-                <div className="text-3xl font-bold text-white mb-1">
+              <div onClick={() => { setSelectedFilter('In Progress'); setCurrentPage(1); }} className={`bg-orange-600 hover:bg-orange-700 flex items-center px-4 py-0 gap-2 rounded-xl transition-all duration-300 ease-in-out cursor-pointer hover:-translate-y-1 hover:shadow-2xl ${selectedFilter === 'In Progress' ? '-translate-y-1 shadow-2xl ring-2 ring-white scale-105' : 'shadow-lg'}`}>
+                <div className="text-white text-sm font-bold">In Progress</div>
+                <div className="text-2xl font-black text-white">
                   {data.filter(itr => itr.status === 'In Progress' && getIsTakenByMe(itr)).length}
                 </div>
               </div>
             )}
-            <div onClick={() => setSelectedFilter('Filled')} className="bg-purple-600 ring-2 ring-purple-400 hover:bg-purple-700 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-              <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
-              <div className="text-white text-sm">Filled</div>
-              <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'Filled' && getIsTakenByMe(itr)).length}</div>
+            <div onClick={() => { setSelectedFilter('Filled'); setCurrentPage(1); }} className={`bg-purple-600 hover:bg-purple-700 flex items-center px-4 py-0 gap-2 rounded-xl transition-all duration-300 ease-in-out cursor-pointer hover:-translate-y-1 hover:shadow-2xl ${selectedFilter === 'Filled' ? '-translate-y-1 shadow-2xl ring-2 ring-white scale-105' : 'shadow-lg'}`}>
+              <div className="text-white text-sm font-bold">Filled</div>
+              <div className="text-2xl font-black text-white">{data.filter(itr => itr.status === 'Filled' && getIsTakenByMe(itr)).length}</div>
             </div>
             {flowPermissions.e_verification !== 0 && (
-              <div onClick={() => setSelectedFilter('E-verification')} className="bg-[#00BCD4] ring-2 ring-cyan-400 hover:bg-cyan-600 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
-                <div className="text-white text-sm">E-verification</div>
-                <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'E-verification' && getIsTakenByMe(itr)).length}</div>
+              <div onClick={() => { setSelectedFilter('E-verification'); setCurrentPage(1); }} className={`bg-[#00BCD4] hover:bg-cyan-600 flex items-center px-4 py-0 gap-2 rounded-xl transition-all duration-300 ease-in-out cursor-pointer hover:-translate-y-1 hover:shadow-2xl ${selectedFilter === 'E-verification' ? '-translate-y-1 shadow-2xl ring-2 ring-white scale-105' : 'shadow-lg'}`}>
+                <div className="text-white text-sm font-bold">E-verification</div>
+                <div className="text-2xl font-black text-white">{data.filter(itr => itr.status === 'E-verification' && getIsTakenByMe(itr)).length}</div>
               </div>
             )}
             {flowPermissions.completed !== 0 && (
-              <div onClick={() => setSelectedFilter('Completed')} className="bg-green-600 ring-2 ring-green-400 hover:bg-green-700 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
-                <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
-                <div className="text-white text-sm">Completed</div>
-                <div className="text-3xl font-bold text-white mb-1">{data.filter(itr => itr.status === 'Completed' && getIsTakenByMe(itr)).length}</div>
+              <div onClick={() => { setSelectedFilter('Completed'); setCurrentPage(1); }} className={`bg-green-600 hover:bg-green-700 flex items-center px-4 py-0 gap-2 rounded-xl transition-all duration-300 ease-in-out cursor-pointer hover:-translate-y-1 hover:shadow-2xl ${selectedFilter === 'Completed' ? '-translate-y-1 shadow-2xl ring-2 ring-white scale-105' : 'shadow-lg'}`}>
+                <div className="text-white text-sm font-bold">Completed</div>
+                <div className="text-2xl font-black text-white">{data.filter(itr => itr.status === 'Completed' && getIsTakenByMe(itr)).length}</div>
               </div>
             )}
             {flowPermissions.rejected !== 0 && (
               <div
-                onClick={() => setSelectedFilter('Rejected')}
-                className="relative group bg-red-600 ring-2 ring-red-400 hover:bg-red-700 flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl"
+                onClick={() => { setSelectedFilter('Rejected'); setCurrentPage(1); }}
+                className={`relative group bg-red-600 hover:bg-red-700 flex items-center px-4 py-0 gap-2 rounded-xl transition-all duration-300 ease-in-out cursor-pointer hover:-translate-y-1 hover:shadow-2xl ${selectedFilter === 'Rejected' ? '-translate-y-1 shadow-2xl ring-2 ring-white scale-105' : 'shadow-lg'}`}
               >
-                <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
-                <div className="text-white text-sm">Rejected</div>
-                <div className="text-3xl font-bold text-white mb-1">{rejectedData.length}</div>
+                <div className="text-white text-sm font-bold">Rejected</div>
+                <div className="text-2xl font-black text-white">{rejectedData.length}</div>
                 <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 hidden group-hover:block bg-gray-900/90 text-white text-[10px] py-1.5 px-3 rounded-lg whitespace-nowrap backdrop-blur-sm border border-white/10 shadow-xl z-50">
                   <div className="relative">
                     All the past record of the rejection made by you
@@ -378,180 +515,105 @@ export default function SubadminCustomers() {
                 </div>
               </div>
             )}
-            <div className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
+            {/* <div className="bg-[#7A306D] hover:bg-[#AF83A7] flex items-center px-2 gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl">
               <div className="text-4xl mb-1 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
               <div className="text-white text-sm">CA</div>
               <div className="text-3xl font-bold text-white mb-1">{caList.length}</div>
+            </div> */}
+
+            {/* Bulk Import Button */}
+            {/* Local Search Input */}
+            <div className="flex-1 max-w-md ml-auto">
+              <div className="relative group">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-purple-400 group-focus-within:text-purple-600 transition-colors">
+                  <i className="fas fa-search text-xs"></i>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Search locally (Name, PAN, Mobile)..."
+                  value={localSearchQuery}
+                  onChange={(e) => setLocalSearchQuery(e.target.value)}
+                  className="block w-full pl-10 pr-4 py-2 border border-purple-100 rounded-xl leading-5 bg-purple-50/50 placeholder-purple-300 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent sm:text-sm transition-all shadow-sm font-medium"
+                />
+              </div>
             </div>
           </div>
-          <div className="overflow-x-auto">
-            <table className="min-w-full bg-white border border-gray-300 shadow-md rounded-lg overflow-hidden">
-              <thead className="bg-gray-50">
-                <tr className="bg-gray-100">
+
+          <div className="mb-4 flex items-center justify-between bg-purple-50 p-2 rounded-lg border border-purple-100">
+            <div className="text-[10px] font-bold text-purple-700 uppercase tracking-widest flex items-center gap-2">
+              <i className="fas fa-filter text-purple-400 text-xs"></i>
+              Active View: <span className="bg-purple-600 text-white px-2 py-0.5 rounded shadow-sm">{selectedFilter}</span>
+            </div>
+            <div className="text-[10px] font-bold text-gray-500 uppercase tracking-widest flex items-center gap-2">
+              <i className="fas fa-search-plus text-gray-400 text-xs shadow-sm"></i>
+              Results: <span className="text-purple-700 bg-white px-2 py-0.5 rounded shadow-sm">{(selectedFilter === 'Rejected' ? filteredRejectedData : filteredData).length}</span>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto max-h-[600px] overflow-y-auto custom-scrollbar">
+            <table className="min-w-full bg-white border border-gray-300 shadow-md rounded-lg">
+              <thead className="sticky top-0 z-10 shadow-sm">
+                <tr className="bg-gray-100 font-bold border-b border-gray-200">
                   {selectedFilter === 'Rejected' ? (
                     <>
-                      <th className="py-2 px-4 border-b text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">ITR ID</th>
-                      <th className="py-2 px-4 border-b text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Customer Name</th>
-                      <th className="py-2 px-4 border-b text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">PAN Number</th>
-                      <th className="py-2 px-4 border-b text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Asst. Year</th>
-                      <th className="py-2 px-4 border-b text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Rejection Reason</th>
-                      <th className="py-2 px-4 border-b text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
+                      <th className="py-2 px-4 border-b text-left text-xs font-semibold text-gray-800 uppercase tracking-wider bg-gray-100">ITR ID</th>
+                      <th className="py-2 px-4 border-b text-left text-xs font-semibold text-gray-800 uppercase tracking-wider bg-gray-100">Customer Name</th>
+                      <th className="py-2 px-4 border-b text-left text-xs font-semibold text-gray-800 uppercase tracking-wider bg-gray-100">PAN Number</th>
+                      <th className="py-2 px-4 border-b text-left text-xs font-semibold text-gray-800 uppercase tracking-wider bg-gray-100">Asst. Year</th>
+                      <th className="py-2 px-4 border-b text-left text-xs font-semibold text-gray-800 uppercase tracking-wider bg-gray-100">Rejection Reason</th>
+                      <th className="py-2 px-4 border-b text-left text-xs font-semibold text-gray-800 uppercase tracking-wider bg-gray-100">Actions</th>
                     </>
                   ) : (
                     <>
                       {itrFields.map(field => (
-                        <th key={field} className="py-2 px-4 border-b text-left">{field.charAt(0).toUpperCase() + field.slice(1).toLowerCase()}</th>
+                        <th key={field} className="py-2 px-4 border-b text-left bg-gray-100">
+                          {field === 'time' ? (
+                            <div
+                              className="flex items-center gap-2 cursor-pointer hover:text-purple-600 transition-colors"
+                              onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
+                            >
+                              TIME
+                              {sortOrder === 'asc' ? <FaSortAmountUp /> : <FaSortAmountDown />}
+                            </div>
+                          ) : (
+                            field.charAt(0).toUpperCase() + field.slice(1).toLowerCase()
+                          )}
+                        </th>
                       ))}
-                      <th className="py-2 px-4 border-b text-left">Assigned CA</th>
-                      <th className="py-2 px-4 border-b text-left">Actions</th>
+                      <th className="py-2 px-4 border-b text-left bg-gray-100">Assigned CA</th>
+                      <th className="py-2 px-4 border-b text-left bg-gray-100">Actions</th>
                     </>
                   )}
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
                 {selectedFilter === 'Rejected' ? (
-                  rejectedData.map((row, index) => (
-                    <tr key={index} className="hover:bg-red-50 transition-colors duration-150 group">
-                      <td className="py-2 px-4 border-b text-sm font-medium">#{row.itr_id}</td>
-                      <td className="py-2 px-4 border-b text-sm">{row.name}</td>
-                      <td className="py-2 px-4 border-b text-sm font-mono">{row.pan_number}</td>
-                      <td className="py-2 px-4 border-b text-sm">{row.asst_year}</td>
-                      <td className="py-2 px-4 border-b text-sm">
-                        <div className="flex flex-col gap-1.5">
-                          <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded self-start ${row.rejected_by_type === 'subadmin' ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'}`}>
-                            {row.rejected_by_type === 'subadmin' ? 'Subadmin' : 'CA'}
-                          </span>
-                          <div
-                            className="bg-red-50 text-red-700 px-3 py-1 rounded border border-red-100 relative cursor-help"
-                            title={`Rejected on: ${new Date(row.created_at).toLocaleString()}`}
-                          >
-                            {row.reason}
-                            <div className="hidden group-hover:block absolute top-full left-0 z-10 bg-gray-800 text-white text-[10px] py-1 px-2 rounded mt-1 whitespace-nowrap shadow-lg">
-                              Time: {new Date(row.created_at).toTimeString().split(' ')[0]}
+                  filteredRejectedData
+                    .slice((currentPage - 1) * 10, currentPage * 10)
+                    .map((row, index) => (
+                      <tr key={index} className="hover:bg-red-50 transition-colors duration-150 group">
+
+                        <td className="py-2 px-4 border-b text-sm font-medium">#{row.itr_id}</td>
+                        <td className="py-2 px-4 border-b text-sm">{row.name}</td>
+                        <td className="py-2 px-4 border-b text-sm font-mono">{row.pan_number}</td>
+                        <td className="py-2 px-4 border-b text-sm">{row.asst_year}</td>
+                        <td className="py-2 px-4 border-b text-sm">
+                          <div className="flex flex-col gap-1.5">
+                            <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded self-start ${row.rejected_by_type === 'subadmin' ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'}`}>
+                              {row.rejected_by_type === 'subadmin' ? 'Subadmin' : 'CA'}
+                            </span>
+                            <div
+                              className="bg-red-50 text-red-700 px-3 py-1 rounded border border-red-100 relative cursor-help"
+                              title={`Rejected on: ${new Date(row.created_at).toLocaleDateString('en-GB')}`}
+                            >
+                              {row.reason}
+                              <div className="hidden group-hover:block absolute top-full left-0 z-10 bg-gray-800 text-white text-[10px] py-1 px-2 rounded mt-1 whitespace-nowrap shadow-lg">
+                                Time: {new Date(row.created_at).toTimeString().split(' ')[0]}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="py-2 px-4 border-b text-sm">
-                        <button
-                          onClick={() => handleViewHistory(row.itr_id || row.id)}
-                          className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-[10px] font-bold"
-                          title="Payment History"
-                        >
-                          History
-                        </button>
-                        {flowPermissions.flow !== 0 && <button
-                          onClick={() => handleViewITRFlow(row)}
-                          className="bg-[#7A306D] hover:bg-[#95598A] text-white px-3 py-1 rounded text-[10px] font-bold"
-                          title="ITR Flow"
-                        >
-                          Flow
-                        </button>}
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  filteredData.map((row, index) => (
-                    <tr key={index} className={`hover:bg-gray-50`}>
-                      {itrFields.map(field => (
-                        <td key={field} className="py-2 px-4 border-b text-sm">
-                          {field === 'status' ? (
-                            (() => {
-                              const status = row[field] || 'Pending';
-                              let bgColor = '#FFA500'; // Default Pending
-
-                              if (status === 'Pending') bgColor = '#FFA500';
-                              else if (status === 'In Progress') bgColor = '#2196F3';
-                              else if (status === 'Filled') bgColor = '#9C27B0';
-                              else if (status === 'E-verification') bgColor = '#00BCD4';
-                              else if (status === 'Completed') bgColor = '#4CAF50';
-                              else if (status === 'Rejected') bgColor = '#F44336';
-
-                              return (
-                                <span
-                                  className="px-2 w-24 text-center inline-block text-[10px] leading-5 font-semibold rounded-full p-1 text-white uppercase tracking-tighter"
-                                  style={{ backgroundColor: bgColor }}
-                                >
-                                  {/* {status} */}
-                                </span>
-                              );
-                            })()
-                          ) : (
-                            row[field]
-                          )}
                         </td>
-                      ))}
-                      <td className="py-2 px-4 border-b text-sm">
-                        {row.ca_id ? (caList.find(ca => ca.id === row.ca_id)?.name || 'Assigned') : (
-                          <span className="text-gray-400 italic">Not Assigned</span>
-                        )}
-                      </td>
-                      <td className="py-2 px-4 border-b flex gap-2">
-                        <button
-                          onClick={async () => {
-                            // Check if ITR needs to be taken first
-                            if (row.status !== 'In Progress' && row.status !== 'Completed' && row.status !== 'Filled' && row.status !== 'E-verification' && row.status !== 'Rejected') {
-                              if (window.confirm('Do you want to take this ITR?')) {
-                                try {
-                                  await takeITR(row.itr_id || row.id);
-                                  // Refresh data
-                                  const result = await getCustomersITR();
-                                  setData(result.data);
-                                  // Find the updated row to view
-                                  const updatedRow = result.data.find(r => (r.itr_id === row.itr_id) || (r.id === row.id));
-                                  if (updatedRow) {
-                                    setSelectedCustomer(updatedRow);
-                                    setIsViewModalOpen(true);
-                                  }
-                                } catch (err) {
-                                  console.error('Error taking ITR:', err);
-                                  alert(err || 'Failed to take ITR.');
-                                }
-                              }
-                            } else {
-                              // Already taken or in a status where we just view
-                              setSelectedCustomer(row);
-                              setIsViewModalOpen(true);
-                            }
-                          }}
-                          className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded text-[10px] font-bold"
-                        >
-                          View
-                        </button>
-                        {row.status === 'In Progress' && <button
-                          onClick={async () => {
-                            if (!window.confirm('Are you sure you want to toggle agent edit?')) return;
-                            try {
-                              await toggleAgentEdit(row.itr_id);
-                              // Refresh data
-                              const result = await getCustomersITR();
-                              setData(result.data);
-                            } catch (err) {
-                              console.error('Error toggling agent edit:', err);
-                            }
-                          }}
-
-                          className={`px-3 py-1 rounded text-[10px] font-bold text-white ${row.agentedit ? 'bg-red-500 hover:bg-red-600' : 'bg-green-500 hover:bg-green-600'}`}
-                        >
-                          {row.agentedit ? 'Disable Edit' : 'Enable Edit'}
-                        </button>}
-
-                        {row.Superadmin_doc1 && <button onClick={() => {
-                          if (window.confirm('Are you sure you want to download the document?')) {
-                            const link = document.createElement('a');
-                            link.href = row.Superadmin_doc1;
-                            link.download = row.Superadmin_doc1.split('/').pop();
-                            document.body.appendChild(link);
-                            link.click();
-                            document.body.removeChild(link);
-                          }
-                        }}><FaDownload className='text-green-600 h-8 w-6' /></button>}
-                        {(row.status == "Rejected") && <button className='bg-blue-500 text-white hover:bg-blue-600 px-3 rounded-md text-[10px] font-bold' onClick={() => {
-                          setSelectedCustomer(row);
-                          setIsReappliedModalOpen(true);
-                        }}>Reapplied</button>}
-
-                        {flowPermissions.itr_history !== 0 && (
+                        <td className="py-2 px-4 border-b text-sm">
                           <button
                             onClick={() => handleViewHistory(row.itr_id || row.id)}
                             className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-[10px] font-bold"
@@ -559,22 +621,227 @@ export default function SubadminCustomers() {
                           >
                             History
                           </button>
-                        )}
-                        {flowPermissions.flow !== 0 && <button
-                          onClick={() => handleViewITRFlow(row)}
-                          className="bg-[#7A306D] hover:bg-[#95598A] text-white px-3 py-1 rounded text-[10px] font-bold"
-                          title="ITR Flow"
-                        >
-                          Flow
-                        </button>}
+                          {flowPermissions.flow !== 0 && <button
+                            onClick={() => handleViewITRFlow(row)}
+                            className="bg-[#7A306D] hover:bg-[#95598A] text-white px-3 py-1 rounded text-[10px] font-bold"
+                            title="ITR Flow"
+                          >
+                            Flow
+                          </button>}
+                        </td>
+                      </tr>
+                    ))
+                ) : (
+                  filteredData
+                    .slice((currentPage - 1) * 10, currentPage * 10)
+                    .map((row, index) => (
+                      <tr key={index} className={`hover:bg-gray-50`}>
+                        {itrFields.map(field => (
+                          <td key={field} className="py-2 px-4 border-b text-sm">
+                            {field === 'time' ? (
+                              row.snapshot_date ? new Date(row.snapshot_date).toLocaleDateString('en-GB') : 'N/A'
+                            ) : field === 'status' ? (
+                              (() => {
+                                const status = row[field] || 'Pending';
+                                let bgColor = '#FFA500'; // Default Pending
+
+                                if (status === 'Pending') bgColor = '#FFA500';
+                                else if (status === 'In Progress') bgColor = '#2196F3';
+                                else if (status === 'Filled') bgColor = '#9C27B0';
+                                else if (status === 'E-verification') bgColor = '#00BCD4';
+                                else if (status === 'Completed') bgColor = '#4CAF50';
+                                else if (status === 'Rejected') bgColor = '#F44336';
+
+                                return (
+                                  <span
+                                    className="px-2 w-24 text-center inline-block text-[10px] leading-5 font-semibold rounded-full p-1 text-white uppercase tracking-tighter"
+                                    style={{ backgroundColor: bgColor }}
+                                  >
+                                    {status}
+                                  </span>
+                                );
+                              })()
+                            ) : (
+                              row[field]
+                            )}
+                          </td>
+                        ))}
+                        <td className="py-2 px-4 text-sm">
+                          {row.ca_id ? (caList.find(ca => ca.id === row.ca_id)?.name || 'Assigned') : (
+                            <span className="text-gray-400 italic">Not Assigned</span>
+                          )}
+                        </td>
+                        <td className="py-2 px-4 flex gap-2">
+                          <button
+                            onClick={async () => {
+                              // Check if ITR needs to be taken first
+                              if (row.status !== 'In Progress' && row.status !== 'Completed' && row.status !== 'Filled' && row.status !== 'E-verification' && row.status !== 'Rejected') {
+                                if (window.confirm('Do you want to take this ITR?')) {
+                                  try {
+                                    await takeITR(row.itr_id || row.id);
+                                    // Refresh data
+                                    const result = await getCustomersITR();
+                                    setData(result.data);
+                                    // Find the updated row to view
+                                    const updatedRow = result.data.find(r => (r.itr_id === row.itr_id) || (r.id === row.id));
+                                    if (updatedRow) {
+                                      setSelectedCustomer(updatedRow);
+                                      setIsViewModalOpen(true);
+                                    }
+                                  } catch (err) {
+                                    console.error('Error taking ITR:', err);
+                                    alert(err || 'Failed to take ITR.');
+                                  }
+                                }
+                              } else {
+                                // Already taken or in a status where we just view
+                                setSelectedCustomer(row);
+                                setIsViewModalOpen(true);
+                              }
+                            }}
+                            className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded text-[10px] font-bold"
+                          >
+                            View
+                          </button>
+                          {/* {row.status === 'In Progress' && <button
+                            onClick={async () => {
+                              if (!window.confirm('Are you sure you want to toggle agent edit?')) return;
+                              try {
+                                await toggleAgentEdit(row.itr_id);
+                                // Refresh data
+                                const result = await getCustomersITR();
+                                setData(result.data);
+                              } catch (err) {
+                                console.error('Error toggling agent edit:', err);
+                              }
+                            }}
+
+                            className={`px-3 py-1 rounded text-[10px] font-bold text-white ${row.agentedit ? 'bg-red-500 hover:bg-red-600' : 'bg-green-500 hover:bg-green-600'}`}
+                          >
+                            {row.agentedit ? 'Disable Edit' : 'Enable Edit'}
+                          </button>} */}
+
+                          {row.Superadmin_doc1 && <button onClick={() => {
+                            if (window.confirm('Are you sure you want to download the document?')) {
+                              const link = document.createElement('a');
+                              link.href = row.Superadmin_doc1;
+                              link.download = row.Superadmin_doc1.split('/').pop();
+                              document.body.appendChild(link);
+                              link.click();
+                              document.body.removeChild(link);
+                            }
+                          }}><FaDownload className='text-green-600 h-8 w-6' /></button>}
+                          {(row.status == "Rejected") && <button className='bg-blue-500 text-white hover:bg-blue-600 px-3 rounded-md text-[10px] font-bold' onClick={() => {
+                            setSelectedCustomer(row);
+                            setIsReappliedModalOpen(true);
+                          }}>Reapplied</button>}
+
+                          {flowPermissions.itr_history !== 0 && (
+                            <button
+                              onClick={() => handleViewHistory(row.itr_id || row.id)}
+                              className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-[10px] font-bold"
+                              title="Payment History"
+                            >
+                              History
+                            </button>
+                          )}
+                          {flowPermissions.flow !== 0 && <button
+                            onClick={() => handleViewITRFlow(row)}
+                            className="bg-[#7A306D] hover:bg-[#95598A] text-white px-3 py-1 rounded text-[10px] font-bold"
+                            title="ITR Flow"
+                          >
+                            Flow
+                          </button>}
 
 
-                      </td>
-                    </tr>
-                  ))
+                        </td>
+                      </tr>
+                    ))
                 )}
               </tbody>
             </table>
+          </div>
+
+          {/* Pagination Controls */}
+          <div className="px-6 py-8 flex flex-col md:flex-row items-center justify-between border-t border-gray-100 bg-gray-50/30 mt-6 rounded-b-xl gap-6">
+            <div className="flex-1 flex justify-between w-full md:hidden">
+              <button
+                onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                disabled={currentPage === 1}
+                className="relative inline-flex items-center px-6 py-3 border border-gray-200 text-xs font-black uppercase tracking-widest rounded-2xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-30 transition-all active:scale-95 shadow-sm"
+              >
+                Prev
+              </button>
+              <button
+                onClick={() => {
+                  const total = selectedFilter === 'Rejected' ? filteredRejectedData.length : filteredData.length;
+                  setCurrentPage(prev => Math.min(prev + 1, Math.ceil(total / 10)));
+                }}
+                disabled={(() => {
+                  const total = selectedFilter === 'Rejected' ? filteredRejectedData.length : filteredData.length;
+                  return currentPage === Math.ceil(total / 10) || total === 0;
+                })()}
+                className="relative inline-flex items-center px-6 py-3 border border-gray-200 text-xs font-black uppercase tracking-widest rounded-2xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-30 transition-all active:scale-95 shadow-sm"
+              >
+                Next
+              </button>
+            </div>
+            <div className="hidden md:flex-1 md:flex md:items-center md:justify-between">
+              <div>
+                <p className="text-xs text-gray-500 font-bold uppercase tracking-widest">
+                  {(() => {
+                    const total = selectedFilter === 'Rejected' ? filteredRejectedData.length : filteredData.length;
+                    return (
+                      <>
+                        Showing <span className="text-purple-600">{(currentPage - 1) * 10 + 1}</span> - <span className="text-purple-600">{Math.min(currentPage * 10, total)}</span> of{' '}
+                        <span className="text-gray-900">{total}</span> results
+                      </>
+                    );
+                  })()}
+                </p>
+              </div>
+              <nav className="relative z-0 inline-flex gap-2" aria-label="Pagination">
+                <button
+                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                  disabled={currentPage === 1}
+                  className="relative inline-flex items-center px-4 py-3 rounded-2xl border border-gray-100 bg-white text-gray-500 hover:bg-purple-50 hover:border-purple-200 hover:text-purple-600 disabled:opacity-30 disabled:hover:bg-white disabled:hover:border-gray-100 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                >
+                  <i className="fas fa-chevron-left text-xs"></i>
+                </button>
+
+                {(() => {
+                  const total = selectedFilter === 'Rejected' ? filteredRejectedData.length : filteredData.length;
+                  return getPaginationRange(currentPage, Math.ceil(total / 10)).map((page, index) => (
+                    <button
+                      key={index}
+                      onClick={() => typeof page === 'number' && setCurrentPage(page)}
+                      className={`relative inline-flex items-center px-5 py-3 rounded-2xl text-xs font-black tracking-widest transition-all duration-300 min-w-[48px] justify-center ${currentPage === page
+                        ? 'z-10 bg-purple-600 text-white shadow-xl shadow-purple-100 scale-110'
+                        : page === '...'
+                          ? 'text-gray-400 cursor-default'
+                          : 'bg-white border border-gray-100 text-gray-500 hover:bg-purple-50 hover:border-purple-200 hover:text-purple-600 shadow-sm active:scale-90'
+                        }`}
+                    >
+                      {page}
+                    </button>
+                  ));
+                })()}
+
+                <button
+                  onClick={() => {
+                    const total = selectedFilter === 'Rejected' ? filteredRejectedData.length : filteredData.length;
+                    setCurrentPage(prev => Math.min(prev + 1, Math.ceil(total / 10)));
+                  }}
+                  disabled={(() => {
+                    const total = selectedFilter === 'Rejected' ? rejectedData.length : filteredData.length;
+                    return currentPage === Math.ceil(total / 10) || total === 0;
+                  })()}
+                  className="relative inline-flex items-center px-4 py-3 rounded-2xl border border-gray-100 bg-white text-gray-500 hover:bg-purple-50 hover:border-purple-200 hover:text-purple-600 disabled:opacity-30 disabled:hover:bg-white disabled:hover:border-gray-100 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                >
+                  <i className="fas fa-chevron-right text-xs"></i>
+                </button>
+              </nav>
+            </div>
           </div>
         </div>
       </div>
@@ -609,6 +876,7 @@ export default function SubadminCustomers() {
           }}
           permissions={permissions}
           flowPermissions={flowPermissions}
+          onRefresh={handleRefresh}
         />
       )}
       {isEditModalOpen && (
@@ -626,8 +894,18 @@ export default function SubadminCustomers() {
       )}
 
       {isReappliedModalOpen && selectedCustomer && (
-        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-lg p-6 min-w-[400px] relative">
+        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 px-2">
+          <div className="bg-white rounded-lg shadow-lg p-6 min-w-full md:min-w-[400px] relative">
+            <button
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors"
+              onClick={() => {
+                setIsReappliedModalOpen(false);
+                setReappliedSolvedChecked(false);
+                setReappliedChangeStatusChecked(false);
+              }}
+            >
+              <IoMdClose size={24} />
+            </button>
             <h3 className="text-lg font-bold mb-4">Reapplied Application</h3>
             <div className="mb-4">
               <p className="text-sm text-gray-600"><b>Customer PAN:</b> {selectedCustomer.customer_pan_number}</p>
@@ -706,8 +984,21 @@ export default function SubadminCustomers() {
       )}
 
       {isRejectModalOpen && (
-        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-lg p-6 min-w-[450px] relative">
+        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50 px-2">
+          <div className="bg-white rounded-lg shadow-lg p-6 min-w-full md:min-w-[450px] relative">
+            <button
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors"
+              onClick={() => {
+                setIsRejectModalOpen(false);
+                setRejectComment('');
+                setRejectChecked(false);
+                setRejectingItrId(null);
+                setRejectType('reason');
+                setExtraCharge('');
+              }}
+            >
+              <IoMdClose size={24} />
+            </button>
             <h3 className="text-xl font-bold mb-4 text-red-600 flex items-center gap-2">
               <i className="fas fa-exclamation-triangle"></i>
               Reject ITR Application
@@ -818,6 +1109,76 @@ export default function SubadminCustomers() {
         </div>
       )}
 
+      {/* Bulk Import Modal */}
+      {isImportModalOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[70] px-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all">
+            <div className="bg-green-600 px-6 py-4 flex justify-between items-center text-white">
+              <h3 className="text-xl font-bold flex items-center gap-2">
+                <i className="fas fa-file-csv"></i>
+                Bulk Import Customers
+              </h3>
+              <button onClick={() => setIsImportModalOpen(false)} className="hover:rotate-90 transition-transform">
+                <IoMdClose size={24} />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-6">
+              <div className="bg-blue-50 border-l-4 border-blue-400 p-4 rounded-r-lg">
+                <p className="text-sm text-blue-700 font-medium">
+                  Use our standardized CSV format to import multiple customers at once based on basic details.
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                <button
+                  onClick={downloadTemplate}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-white border-2 border-green-600 text-green-600 rounded-xl font-bold hover:bg-green-50 transition-colors"
+                >
+                  <i className="fas fa-download"></i>
+                  Download CSV Template
+                </button>
+              </div>
+
+              <form onSubmit={handleImportSubmit} className="space-y-4 pt-4 border-t">
+                <label className="block text-sm font-bold text-gray-700">Select CSV File</label>
+                <div className="relative border-2 border-dashed border-gray-300 rounded-xl p-4 hover:border-green-500 transition-colors">
+                  <input
+                    type="file"
+                    accept=".csv"
+                    onChange={(e) => setImportFile(e.target.files[0])}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  />
+                  <div className="text-center">
+                    <i className="fas fa-cloud-upload-alt text-3xl text-gray-400 mb-2"></i>
+                    <p className="text-sm text-gray-500">
+                      {importFile ? importFile.name : "Drag & drop or click to upload"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-3 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setIsImportModalOpen(false)}
+                    className="px-4 py-2 text-gray-600 font-medium"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={importing || !importFile}
+                    className={`px-8 py-2 rounded-xl font-bold text-white shadow-lg transition-all ${importing || !importFile ? 'bg-gray-300 cursor-not-allowed' : 'bg-green-600 hover:bg-green-700 hover:scale-105'}`}
+                  >
+                    {importing ? 'Importing...' : 'Start Import'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
       <DocumentPreviewModal
         isOpen={showModal}
         onClose={() => setShowModal(false)}
@@ -856,7 +1217,7 @@ export default function SubadminCustomers() {
                   }}
                   className="bg-white/10 hover:bg-white/20 p-2 rounded-xl transition-colors"
                 >
-                  <i className="fas fa-times text-xl"></i>
+                  <IoMdClose size={24} />
                 </button>
               </div>
             </div>
@@ -884,7 +1245,7 @@ export default function SubadminCustomers() {
                         </div>
                         <p className="text-xs text-gray-500 flex items-center gap-2">
                           <i className="far fa-calendar-alt"></i>
-                          {itrFlowHistory?.flow?.itr_date ? new Date(itrFlowHistory.flow.itr_date).toLocaleString() : 'Pending'}
+                          {itrFlowHistory?.flow?.itr_date ? new Date(itrFlowHistory.flow.itr_date).toLocaleDateString('en-GB') : 'Pending'}
                         </p>
                       </div>
                     </div>
@@ -909,7 +1270,7 @@ export default function SubadminCustomers() {
                             </p>
                             <p className="text-xs text-blue-600/70 flex items-center gap-2">
                               <i className="far fa-clock"></i>
-                              {new Date(itrFlowHistory.flow.subadmin_take_date).toLocaleString()}
+                              {new Date(itrFlowHistory.flow.subadmin_take_date).toLocaleDateString('en-GB')}
                             </p>
                           </div>
                         ) : (
@@ -939,7 +1300,7 @@ export default function SubadminCustomers() {
                               </div>
                               <div>
                                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter mb-1">Assignment Date</p>
-                                <p className="text-xs text-gray-600">{new Date(itrFlowHistory.flow.ca_assign_date).toLocaleString()}</p>
+                                <p className="text-xs text-gray-600">{new Date(itrFlowHistory.flow.ca_assign_date).toLocaleDateString('en-GB')}</p>
                               </div>
                             </div>
                             {itrFlowHistory.flow.ca_filled_date && (
@@ -947,7 +1308,7 @@ export default function SubadminCustomers() {
                                 <p className="text-[10px] font-bold text-purple-400 uppercase tracking-tighter mb-1">Filing Completed</p>
                                 <p className="text-xs text-purple-700 font-bold flex items-center gap-2">
                                   <i className="fas fa-file-invoice text-purple-400"></i>
-                                  {new Date(itrFlowHistory.flow.ca_filled_date).toLocaleString()}
+                                  {new Date(itrFlowHistory.flow.ca_filled_date).toLocaleDateString('en-GB')}
                                 </p>
                               </div>
                             )}
@@ -970,7 +1331,7 @@ export default function SubadminCustomers() {
                         {itrFlowHistory?.flow?.everification_date ? (
                           <p className="text-xs text-teal-700 font-bold flex items-center gap-2">
                             <i className="fas fa-shield-check"></i>
-                            Verified on: {new Date(itrFlowHistory.flow.everification_date).toLocaleString()}
+                            Verified on: {new Date(itrFlowHistory.flow.everification_date).toLocaleDateString('en-GB')}
                           </p>
                         ) : (
                           <p className="text-xs text-gray-400 italic">Pending verification...</p>
@@ -991,7 +1352,7 @@ export default function SubadminCustomers() {
                           <div>
                             <h5 className={`text-lg font-black ${itrFlowHistory?.flow?.completed_date ? 'text-emerald-900' : 'text-gray-400'}`}>Processing Complete</h5>
                             {itrFlowHistory?.flow?.completed_date && (
-                              <p className="text-sm text-emerald-700 font-bold">Successfully completed on {new Date(itrFlowHistory.flow.completed_date).toLocaleDateString()}</p>
+                              <p className="text-sm text-emerald-700 font-bold">Successfully completed on {new Date(itrFlowHistory.flow.completed_date).toLocaleDateString('en-GB')}</p>
                             )}
                           </div>
                         </div>
@@ -1025,7 +1386,7 @@ export default function SubadminCustomers() {
                                   </span>
                                   <span className="text-xs font-bold text-gray-800">{rej.rejected_by_name}</span>
                                 </div>
-                                <span className="text-[10px] text-gray-400">{new Date(rej.created_at).toLocaleDateString()}</span>
+                                <span className="text-[10px] text-gray-400">{new Date(rej.created_at).toLocaleDateString('en-GB')}</span>
                               </div>
                               <p className="text-xs text-gray-600 bg-white p-2 rounded-lg border border-gray-50 italic">"{rej.reason}"</p>
                               {rej.extra_charge && (

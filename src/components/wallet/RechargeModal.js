@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { IoMdClose } from 'react-icons/io';
 import { rechargeAgentWallet } from '../../api/wallet';
 
 export default function RechargeModal({ isOpen, onClose, agent, onRechargeSuccess }) {
@@ -16,9 +17,10 @@ export default function RechargeModal({ isOpen, onClose, agent, onRechargeSucces
     try {
       setLoading(true);
       setError('');
-      
-      const result = await rechargeAgentWallet(agent.agent_id, parseFloat(amount), description);
-      
+
+      const agentId = agent.agent_id || agent.id;
+      const result = await rechargeAgentWallet(agentId, parseFloat(amount), description);
+
       onRechargeSuccess(result);
       resetForm();
       onClose();
@@ -38,11 +40,17 @@ export default function RechargeModal({ isOpen, onClose, agent, onRechargeSucces
   if (!isOpen || !agent) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white rounded-lg shadow-2xl max-w-md w-full mx-4 p-6">
-        <h3 className="text-xl font-bold mb-4">Recharge Agent Wallet</h3>
-        
-        <div className="space-y-4 mb-6">
+    <div className="fixed inset-0 bg-black/60 px-2 backdrop-blur-sm transition-opacity duration-300 bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white rounded-xl pb-6  shadow-2xl max-w-md w-full relative">
+        <button
+          onClick={onClose}
+          className="absolute top-4 right-4 text-white hover:text-gray-200 transition-colors z-10"
+        >
+          <IoMdClose size={24} />
+        </button>
+        <h3 className="text-2xl font-bold rounded-xl mb-4  p-6 bg-[#7A306D] text-white ">Recharge Agent Wallet</h3>
+
+        <div className="space-y-4 mb-6 mx-4 p-6" >
           {/* Agent Details */}
           <div className="bg-gray-50 p-4 rounded-lg">
             <p className="text-sm text-gray-600 mb-1">Agent Name</p>
@@ -53,7 +61,7 @@ export default function RechargeModal({ isOpen, onClose, agent, onRechargeSucces
           {/* Current Balance */}
           <div className="bg-blue-50 p-4 rounded-lg">
             <p className="text-sm text-gray-600 mb-1">Current Balance</p>
-            <p className="text-2xl font-bold text-blue-600">₹ {parseFloat(agent.balance).toFixed(2)}</p>
+            <p className="text-2xl font-bold text-blue-600">₹ {parseFloat(agent.balance || agent.wbalance || 0).toFixed(2)}</p>
           </div>
 
           {/* Amount Input */}
@@ -100,14 +108,14 @@ export default function RechargeModal({ isOpen, onClose, agent, onRechargeSucces
             <div className="bg-green-50 p-4 rounded-lg">
               <p className="text-sm text-gray-600 mb-1">Balance After Recharge</p>
               <p className="text-xl font-bold text-green-600">
-                ₹ {(parseFloat(agent.balance) + parseFloat(amount || 0)).toFixed(2)}
+                ₹ {(parseFloat(agent.balance || agent.wbalance || 0) + parseFloat(amount || 0)).toFixed(2)}
               </p>
             </div>
           )}
         </div>
 
         {/* Action Buttons */}
-        <div className="flex gap-3">
+        <div className="flex gap-3 px-6">
           <button
             onClick={() => {
               resetForm();

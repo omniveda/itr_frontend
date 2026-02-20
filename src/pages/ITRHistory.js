@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { getITRs, reapplyWithWallet } from '../api/itr';
+import React, { useState, useEffect, useMemo, useContext } from 'react';
+import { getITRs, reapplyWithWallet, reapply } from '../api/itr';
 import { getITRHistory } from '../api/subadmin';
-import { FaFileDownload, FaDownload, FaCheckSquare, FaSquare, FaRegCopy } from "react-icons/fa";
+import { FaFileDownload, FaDownload, FaCheckSquare, FaSquare, FaRegCopy, FaSortAmountDown, FaSortAmountUp, FaEye, FaEyeSlash } from "react-icons/fa";
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import { CiFilter } from "react-icons/ci";
@@ -10,12 +10,13 @@ import LowBalanceAlert from '../components/wallet/LowBalanceAlert';
 import Swal from 'sweetalert2';
 import API from '../api/axios';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
+import { AuthContext } from '../context/AuthContext';
+import { IoMdClose } from 'react-icons/io';
 
 export default function ITRHistory() {
   const [itrs, setItrs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
   const [selectedITR, setSelectedITR] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [snapshotData, setSnapshotData] = useState(null);
@@ -31,6 +32,7 @@ export default function ITRHistory() {
   const [selectedItrForDocs, setSelectedItrForDocs] = useState(null);
   const [wbalance, setWbalance] = useState('');
   const [downloadStatus, setDownloadStatus] = useState('');
+  const { isCollapsed } = useContext(AuthContext);
   const [filters, setFilters] = useState({
     customerName: '',
     panNumber: '',
@@ -42,6 +44,12 @@ export default function ITRHistory() {
     updatedFrom: '',
     updatedTo: ''
   });
+
+  const maxDobDate = useMemo(() => {
+    const date = new Date();
+    date.setFullYear(date.getFullYear() - 18);
+    return date.toISOString().split('T')[0];
+  }, []);
   const [showReapplyModal, setShowReapplyModal] = useState(false);
   const [itrForReapply, setItrForReapply] = useState(null);
   const [reapplying, setReapplying] = useState(false);
@@ -49,6 +57,40 @@ export default function ITRHistory() {
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [selectedItrHistory, setSelectedItrHistory] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [sortOrder, setSortOrder] = useState('desc'); // 'asc' or 'desc'
+  const [searchTerm, setSearchTerm] = useState('');
+  const [requiredFields, setRequiredFields] = useState([]);
+  const [isSubadmin, setIsSubadmin] = useState(false);
+  const [showPassword, setShowPassword] = useState({});
+
+  const getPaginationRange = (current, total) => {
+    const delta = 2;
+    const range = [];
+    const rangeWithDots = [];
+    let l;
+
+    range.push(1);
+    for (let i = current - delta; i <= current + delta; i++) {
+      if (i < total && i > 1) {
+        range.push(i);
+      }
+    }
+    if (total > 1) range.push(total);
+
+    for (let i of range) {
+      if (l) {
+        if (i - l === 2) {
+          rangeWithDots.push(l + 1);
+        } else if (i - l !== 1) {
+          rangeWithDots.push('...');
+        }
+      }
+      rangeWithDots.push(i);
+      l = i;
+    }
+    return rangeWithDots;
+  };
   // const [showITRFlowModal, setShowITRFlowModal] = useState(false);
   // const [selectedITRFlow, setSelectedITRFlow] = useState(null);
   // const [itrFlowHistory, setItrFlowHistory] = useState(null);
@@ -70,7 +112,12 @@ export default function ITRHistory() {
     e.preventDefault();
     setSavingEdit(true);
     try {
-      await API.put(`/customer/snapshot/${selectedITR.id}`, editFormData);
+      const dataToSubmit = { ...editFormData };
+      if (dataToSubmit.dob) {
+        // Ensure DOB is in YYYY-MM-DD format for MySQL
+        dataToSubmit.dob = new Date(dataToSubmit.dob).toISOString().split('T')[0];
+      }
+      await API.put(`/customer/snapshot/${selectedITR.id}`, dataToSubmit);
       Swal.fire('Success', 'Snapshot updated successfully!', 'success');
       setShowEditModal(false);
       // Refresh snapshot data
@@ -108,7 +155,27 @@ export default function ITRHistory() {
     };
 
     fetchITRs();
+
+    const fetchFormFields = async () => {
+      try {
+        const response = await API.get('/superadmin/customer-form-fields/public');
+        const required = response.data
+          .filter(field => field.is_required === 1 || field.is_required === true)
+          .map(field => field.field_name);
+        setRequiredFields(required);
+
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        setIsSubadmin(user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
+      } catch (error) {
+        console.error('Error fetching form fields:', error);
+      }
+    };
+    fetchFormFields();
   }, []);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm]);
 
   const statusCounts = useMemo(() => {
     return itrs.reduce((acc, itr) => {
@@ -137,11 +204,37 @@ export default function ITRHistory() {
     });
   };
 
+  const handleReapply = async (itrId) => {
+    const result = await Swal.fire({
+      title: 'Are you sure?',
+      text: "You want to reapply for this ITR?",
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#3085d6',
+      cancelButtonColor: '#d33',
+      confirmButtonText: 'Yes, reapply'
+    });
+
+    if (result.isConfirmed) {
+      setLoading(true);
+      try {
+        const response = await reapply(itrId);
+        Swal.fire('Reapplied!', response.message, 'success');
+        const data = await getITRs();
+        setItrs(data);
+      } catch (err) {
+        Swal.fire('Error', err || 'Failed to reapply', 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+  };
+
   // const handleViewITRFlow = async (itr) => {
   //   setSelectedITRFlow(itr);
   //   try {
   //     const token = localStorage.getItem('token');
-  //     const response = await axios.get(`http://85.217.170.83/customer/itr-flow/${itr.id}`, {
+  //     const response = await axios.get(`https://itrjainbandhutrust.com/customer/itr-flow/${itr.id}`, {
   //       headers: { Authorization: `Bearer ${token}` }
   //     });
   //     setItrFlowHistory(response.data);
@@ -186,7 +279,7 @@ export default function ITRHistory() {
               )}
             </div>
             <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
-              <i className="fas fa-times text-xl"></i>
+              <IoMdClose size={24} />
             </button>
           </div>
 
@@ -218,7 +311,7 @@ export default function ITRHistory() {
                             {item.type === 'payment' ? (item.amount > 0 ? 'Payment Received' : 'Payment Status') : 'Rejection Recorded'}
                           </span>
                           <span className="text-xs text-gray-500">
-                            {new Date(item.created_at).toLocaleString()}
+                            {new Date(item.created_at).toLocaleDateString('en-GB')}
                           </span>
                         </div>
 
@@ -282,7 +375,7 @@ export default function ITRHistory() {
   if (loading) {
     return (
       <div className="bg-purple-100 min-h-screen p-5">
-        <div className="max-w-7xl mx-auto">
+        <div className=" mx-auto">
           <div className="text-center py-10">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mx-auto"></div>
             <p className="mt-4 text-gray-600">Loading ITR History...</p>
@@ -297,7 +390,7 @@ export default function ITRHistory() {
   if (error) {
     return (
       <div className="bg-purple-100 min-h-screen p-5">
-        <div className="max-w-7xl mx-auto">
+        <div className=" mx-auto">
           <div className="text-center py-10">
             <p className="text-red-600">{error}</p>
           </div>
@@ -308,10 +401,6 @@ export default function ITRHistory() {
 
   // Filter ITRs based on search term (PAN, Name, Mobile) and filters
   const filteredItrs = itrs.filter(itr => {
-    const matchesSearch = !searchTerm ||
-      (itr.customer_pan && itr.customer_pan.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (itr.customer_name && itr.customer_name.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (itr.customer_mobile_no && itr.customer_mobile_no.includes(searchTerm));
     const matchesCustomerName = !filters.customerName || (itr.customer_name && itr.customer_name.toLowerCase().includes(filters.customerName.toLowerCase()));
     const matchesPanNumber = !filters.panNumber || (itr.customer_pan && itr.customer_pan.toLowerCase().includes(filters.panNumber.toLowerCase()));
     const matchesAssessmentYear = !filters.assessmentYear || (itr.asst_year && itr.asst_year.toString().includes(filters.assessmentYear));
@@ -322,12 +411,23 @@ export default function ITRHistory() {
     const matchesUpdatedFrom = !filters.updatedFrom || (itr.updated_at && new Date(itr.updated_at) >= new Date(filters.updatedFrom));
     const matchesUpdatedTo = !filters.updatedTo || (itr.updated_at && new Date(itr.updated_at) <= new Date(filters.updatedTo));
 
-    return matchesSearch && matchesCustomerName && matchesPanNumber && matchesAssessmentYear && matchesMobileNo && matchesStatus && matchesCreatedFrom && matchesCreatedTo && matchesUpdatedFrom && matchesUpdatedTo;
+    const ls = searchTerm.toLowerCase();
+    const matchesLocalSearch = !searchTerm ||
+      (itr.customer_pan && itr.customer_pan.toLowerCase().includes(ls)) ||
+      (itr.customer_name && itr.customer_name.toLowerCase().includes(ls)) ||
+      (itr.customer_mobile_no && itr.customer_mobile_no.includes(ls)) ||
+      (itr.id && itr.id.toString().includes(ls));
+
+    return matchesLocalSearch && matchesCustomerName && matchesPanNumber && matchesAssessmentYear && matchesMobileNo && matchesStatus && matchesCreatedFrom && matchesCreatedTo && matchesUpdatedFrom && matchesUpdatedTo;
+  }).sort((a, b) => {
+    const dateA = new Date(a.created_at);
+    const dateB = new Date(b.created_at);
+    return sortOrder === 'desc' ? dateB - dateA : dateA - dateB;
   });
 
   return (
-    <div className="flex-1 ml-64 bg-purple-100 min-h-screen p-5 pt-24">
-      <div className="max-w-7xl mx-auto">
+    <div className={`flex-1 ml-0 ${isCollapsed ? 'md:ml-20' : 'md:ml-64'} bg-purple-100 min-h-screen p-5 pt-24 transition-all-300`}>
+      <div className="mx-auto">
         {/* Low Balance Alert */}
         <LowBalanceAlert
           balance={wbalance}
@@ -335,216 +435,346 @@ export default function ITRHistory() {
           onTopUpClick={() => alert('Please contact superadmin for wallet recharge')}
         />
 
-        <div className="bg-white rounded-xl shadow-lg p-6">
-          <h1 className="text-3xl font-bold text-center text-gray-900 mb-6">ITR History</h1>
+        <div className="bg-white rounded-xl shadow-lg p-3 md:p-6">
+          <h1 className="text-2xl md:text-3xl font-bold text-center text-gray-900 mb-4 md:mb-6">ITR History</h1>
 
-          {/* Search Box */}
-          <div className="mb-6 flex justify-between">
-            <div className=''>
-              <label htmlFor="pan-search" className="block text-sm font-medium text-gray-700 mb-2">
-                Search by PAN, Name, or Mobile
-              </label>
-              <input
-                type="text"
-                id="pan-search"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Enter PAN, Name, or Mobile..."
-                className="w-full max-w-xl px-6 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
-              /></div>
-            <div className='flex gap-2 items-end'>
-              <div
-                onClick={() => setFilters(prev => ({ ...prev, status: '' }))}
-                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${!filters.status ? 'bg-purple-600 ring-2 ring-purple-300' : 'bg-[#7A306D]'}`}
-              >
-                <div className="text-white text-sm font-medium">All ({itrs.length})</div>
-              </div>
-              <div
-                onClick={() => setFilters(prev => ({ ...prev, status: 'Completed' }))}
-                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Completed' ? 'bg-green-600 ring-2 ring-green-300' : 'bg-green-600 ring-2 ring-green-300'} hover:bg-green-800 hover:ring-green-300`}
-              >
-                <div className="text-white text-sm font-medium">Completed ({statusCounts.Completed})</div>
-              </div>
-              <div
-                onClick={() => setFilters(prev => ({ ...prev, status: 'Rejected' }))}
-                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Rejected' ? 'bg-red-600 ring-2 ring-red-300' : 'bg-red-600 ring-2 ring-red-300'} hover:bg-red-800 hover:ring-red-300`}
-              >
-                <div className="text-white text-sm font-medium">Rejected ({statusCounts.Rejected})</div>
-              </div>
-              <div
-                onClick={() => setFilters(prev => ({ ...prev, status: 'Pending' }))}
-                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Pending' ? 'bg-yellow-600 ring-2 ring-yellow-300' : 'bg-yellow-600 ring-2 ring-yellow-300'} hover:bg-yellow-800 hover:ring-yellow-300`}
-              >
-                <div className="text-white text-sm font-medium">Pending ({statusCounts.Pending})</div>
-              </div>
-              <div
-                onClick={() => setFilters(prev => ({ ...prev, status: 'E-verification' }))}
-                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'E-verification' ? 'bg-[#00BCD4] ring-2 ring-[#00BCD5]' : 'bg-[#00BCD4] ring-2 ring-[#00BCD4]'} hover:bg-[#00BCD5] hover:ring-[#00BCD5]`}
-              >
-                <div className="text-white text-sm font-medium">E-verification ({statusCounts['E-verification']})</div>
-              </div>
-              <div
-                onClick={() => setFilters(prev => ({ ...prev, status: 'Filled' }))}
-                className={`px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Filled' ? 'bg-[#9C27B0] ring-2 ring-[#9C27B0]' : 'bg-[#9C27B0] ring-2 ring-[#9C27B0]'} hover:bg-[#9C27B1] hover:ring-[#9C27B1]`}
-              >
-                <div className="text-white text-sm font-medium">Filled ({statusCounts.Filled})</div>
-              </div>
-            </div>
+          {/* Search Summary */}
+          <div className="sticky top-16 bg-white z-20 py-4 -mx-3 md:-mx-6 px-3 md:px-6 shadow-sm mb-6">
+            <div className="flex flex-col md:flex-row justify-between items-center gap-4 bg-purple-50 p-4 rounded-xl border border-purple-100">
+              <div className='flex flex-col md:flex-row items-start md:items-center gap-4 flex-1'>
+                <div className='flex items-center gap-3 bg-white p-2 rounded-xl shadow-sm border border-purple-100 flex-1 w-full'>
+                  <div className="w-8 h-8 rounded-full bg-purple-100 flex items-center justify-center text-purple-600">
+                    <i className="fas fa-search text-xs"></i>
+                  </div>
+                  <div className="flex-1">
+                    <input
+                      type="text"
+                      placeholder="Search locally (Name, PAN, Mobile, ID)..."
+                      value={searchTerm}
+                      onChange={(e) => {
+                        setSearchTerm(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full bg-transparent border-none focus:ring-0 text-sm font-medium text-gray-800 placeholder-gray-400"
+                    />
+                  </div>
+                </div>
 
 
-            <div className=''>
-              <label className='block text-sm font-medium text-gray-700 mb-2'>Filter</label>
-              <CiFilter onClick={() => setShowFilterModal(true)} className='w-[40px] h-[40px] p-2 bg-gray-200 rounded-xl cursor-pointer hover:bg-gray-400 hover:text-white' />
+              </div>
+
+              <div className='flex flex-col gap-2 w-full md:w-auto'>
+                <label className='block text-sm font-medium text-gray-700 hidden md:block mb-0 md:mb-2'>Filter Status</label>
+                <div className='flex gap-2 items-center overflow-x-auto md:overflow-visible pb-2 md:pb-0 scrollbar-hide'>
+                  <div
+                    onClick={() => {
+                      setFilters(prev => ({ ...prev, status: '' }));
+                      setCurrentPage(1);
+                    }}
+                    className={`shrink-0 px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${!filters.status ? 'bg-purple-600 ring-2 ring-purple-300' : 'bg-[#7A306D]'}`}
+                  >
+                    <div className="text-white text-sm font-medium whitespace-nowrap">All ({itrs.length})</div>
+                  </div>
+                  <div
+                    onClick={() => {
+                      setFilters(prev => ({ ...prev, status: 'Completed' }));
+                      setCurrentPage(1);
+                    }}
+                    className={`shrink-0 px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Completed' ? 'bg-green-600 ring-2 ring-green-300' : 'bg-green-600 ring-2 ring-green-300'} hover:bg-green-800 hover:ring-green-300`}
+                  >
+                    <div className="text-white text-sm font-medium whitespace-nowrap">Completed ({statusCounts.Completed})</div>
+                  </div>
+                  <div
+                    onClick={() => {
+                      setFilters(prev => ({ ...prev, status: 'Rejected' }));
+                      setCurrentPage(1);
+                    }}
+                    className={`shrink-0 px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Rejected' ? 'bg-red-600 ring-2 ring-red-300' : 'bg-red-600 ring-2 ring-red-300'} hover:bg-red-800 hover:ring-red-300`}
+                  >
+                    <div className="text-white text-sm font-medium whitespace-nowrap">Rejected ({statusCounts.Rejected})</div>
+                  </div>
+                  <div
+                    onClick={() => {
+                      setFilters(prev => ({ ...prev, status: 'Pending' }));
+                      setCurrentPage(1);
+                    }}
+                    className={`shrink-0 px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Pending' ? 'bg-yellow-600 ring-2 ring-yellow-300' : 'bg-yellow-600 ring-2 ring-yellow-300'} hover:bg-yellow-800 hover:ring-yellow-300`}
+                  >
+                    <div className="text-white text-sm font-medium whitespace-nowrap">Pending ({statusCounts.Pending})</div>
+                  </div>
+                  <div
+                    onClick={() => {
+                      setFilters(prev => ({ ...prev, status: 'E-verification' }));
+                      setCurrentPage(1);
+                    }}
+                    className={`shrink-0 px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'E-verification' ? 'bg-[#00BCD4] ring-2 ring-[#00BCD5]' : 'bg-[#00BCD4] ring-2 ring-[#00BCD4]'} hover:bg-[#00BCD5] hover:ring-[#00BCD5]`}
+                  >
+                    <div className="text-white text-sm font-medium whitespace-nowrap">E-verification ({statusCounts['E-verification']})</div>
+                  </div>
+                  <div
+                    onClick={() => {
+                      setFilters(prev => ({ ...prev, status: 'Filled' }));
+                      setCurrentPage(1);
+                    }}
+                    className={`shrink-0 px-3 py-1 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Filled' ? 'bg-[#9C27B0] ring-2 ring-[#9C27B0]' : 'bg-[#9C27B0] ring-2 ring-[#9C27B0]'} hover:bg-[#9C27B1] hover:ring-[#9C27B1]`}
+                  >
+                    <div className="text-white text-sm font-medium whitespace-nowrap">Filled ({statusCounts.Filled})</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className='w-full md:w-auto flex items-end gap-2'>
+                <div className='flex flex-col flex-1'>
+                  <label className='block text-sm font-medium text-gray-700 mb-2'>More Filters</label>
+                  <button
+                    onClick={() => setShowFilterModal(true)}
+                    className='flex items-center justify-center gap-2 w-full md:w-auto px-4 py-2 bg-gray-200 rounded-xl cursor-pointer hover:bg-gray-300 hover:text-gray-900 transition-colors'
+                  >
+                    <CiFilter className='w-5 h-5' />
+                    <span className="md:hidden">Advanced Filters</span>
+                  </button>
+                </div>
+
+                <div className='flex flex-col'>
+                  <label className='block text-sm font-medium text-gray-700 mb-2'>Sort</label>
+                  <button
+                    onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                    className='flex items-center justify-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-xl cursor-pointer hover:bg-purple-700 transition-colors shadow-md'
+                    title={sortOrder === 'desc' ? 'Sorted Newest First' : 'Sorted Oldest First'}
+                  >
+                    {sortOrder === 'desc' ? <FaSortAmountDown className='w-4 h-4' /> : <FaSortAmountUp className='w-4 h-4' />}
+                    <span className='text-xs font-bold uppercase tracking-wider'>{sortOrder === 'desc' ? 'DESC' : 'ASC'}</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
-          {filteredItrs.length === 0 ? (
-            <div className="text-center py-10">
-              <p className="text-gray-600">
-                {searchTerm ? 'No ITRs found matching the search criteria.' : 'No completed ITRs found.'}
-              </p>
-            </div>
-          ) : (
-            <div className="">
-              <table className="min-w-full bg-white border border-gray-300">
-                <thead>
-                  <tr className="bg-gray-50">
-                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">ID</th>
-                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">Customer Name</th>
-                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">PAN Number</th>
-                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">Assessment Year</th>
-                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">Mobile No.</th>
-                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">Status</th>
-                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">Created At</th>
-                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">Updated At</th>
-                    <th className="px-4 py-3 text-left text-sm font-bold text-gray-500 uppercase tracking-wider">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-gray-200">
-                  {filteredItrs.map((itr) => (
-                    <tr key={itr.id} className='hover:bg-gray-50 transition-all hover:scale-105 cursor-pointer ease-in-out duration-300'>
-                      <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-500">
-                        {itr.id}
-                      </td>
-                      <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-500">
-                        {itr.customer_name}
-                      </td>
-                      <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
-                        <div className="flex items-center space-x-2">
-                          <span>{itr.customer_pan}</span>
-                          <button
-                            onClick={() => copyToClipboard(itr.customer_pan)}
-                            className="text-gray-400 hover:text-purple-600 transition-colors"
-                            title="Copy PAN"
-                          >
-                            <FaRegCopy size={14} />
-                          </button>
-                        </div>
-                      </td>
-                      <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
-                        {itr.asst_year}
-                      </td>
-                      <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
-                        <div className="flex items-center space-x-2">
-                          <span>{itr.customer_mobile_no}</span>
-                          <button
-                            onClick={() => copyToClipboard(itr.customer_mobile_no)}
-                            className="text-gray-400 hover:text-purple-600 transition-colors"
-                            title="Copy Mobile"
-                          >
-                            <FaRegCopy size={14} />
-                          </button>
-                        </div>
-                      </td>
-                      <td className="px-4 py-4 whitespace-nowrap relative group/status">
-                        {(() => {
-                          const status = itr.status || 'Pending';
-                          let bgColor = '#FFA500';
+          {/* <div className="text-center py-10">
+            <p className="text-gray-600">
+              {globalSearchQuery ? 'No ITRs found matching the search criteria.' : 'No completed ITRs found.'}
+            </p>
+          </div> */}
 
-                          if (status === 'Pending') bgColor = '#FFA500';
-                          else if (status.includes('Progress')) bgColor = '#2196F3';
-                          else if (status === 'Filled') bgColor = '#9C27B0';
-                          else if (status === 'E-verification') bgColor = '#00BCD4';
-                          else if (status === 'Completed') bgColor = '#4CAF50';
-                          else if (status === 'Rejected') bgColor = '#F44336';
-
-                          return (
-                            <div className="relative">
-                              <span
-                                className="px-2 inline-block w-24 text-center text-xs leading-5 font-semibold rounded-full p-2 text-white cursor-help"
-                                style={{ backgroundColor: bgColor }}
+          <>
+            <div className="overflow-x-auto max-h-[600px] overflow-y-auto custom-scrollbar -mx-3 md:mx-0">
+              <div className="inline-block min-w-full align-middle">
+                <table className="min-w-full bg-white border border-gray-300">
+                  <thead className="sticky top-0 z-10 shadow-sm bg-gray-50">
+                    <tr className="bg-gray-50 uppercase tracking-wider text-xs font-bold text-gray-600">
+                      <th className="px-4 py-3 text-left bg-gray-50">ID</th>
+                      <th className="px-4 py-3 text-left bg-gray-50">Customer Name</th>
+                      <th className="px-4 py-3 text-left bg-gray-50">PAN Number</th>
+                      <th className="px-4 py-3 text-left bg-gray-50">Assessment Year</th>
+                      <th className="px-4 py-3 text-left bg-gray-50">Mobile No.</th>
+                      <th className="px-4 py-3 text-left bg-gray-50">Status</th>
+                      <th className="px-4 py-3 text-left bg-gray-50">Created At</th>
+                      <th className="px-4 py-3 text-left bg-gray-50">Updated At</th>
+                      <th className="px-4 py-3 text-left bg-gray-50">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-gray-200">
+                    {filteredItrs
+                      .slice((currentPage - 1) * 10, currentPage * 10)
+                      .map((itr, index) => (
+                        <tr key={itr.id} className='hover:bg-gray-50 transition-all cursor-pointer ease-in-out duration-200'>
+                          <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-500">
+                            {index + 1}
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-500">
+                            {itr.customer_name}
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
+                            <div className="flex items-center space-x-2">
+                              <span>{itr.customer_pan}</span>
+                              <button
+                                onClick={(e) => { e.stopPropagation(); copyToClipboard(itr.customer_pan); }}
+                                className="text-gray-400 hover:text-purple-600 transition-colors"
+                                title="Copy PAN"
                               >
-                                {status}
-                              </span>
+                                <FaRegCopy size={14} />
+                              </button>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {itr.asst_year}
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
+                            <div className="flex items-center space-x-2">
+                              <span>{itr.customer_mobile_no}</span>
+                              <button
+                                onClick={(e) => { e.stopPropagation(); copyToClipboard(itr.customer_mobile_no); }}
+                                className="text-gray-400 hover:text-purple-600 transition-colors"
+                                title="Copy Mobile"
+                              >
+                                <FaRegCopy size={14} />
+                              </button>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap relative group/status">
+                            {(() => {
+                              const status = itr.status || 'Pending';
+                              let bgColor = '#FFA500';
 
-                              {status === 'Rejected' && itr.Comment && (
-                                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 bg-gray-300 text-black text-[12px] p-2 rounded shadow-xl opacity-0 invisible group-hover/status:opacity-100 group-hover/status:visible transition-all z-50">
-                                  <div className="font-bold border-b border-gray-600 pb-1 mb-1 text-red-600">Rejection Reason:</div>
-                                  <div className="whitespace-normal leading-relaxed">{itr.Comment}</div>
-                                  <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-gray-800"></div>
+                              if (status === 'Pending') bgColor = '#FFA500';
+                              else if (status.includes('Progress')) bgColor = '#2196F3';
+                              else if (status === 'Filled') bgColor = '#9C27B0';
+                              else if (status === 'E-verification') bgColor = '#00BCD4';
+                              else if (status === 'Completed') bgColor = '#4CAF50';
+                              else if (status === 'Rejected') bgColor = '#F44336';
+
+                              return (
+                                <div className="relative">
+                                  <span
+                                    className="px-2 inline-block w-24 text-center text-xs leading-5 font-semibold rounded-full p-2 text-white cursor-help"
+                                    style={{ backgroundColor: bgColor }}
+                                  >
+                                    {status}
+                                  </span>
+
+                                  {status === 'Rejected' && itr.Comment && (
+                                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 bg-gray-300 text-black text-[12px] p-2 rounded shadow-xl opacity-0 invisible group-hover/status:opacity-100 group-hover/status:visible transition-all z-50">
+                                      <div className="font-bold border-b border-gray-600 pb-1 mb-1 text-red-600">Rejection Reason:</div>
+                                      <div className="whitespace-normal leading-relaxed">{itr.Comment}</div>
+                                      <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-gray-800"></div>
+                                    </div>
+                                  )}
                                 </div>
+                              );
+                            })()}
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {new Date(itr.created_at).toLocaleDateString('en-GB')}
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
+                            {itr.updated_at ? new Date(itr.updated_at).toLocaleDateString('en-GB') : 'N/A'}
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
+                            <div className="flex space-x-2">
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedITR(itr);
+                                  setShowModal(true);
+                                  fetchSnapshot(itr.id);
+                                }}
+                                className="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded-md text-sm font-medium transition duration-150 ease-in-out"
+                              >
+                                View
+                              </button>
+                              {/* <button
+                              onClick={() => handleViewITRFlow(itr)}
+                              className="bg-[#7A306D] hover:bg-[#95598A] text-white px-3 py-1 rounded-md text-sm font-medium transition duration-150 ease-in-out"
+                            >
+                              Flow
+                            </button> */}
+                              {itr.status === 'Rejected' && itr.extra_charge > 0 && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setItrForReapply(itr);
+                                    setShowReapplyModal(true);
+                                  }}
+                                  className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-md text-sm font-bold transition duration-150 ease-in-out shadow-sm"
+                                >
+                                  Pay & Reapply
+                                </button>
+                              )}
+                              {itr.status === 'Rejected' && (!itr.extra_charge || itr.extra_charge <= 0) && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleReapply(itr.id);
+                                  }}
+                                  className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded-md text-sm font-bold transition duration-150 ease-in-out shadow-sm"
+                                >
+                                  Reapply
+                                </button>
+                              )}
+                              {!(wbalance < 20) && (downloadStatus === "verified") && (itr.Superadmin_doc1 || itr.Ca_doc1 || itr.Ca_doc2 || itr.Ca_doc3 || itr.Subadmin_doc1 || itr.Subadmin_doc2) && (
+                                <button onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedItrForDocs(itr);
+                                  setShowDownloadModal(true);
+                                }}>
+                                  <FaFileDownload className='text-green-600 h-8 w-6 hover:text-green-800 transition-colors' />
+                                </button>
                               )}
                             </div>
-                          );
-                        })()}
-                      </td>
-                      <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
-                        {new Date(itr.created_at).toLocaleDateString()}
-                      </td>
-                      <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
-                        {itr.updated_at ? new Date(itr.updated_at).toLocaleDateString() : 'N/A'}
-                      </td>
-                      <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
-                        <div className="flex space-x-2">
-                          <button
-                            onClick={() => {
-                              setSelectedITR(itr);
-                              setShowModal(true);
-                              fetchSnapshot(itr.id);
-                            }}
-                            className="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded-md text-sm font-medium transition duration-150 ease-in-out"
-                          >
-                            View
-                          </button>
-                          {/* <button
-                            onClick={() => handleViewITRFlow(itr)}
-                            className="bg-[#7A306D] hover:bg-[#95598A] text-white px-3 py-1 rounded-md text-sm font-medium transition duration-150 ease-in-out"
-                          >
-                            Flow
-                          </button> */}
-                          {itr.status === 'Rejected' && itr.extra_charge > 0 && (
-                            <button
-                              onClick={() => {
-                                setItrForReapply(itr);
-                                setShowReapplyModal(true);
-                              }}
-                              className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-md text-sm font-bold transition duration-150 ease-in-out shadow-sm"
-                            >
-                              Pay & Reapply
-                            </button>
-                          )}
-                          {!(wbalance < 20) && (downloadStatus === "verified") && (itr.Superadmin_doc1 || itr.Ca_doc1 || itr.Ca_doc2 || itr.Ca_doc3 || itr.Subadmin_doc1 || itr.Subadmin_doc2) && (
-                            <button onClick={() => {
-                              setSelectedItrForDocs(itr);
-                              setShowDownloadModal(true);
-                            }}>
-                              <FaFileDownload className='text-green-600 h-8 w-6 hover:text-green-800 transition-colors' />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          )}
+
+            {/* Pagination Controls */}
+            <div className="px-4 py-8 flex items-center justify-between border-t border-gray-100 bg-gray-50/30 mt-6 rounded-b-xl">
+              <div className="flex-1 flex justify-between sm:hidden">
+                <button
+                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                  disabled={currentPage === 1}
+                  className="relative inline-flex items-center px-4 py-2 border border-gray-200 text-xs font-black uppercase tracking-widest rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-30 transition-all active:scale-95 shadow-sm"
+                >
+                  Prev
+                </button>
+                <button
+                  onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filteredItrs.length / 10)))}
+                  disabled={currentPage === Math.ceil(filteredItrs.length / 10) || filteredItrs.length === 0}
+                  className="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-200 text-xs font-black uppercase tracking-widest rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-30 transition-all active:scale-95 shadow-sm"
+                >
+                  Next
+                </button>
+              </div>
+              <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-xs text-gray-500 font-bold uppercase tracking-widest">
+                    Showing <span className="text-purple-600">{(currentPage - 1) * 10 + 1}</span> - <span className="text-purple-600">{Math.min(currentPage * 10, filteredItrs.length)}</span> of{' '}
+                    <span className="text-gray-900">{filteredItrs.length}</span> results
+                  </p>
+                </div>
+                <nav className="relative z-0 inline-flex gap-1" aria-label="Pagination">
+                  <button
+                    onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                    disabled={currentPage === 1}
+                    className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-500 hover:bg-purple-50 hover:border-purple-200 hover:text-purple-600 disabled:opacity-30 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                  >
+                    <i className="fas fa-chevron-left text-xs"></i>
+                  </button>
+
+                  {getPaginationRange(currentPage, Math.ceil(filteredItrs.length / 10)).map((page, index) => (
+                    <button
+                      key={index}
+                      onClick={() => typeof page === 'number' && setCurrentPage(page)}
+                      className={`relative inline-flex items-center px-4 py-2 rounded-xl text-xs font-black tracking-widest transition-all duration-300 min-w-[42px] justify-center ${currentPage === page
+                        ? 'z-10 bg-purple-600 text-white shadow-lg shadow-purple-200 scale-110'
+                        : page === '...'
+                          ? 'text-gray-400 cursor-default'
+                          : 'bg-white border border-gray-200 text-gray-600 hover:bg-purple-50 hover:border-purple-200 hover:text-purple-600 shadow-sm active:scale-90'
+                        }`}
+                    >
+                      {page}
+                    </button>
+                  ))}
+
+                  <button
+                    onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filteredItrs.length / 10)))}
+                    disabled={currentPage === Math.ceil(filteredItrs.length / 10) || filteredItrs.length === 0}
+                    className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-500 hover:bg-purple-50 hover:border-purple-200 hover:text-purple-600 disabled:opacity-30 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                  >
+                    <i className="fas fa-chevron-right text-xs"></i>
+                  </button>
+                </nav>
+              </div>
+            </div>
+          </>
         </div>
       </div>
 
       {/* Modal for viewing ITR details */}
       {showModal && selectedITR && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50 flex items-center justify-center">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full z-50 flex items-center justify-center">
           <div className="relative mx-auto p-5 mt-[26rem] border w-11/12 max-w-4xl shadow-lg rounded-md bg-white my-10">
             <div className="mt-3">
               <div className="flex justify-between items-center mb-6 border-b pb-4">
@@ -565,7 +795,9 @@ export default function ITRHistory() {
                   >
                     <i className="fas fa-project-diagram"></i> ITR Flow
                   </button> */}
-                  <button onClick={() => { setShowModal(false); setSelectedITR(null); }} className="text-gray-400 hover:text-gray-600 text-2xl font-bold">×</button>
+                  <button onClick={() => { setShowModal(false); setSelectedITR(null); }} className="text-gray-400 hover:text-gray-600 transition-colors">
+                    <IoMdClose size={24} />
+                  </button>
                 </div>
               </div>
 
@@ -592,14 +824,14 @@ export default function ITRHistory() {
                 </div>
                 <div className="space-y-1">
                   <p className="text-xs text-gray-500 uppercase font-semibold">Created At</p>
-                  <p className="text-sm font-medium">{new Date(selectedITR.created_at).toLocaleDateString()}</p>
+                  <p className="text-sm font-medium">{new Date(selectedITR.created_at).toLocaleDateString('en-GB')}</p>
                 </div>
               </div>
 
               <div className="border-t pt-6">
                 <div className="flex justify-between items-center mb-4">
                   <h4 className="text-lg font-semibold text-gray-800">Customer Data</h4>
-                  {selectedITR.agentedit === 1 && (
+                  {selectedITR.status === 'Rejected' && (
                     <button
                       onClick={() => {
                         setEditFormData(snapshotData);
@@ -619,8 +851,13 @@ export default function ITRHistory() {
                 ) : snapshotData ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 bg-gray-50 p-6 rounded-xl border border-gray-200">
                     {Object.entries(snapshotData).map(([key, value]) => {
-                      if (['id', 'itr_id', 'agent_id', 'snapshot_date', 'created_at', 'updated_at'].includes(key)) return null;
+                      if (['id', 'itr_id', 'agent_id', 'snapshot_date', 'created_at', 'updated_at', 'password'].includes(key)) return null;
                       if (!value) return null;
+
+                      // Filtering logic matches ViewCustomerModal.js
+                      // Always allow asst_year for display
+                      const isAllowed = isSubadmin ? true : (requiredFields.includes(key) || key === 'asst_year');
+                      if (!isAllowed) return null;
 
                       const isAttachment = key.startsWith('attachments_') || key === 'profile_photo';
 
@@ -673,7 +910,24 @@ export default function ITRHistory() {
                       return (
                         <div key={key} className="p-3 bg-white rounded-lg border border-gray-100 shadow-sm">
                           <p className="text-[10px] text-gray-400 uppercase font-bold mb-1">{key.replace(/_/g, ' ')}</p>
-                          <p className="text-sm text-gray-700 truncate font-medium" title={value}>{value}</p>
+                          <div className="relative">
+                            <input
+                              type={key === 'itr_password' && !showPassword[key] ? "password" : "text"}
+                              value={key === 'dob' && value && !isNaN(new Date(value).getTime())
+                                ? new Date(value).toLocaleDateString('en-GB')
+                                : (value || '')}
+                              readOnly
+                              className="w-full text-sm text-gray-700 font-medium bg-transparent outline-none pr-10"
+                            />
+                            {key === 'itr_password' && (
+                              <button
+                                onClick={() => setShowPassword(prev => ({ ...prev, [key]: !prev[key] }))}
+                                className="absolute right-0 top-1/2 -translate-y-1/2 text-gray-400 hover:text-purple-600 focus:outline-none"
+                              >
+                                {showPassword[key] ? <FaEyeSlash size={16} /> : <FaEye size={16} />}
+                              </button>
+                            )}
+                          </div>
                         </div>
                       );
                     })}
@@ -705,26 +959,88 @@ export default function ITRHistory() {
                 <h3 className="text-2xl font-bold">Edit Customer</h3>
                 <p className="text-purple-200 text-xs mt-1">Updates will ONLY affect this specific ITR entry.</p>
               </div>
-              <button onClick={() => setShowEditModal(false)} className="text-white hover:text-purple-200 text-3xl font-light">&times;</button>
+              <button onClick={() => setShowEditModal(false)} className="text-white hover:text-purple-200 transition-colors">
+                <IoMdClose size={30} />
+              </button>
             </div>
 
             <form onSubmit={handleEditSnapshotSubmit} className="flex-1 overflow-y-auto p-8 space-y-8">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {Object.entries(snapshotData).map(([key, value]) => {
-                  if (['id', 'itr_id', 'agent_id', 'snapshot_date', 'created_at', 'updated_at', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'attachments_6', 'profile_photo'].includes(key)) return null;
+                  if (['id', 'itr_id', 'agent_id', 'snapshot_date', 'created_at', 'updated_at', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'attachments_6', 'profile_photo', 'password'].includes(key)) return null;
+
+                  // Filtering logic matches EditCustomerModal.js
+                  const isAllowed = isSubadmin ? true : (requiredFields.includes(key));
+                  if (!isAllowed) return null;
 
                   return (
                     <div key={key} className="space-y-2">
                       <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider ml-1">
                         {key.replace(/_/g, ' ')}
                       </label>
-                      <input
-                        type="text"
-                        value={editFormData[key] || ''}
-                        onChange={(e) => setEditFormData({ ...editFormData, [key]: e.target.value })}
-                        className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none transition-all text-sm font-medium"
-                        placeholder={`Enter ${key.replace(/_/g, ' ')}`}
-                      />
+                      {key === 'customer_type' ? (
+                        <select
+                          name={key}
+                          value={editFormData[key] || ''}
+                          onChange={(e) => setEditFormData({ ...editFormData, [key]: e.target.value })}
+                          className="w-full px-4 py-3 border border-gray-200 rounded-xl bg-gray-50 outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm font-medium"
+                        >
+                          <option value="">Select Customer Type</option>
+                          <option value="PRIME">PRIME</option>
+                          <option value="NON PRIME">NON PRIME</option>
+                        </select>
+                      ) : key === 'income_slab' ? (
+                        <select
+                          name={key}
+                          value={editFormData[key] || ''}
+                          onChange={(e) => setEditFormData({ ...editFormData, [key]: e.target.value })}
+                          className="w-full px-4 py-3 border border-gray-200 rounded-xl bg-gray-50 outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm font-medium"
+                        >
+                          <option value="">Select Income Slab</option>
+                          <option value="0 TO 3 LAC">0 TO 3 LAC</option>
+                          <option value="3 TO 5 LAC">3 TO 5 LAC</option>
+                          <option value="5 TO 7 LAC">5 TO 7 LAC</option>
+                          <option value="7 TO 12 LAC">7 TO 12 LAC</option>
+                          <option value="12 LAC ABOVE">12 LAC ABOVE</option>
+                        </select>
+                      ) : (
+                        <div className="relative">
+                          <input
+                            type={key.includes('password') ? (showPassword[key] ? 'text' : 'password') : (key === 'dob' ? 'date' : 'text')}
+                            value={key === 'dob' && editFormData[key] && !isNaN(new Date(editFormData[key]).getTime())
+                              ? new Date(editFormData[key]).toISOString().split('T')[0]
+                              : (editFormData[key] || '')}
+                            readOnly={['name', 'pan_number', 'mobile_no', 'dob', 'asst_year'].includes(key)}
+                            onChange={(e) => {
+                              if (['name', 'pan_number', 'mobile_no', 'dob', 'asst_year'].includes(key)) return;
+                              let val = e.target.value;
+                              if (key === 'dob') {
+                                const parts = val.split('-');
+                                if (parts[0] && parts[0].length > 4) {
+                                  parts[0] = parts[0].slice(0, 4);
+                                  val = parts.join('-');
+                                }
+                              }
+                              setEditFormData({ ...editFormData, [key]: val });
+                            }}
+                            max={key === 'dob' ? maxDobDate : undefined}
+                            className={`w-full px-4 py-3 border rounded-xl outline-none transition-all text-sm font-medium ${['name', 'pan_number', 'mobile_no', 'dob', 'asst_year'].includes(key)
+                              ? 'bg-gray-200 text-gray-500 cursor-not-allowed border-gray-200'
+                              : 'bg-gray-50 border-gray-200 focus:ring-2 focus:ring-purple-500 focus:border-purple-500'
+                              } ${key.includes('password') ? 'pr-10' : ''}`}
+                            placeholder={['name', 'pan_number', 'mobile_no', 'dob', 'asst_year'].includes(key) ? '' : `Enter ${key.replace(/_/g, ' ')}`}
+                          />
+                          {key.includes('password') && (
+                            <button
+                              type="button"
+                              onClick={() => setShowPassword(prev => ({ ...prev, [key]: !prev[key] }))}
+                              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-purple-600 focus:outline-none"
+                            >
+                              {showPassword[key] ? <FaEyeSlash size={18} /> : <FaEye size={18} />}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -762,7 +1078,7 @@ export default function ITRHistory() {
 
       {/* Download Documents Modal */}
       {showDownloadModal && selectedItrForDocs && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-[60] flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full z-[60] flex items-center justify-center p-4">
           <div className="relative bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden animate-slideUp">
             <div className="bg-[#7A306D] p-4 text-white flex justify-between items-center">
               <h3 className="text-xl font-bold">Download Documents</h3>
@@ -771,9 +1087,9 @@ export default function ITRHistory() {
                   setShowDownloadModal(false);
                   setSelectedItrForDocs(null);
                 }}
-                className="text-2xl hover:text-gray-200"
+                className="text-white hover:text-gray-200 transition-colors"
               >
-                &times;
+                <IoMdClose size={24} />
               </button>
             </div>
 
@@ -787,9 +1103,9 @@ export default function ITRHistory() {
                   { key: 'Ca_doc1', label: 'CA Document 1' },
                   { key: 'Ca_doc2', label: 'CA Document 2' },
                   { key: 'Ca_doc3', label: 'CA Document 3' },
-                  { key: 'Subadmin_doc1', label: 'Subadmin Document 1' },
-                  { key: 'Subadmin_doc2', label: 'Subadmin Document 2' },
-                  { key: 'Superadmin_doc1', label: 'Superadmin Document 1' },
+                  // { key: 'Subadmin_doc1', label: 'Subadmin Document 1' },
+                  // { key: 'Subadmin_doc2', label: 'Subadmin Document 2' },
+                  // { key: 'Superadmin_doc1', label: 'Superadmin Document 1' },
                 ].filter(doc => selectedItrForDocs[doc.key]).map((doc) => (
                   <div key={doc.key} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
                     <span className="text-sm font-medium text-gray-700">{doc.label}</span>
@@ -868,14 +1184,19 @@ export default function ITRHistory() {
             <div className="mt-3">
               <div className='flex justify-between'>
                 <h3 className="text-lg font-medium text-gray-900 mb-4">Filter ITRs</h3>
-                <h3 className='text-lg font-bold text-gray-900 cursor-pointer' onClick={() => { setShowFilterModal(false) }}>✕</h3>
+                <button
+                  onClick={() => setShowFilterModal(false)}
+                  className="text-gray-500 hover:text-gray-700 transition-colors"
+                >
+                  <IoMdClose size={24} />
+                </button>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Assessment Year</label>
                   <select
                     value={filters.assessmentYear}
-                    onChange={(e) => setFilters({ ...filters, assessmentYear: e.target.value })}
+                    onChange={(e) => { setFilters({ ...filters, assessmentYear: e.target.value }); setCurrentPage(1); }}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
                   >
                     <option value="2023-24">2023-24</option>
@@ -887,7 +1208,7 @@ export default function ITRHistory() {
                   <label className="block text-sm font-medium text-gray-700">Status</label>
                   <select
                     value={filters.status}
-                    onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+                    onChange={(e) => { setFilters({ ...filters, status: e.target.value }); setCurrentPage(1); }}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
                   >
                     <option value="">All Statuses</option>
@@ -902,7 +1223,7 @@ export default function ITRHistory() {
                   <input
                     type="date"
                     value={filters.createdFrom}
-                    onChange={(e) => setFilters({ ...filters, createdFrom: e.target.value })}
+                    onChange={(e) => { setFilters({ ...filters, createdFrom: e.target.value }); setCurrentPage(1); }}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
                   />
                 </div>
@@ -911,7 +1232,7 @@ export default function ITRHistory() {
                   <input
                     type="date"
                     value={filters.createdTo}
-                    onChange={(e) => setFilters({ ...filters, createdTo: e.target.value })}
+                    onChange={(e) => { setFilters({ ...filters, createdTo: e.target.value }); setCurrentPage(1); }}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
                   />
                 </div>
@@ -920,7 +1241,7 @@ export default function ITRHistory() {
                   <input
                     type="date"
                     value={filters.updatedFrom}
-                    onChange={(e) => setFilters({ ...filters, updatedFrom: e.target.value })}
+                    onChange={(e) => { setFilters({ ...filters, updatedFrom: e.target.value }); setCurrentPage(1); }}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
                   />
                 </div>
@@ -929,7 +1250,7 @@ export default function ITRHistory() {
                   <input
                     type="date"
                     value={filters.updatedTo}
-                    onChange={(e) => setFilters({ ...filters, updatedTo: e.target.value })}
+                    onChange={(e) => { setFilters({ ...filters, updatedTo: e.target.value }); setCurrentPage(1); }}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
                   />
                 </div>
@@ -948,6 +1269,7 @@ export default function ITRHistory() {
                       updatedFrom: '',
                       updatedTo: ''
                     });
+                    setCurrentPage(1);
                   }}
                   className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
                 >
@@ -996,7 +1318,7 @@ export default function ITRHistory() {
                   onClick={() => setShowPreviewModal(false)}
                   className="bg-white hover:bg-gray-200 text-gray-800 p-2 rounded-full w-10 h-10 flex items-center justify-center transition-colors shadow-md border"
                 >
-                  &times;
+                  <IoMdClose size={24} />
                 </button>
               </div>
             </div>
@@ -1021,9 +1343,9 @@ export default function ITRHistory() {
               </h3>
               <button
                 onClick={() => { setShowReapplyModal(false); setItrForReapply(null); }}
-                className="text-white hover:text-red-100 text-3xl font-light"
+                className="text-white hover:text-red-100 transition-colors"
               >
-                &times;
+                <IoMdClose size={30} />
               </button>
             </div>
 
@@ -1073,7 +1395,58 @@ export default function ITRHistory() {
                   disabled={reapplying}
                   onClick={async () => {
                     if (paymentMethod === 'razorpay') {
-                      Swal.fire('Info', 'Razorpay integration for extra charges coming soon. Please use Wallet.', 'info');
+                      try {
+                        setReapplying(true);
+                        const response = await API.post('/itr/reapply-razorpay-initiate', { itrId: itrForReapply.id });
+                        const { order_id, amount, currency, key } = response.data;
+
+                        const options = {
+                          key,
+                          amount,
+                          currency,
+                          name: 'ITR Re-application',
+                          description: `Extra charge for ITR ID: ${itrForReapply.id}`,
+                          order_id,
+                          handler: async function (paymentResponse) {
+                            try {
+                              await API.post('/itr/reapply-razorpay-complete', {
+                                itrId: itrForReapply.id,
+                                razorpayPaymentId: paymentResponse.razorpay_payment_id
+                              });
+                              Swal.fire({
+                                icon: 'success',
+                                title: 'Payment Successful',
+                                text: 'ITR has been reapplied.',
+                                timer: 2000,
+                                showConfirmButton: false
+                              });
+                              const data = await getITRs();
+                              setItrs(data);
+                              setShowReapplyModal(false);
+                              setItrForReapply(null);
+                            } catch (err) {
+                              console.error('Error completing Razorpay:', err);
+                              Swal.fire('Error', 'Payment verification failed', 'error');
+                            }
+                          },
+                          prefill: {
+                            name: JSON.parse(localStorage.getItem('user'))?.name || '',
+                            email: JSON.parse(localStorage.getItem('user'))?.mail_id || '',
+                            contact: JSON.parse(localStorage.getItem('user'))?.mobile || '',
+                          },
+                          theme: {
+                            color: '#7A306D',
+                          },
+                        };
+
+                        const rzp = new window.Razorpay(options);
+                        rzp.open();
+                      } catch (err) {
+                        console.error('Error initiating Razorpay:', err);
+                        Swal.fire('Error', 'Failed to initiate payment', 'error');
+                      } finally {
+                        setReapplying(false);
+                      }
                       return;
                     }
 

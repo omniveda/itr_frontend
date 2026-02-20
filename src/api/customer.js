@@ -117,6 +117,7 @@ export const getSentCustomers = async () => {
     throw error.response.data.message || "Failed to fetch sent customers";
   }
 };
+
 export const checkDuplicatePan = async (panNumber) => {
   try {
     const response = await API.get(`/customer/check-pan/${panNumber}`);
@@ -124,5 +125,20 @@ export const checkDuplicatePan = async (panNumber) => {
   } catch (error) {
     console.error("Error checking checkDuplicatePan:", error);
     throw error.response?.data?.message || "Failed to check PAN";
+  }
+};
+
+export const importCustomers = async (file) => {
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await API.post("/customer/import", formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data?.error || error.response?.data?.message || "Failed to import customers";
   }
 };

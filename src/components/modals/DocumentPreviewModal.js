@@ -1,4 +1,5 @@
 import React from 'react';
+import { IoMdClose } from 'react-icons/io';
 
 const DocumentPreviewModal = ({ isOpen, onClose, previewFile, previewType }) => {
     if (!isOpen) return null;
@@ -10,9 +11,9 @@ const DocumentPreviewModal = ({ isOpen, onClose, previewFile, previewType }) => 
                     <h2 className="text-2xl font-semibold">Document Preview</h2>
                     <button
                         onClick={onClose}
-                        className="text-gray-500 hover:text-gray-700 text-2xl"
+                        className="text-gray-500 hover:text-gray-700 transition-colors"
                     >
-                        &times;
+                        <IoMdClose size={24} />
                     </button>
                 </div>
                 <div className="flex justify-center">

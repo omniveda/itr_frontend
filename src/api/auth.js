@@ -18,6 +18,26 @@ export const register = async (userData) => {
   }
 };
 
+export const checkMobileExistence = async (mobile) => {
+  try {
+    const response = await API.get(`/auth/check-mobile/${mobile}`);
+    return response.data.exists;
+  } catch (error) {
+    console.error('Error checking mobile existence:', error);
+    return false;
+  }
+};
+
+export const checkEmailExistence = async (email) => {
+  try {
+    const response = await API.get(`/auth/check-email/${email}`);
+    return response.data.exists;
+  } catch (error) {
+    console.error('Error checking email existence:', error);
+    return false;
+  }
+};
+
 export const getCurrentUser = async () => {
   try {
     const response = await API.get("/auth/me");

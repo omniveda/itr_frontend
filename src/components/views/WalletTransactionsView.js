@@ -9,7 +9,7 @@ const TransactionDetailModal = ({ transaction, onClose }) => {
     if (!transaction) return null;
 
     return (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-[100] animate-fadeIn p-4">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 flex justify-center items-center z-[100] animate-fadeIn p-4">
             <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden animate-slideUp">
                 <div className="bg-[#7A306D] p-6 text-white flex justify-between items-center">
                     <div>
@@ -233,6 +233,7 @@ const WalletTransactionsView = ({ walletBalance }) => {
                         <input
                             type="date"
                             value={startDate}
+                            max={endDate}
                             onChange={(e) => setStartDate(e.target.value)}
                             className="w-full pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#7A306D] transition-all"
                         />
@@ -246,6 +247,7 @@ const WalletTransactionsView = ({ walletBalance }) => {
                         <input
                             type="date"
                             value={endDate}
+                            min={startDate}
                             onChange={(e) => setEndDate(e.target.value)}
                             className="w-full pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#7A306D] transition-all"
                         />

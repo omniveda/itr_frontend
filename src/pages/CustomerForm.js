@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createCustomer, createCustomerWithPayment, sendCustomersToSubadmin, checkDuplicatePan } from '../api/customer';
 import { processPayment, completeRazorpayPayment, getWalletBalance } from '../api/payment';
 import { getCustomerFormFieldsPublic } from '../api/superadmin';
 import { ImBin } from "react-icons/im";
 import API from '../api/axios';
+import { AuthContext } from '../context/AuthContext';
+
 
 const initialFormState = {
   name: '',
@@ -52,6 +54,10 @@ export default function CustomerForm() {
   const [agentinfo, setAgentInfo] = useState({});
   const [feesCharge, setFeesCharge] = useState('');
   const [panError, setPanError] = useState('');
+  const [dobError, setDobError] = useState('');
+  const [showValidationPopup, setShowValidationPopup] = useState(false);
+  const [validationMessage, setValidationMessage] = useState('');
+  const { isCollapsed } = useContext(AuthContext);
   const navigate = useNavigate();
 
   // Memoize blob URLs for attachments to prevent repeated creation
@@ -67,6 +73,12 @@ export default function CustomerForm() {
     }
     return urls;
   }, [formData.attachments_1, formData.attachments_2, formData.attachments_3, formData.attachments_4, formData.attachments_5, formData.attachments_6]);
+
+  const maxDobDate = useMemo(() => {
+    const date = new Date();
+    date.setFullYear(date.getFullYear() - 18);
+    return date.toISOString().split('T')[0];
+  }, []);
 
   // Cleanup blob URLs on unmount
   useEffect(() => {
@@ -88,16 +100,13 @@ export default function CustomerForm() {
 
 
   useEffect(() => {
-    // Load Razorpay script
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    document.body.appendChild(script);
-
     // Load wallet balance from user context (same as navbar)
-    const user = JSON.parse(localStorage.getItem('user'));
-    if (user && user.wbalance !== undefined) {
-      setWalletBalance(user.wbalance);
+    const userJson = localStorage.getItem('user');
+    if (userJson) {
+      const user = JSON.parse(userJson);
+      if (user.wbalance !== undefined) {
+        setWalletBalance(user.wbalance);
+      }
     }
 
 
@@ -126,7 +135,9 @@ export default function CustomerForm() {
       setFormData(prev => ({ ...prev, [name]: files[0] }));
     } else {
       // Input Validation
-      if (name === 'pan_number') {
+      if (name === 'name' || name === 'father_name') {
+        value = value.replace(/[^a-zA-Z\s]/g, '');
+      } else if (name === 'pan_number') {
         value = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
       } else if (name === 'ifsc_code') {
         value = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11);
@@ -134,15 +145,123 @@ export default function CustomerForm() {
         value = value.replace(/[^0-9]/g, '').slice(0, 12);
       } else if (name === 'mobile_no') {
         value = value.replace(/[^0-9]/g, '').slice(0, 10);
+      } else if (name === 'account_number') {
+        value = value.replace(/[^0-9]/g, '');
+      } else if (name === 'bank_name') {
+        value = value.replace(/[^a-zA-Z\s]/g, '');
       }
 
       setFormData(prev => ({ ...prev, [name]: value }));
+
+      // Real-time PAN Validation at 10 characters
+      if (name === 'pan_number' && value.length === 10) {
+        const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+        if (!panRegex.test(value)) {
+          triggerValidationPopup('Invalid PAN format! Must be alphanumeric (e.g., ABCDE1234F).');
+        } else {
+          // Check for duplicate on server
+          checkDuplicatePan(value).then(result => {
+            if (result.exists) {
+              setPanError('This PAN number is already registered.');
+              triggerValidationPopup('This PAN number is already registered.');
+            } else {
+              setPanError('');
+            }
+          }).catch(err => console.error('Error checking PAN:', err));
+        }
+      }
+
+      // Real-time Email Validation (basic format check after '@')
+      if (name === 'mail_id' && value.length > 5 && value.includes('@') && value.includes('.')) {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(value)) {
+          // We wait for onBlur or a more complete check to avoid annoying the user mid-type
+          // but for now let's just keep the state ready and not trigger popup mid-type unless requested.
+        }
+      }
+
+      if (name === 'dob') {
+        const parts = value.split('-');
+        if (parts[0] && parts[0].length > 4) {
+          parts[0] = parts[0].slice(0, 4);
+          value = parts.join('-');
+          setFormData(prev => ({ ...prev, [name]: value }));
+        }
+        if (value && !isEighteenOrOlder(value)) {
+          setDobError('Age must be 18 years or older.');
+        } else {
+          setDobError('');
+        }
+      }
     }
   };
 
+  const isEighteenOrOlder = (dobString) => {
+    if (!dobString) return false;
+    const today = new Date();
+    const birthDate = new Date(dobString);
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const monthDiff = today.getMonth() - birthDate.getMonth();
+    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+      age--;
+    }
+    return age >= 18;
+  };
+
+  const triggerValidationPopup = (message) => {
+    setValidationMessage(message);
+    setShowValidationPopup(true);
+    setTimeout(() => {
+      setShowValidationPopup(false);
+    }, 4000); // Hide after 4 seconds
+  };
+
+  const step1Errors = useMemo(() => {
+    const errors = [];
+    const { name, mobile_no, pan_number, adhar_number, account_number, mail_id, dob, asst_year_3yr } = formData;
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+
+    if (!name) errors.push("Name is required.");
+    else if (name.length < 2) errors.push("Name must be at least 2 characters.");
+
+    if (!pan_number) errors.push("PAN Number is required.");
+    else if (pan_number.length !== 10) errors.push("PAN Number must be exactly 10 characters.");
+    else if (!panRegex.test(pan_number)) errors.push("PAN Number must be alphanumeric (e.g., ABCDE1234F).");
+    else if (panError) errors.push(panError);
+
+    if (!adhar_number) errors.push("Aadhaar Number is required.");
+    else if (adhar_number.length !== 12) errors.push("Aadhaar Number must be exactly 12 digits.");
+
+    if (!account_number) errors.push("Account Number is required.");
+    else if (account_number.length < 8) errors.push("Account Number must be at least 8 digits.");
+
+    if (!mobile_no) errors.push("Mobile Number is required.");
+    else if (mobile_no.length !== 10) errors.push("Mobile Number must be exactly 10 digits.");
+
+    if (!mail_id) errors.push("Email ID is required.");
+    else if (!emailRegex.test(mail_id)) errors.push("Provide a valid Email ID.");
+
+    if (!asst_year_3yr) errors.push("Assessment Year is required.");
+
+    // API mandatory fields check - Skip attachments for Step 1
+    const requiredFields = customerFormFields.filter(f => f.is_required && !f.field_name.startsWith('attachments_'));
+    for (const field of requiredFields) {
+      if (!formData[field.field_name]) {
+        errors.push(`${field.field_label} is required.`);
+      }
+    }
+
+    if (dob && !isEighteenOrOlder(dob)) errors.push("Age must be 18 years or older.");
+
+    return [...new Set(errors)]; // Deduplicate
+  }, [formData, customerFormFields, panError]);
+
+  const isStep1Valid = useMemo(() => step1Errors.length === 0, [step1Errors]);
+
   const validateStep = (step) => {
     if (step === 1) {
-      return formData.name && formData.mobile_no && formData.pan_number;
+      return isStep1Valid;
     }
     if (step === 2) {
       // At least one attachment is required
@@ -169,14 +288,30 @@ export default function CustomerForm() {
         const result = await checkDuplicatePan(formData.pan_number);
         if (result.exists) {
           setPanError('This PAN number is already registered.');
-          setMessage('This PAN number is already registered.');
+          triggerValidationPopup('This PAN number is already registered.');
         } else {
           setPanError('');
-          if (message === 'This PAN number is already registered.') setMessage('');
         }
       } catch (error) {
         console.error('Error checking PAN:', error);
       }
+    } else if (formData.pan_number && formData.pan_number.length > 0 && formData.pan_number.length < 10) {
+      triggerValidationPopup('PAN number must be exactly 10 characters.');
+    }
+  };
+
+  const handleEmailBlur = () => {
+    if (formData.mail_id) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(formData.mail_id)) {
+        triggerValidationPopup('Please provide a valid email address (e.g., example@mail.com).');
+      }
+    }
+  };
+
+  const handleBankBlur = () => {
+    if (formData.bank_name && formData.bank_name.length < 3) {
+      triggerValidationPopup('Bank name is too short. Please enter a valid bank name.');
     }
   };
 
@@ -242,6 +377,23 @@ export default function CustomerForm() {
   }, [formData.asst_year_3yr, formData.income_slab, agentinfo.file_charge]);
 
 
+  const handleSaveToDraft = async () => {
+    setLoading(true);
+    setMessage('');
+    try {
+      await createCustomer(formData);
+      setMessage('Customer saved to draft successfully!');
+      alert('Customer saved to draft successfully!');
+      setTimeout(() => {
+        window.location.href = '/itr-application';
+      }, 100);
+    } catch (error) {
+      console.error('Saving to draft failed:', error);
+      setMessage(error.response?.data?.message || 'Failed to save customer to draft');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handlePayment = async () => {
     setLoading(true);
@@ -278,7 +430,7 @@ export default function CustomerForm() {
         alert('Customer added successfully!');
         setTimeout(() => {
           window.location.href = '/itr-application'
-        }, 1000);
+        }, 100);
       } catch (error) {
         console.error('Payment processing failed:', error);
         setMessage(error.response?.data?.message || 'Failed to add customer and process payment');
@@ -295,26 +447,34 @@ export default function CustomerForm() {
         const paymentResponse = await processPayment({
           customerIds: [customerId],
           amount: parseFloat(formData.file_charge || 0),
-          paymentMethod: 'razorpay'
+          paymentMethod: 'razorpay',
+          customerAsstYears: { [customerId]: formData.asst_year_3yr }
         });
         const paymentIds = paymentResponse.paymentIds;
 
         // Initialize Razorpay payment
         const options = {
-          key: 'YOUR_RAZORPAY_KEY_ID', // Replace with your Razorpay key
-          amount: (parseFloat(formData.file_charge) || 0) * 100, // Amount in paisa
-          currency: 'INR',
+          key: paymentResponse.key,
+          amount: paymentResponse.amount,
+          currency: paymentResponse.currency,
           name: 'ITR Filing Service',
           description: 'Customer Registration Payment',
+          order_id: paymentResponse.order_id,
           handler: async function (response) {
             try {
-              // Complete Razorpay payment and send to subadmin
+              // Complete Razorpay payment
               await completeRazorpayPayment(paymentIds, response.razorpay_payment_id, formData.asst_year_3yr ? [formData.asst_year_3yr] : []);
+
+              // Send customer to subadmin after successful payment
+              if (customerId && formData.asst_year_3yr) {
+                await sendCustomersToSubadmin([{ customerId: customerId, asstYear: formData.asst_year_3yr, formData: formData }]);
+              }
+
               setMessage('Customer added successfully via Razorpay!');
               alert('Customer added successfully!');
               setTimeout(() => {
-                navigate('/');
-              }, 3000);
+                window.location.href = '/itr-application';
+              }, 1000);
             } catch (error) {
               setMessage(error.response?.data?.message || 'Payment completion failed');
             } finally {
@@ -327,7 +487,7 @@ export default function CustomerForm() {
             contact: formData.mobile_no
           },
           theme: {
-            color: '#3399cc'
+            color: '#7A306D'
           }
         };
 
@@ -355,6 +515,8 @@ export default function CustomerForm() {
 
       let inputElement;
       let required = isRequired;
+      const isInvalid = (isRequired && !formData[fieldName]) || (fieldName === 'pan_number' && !!panError) || (fieldName === 'dob' && !!dobError);
+      const invalidClass = isInvalid ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300';
 
       switch (type) {
         case 'text':
@@ -370,25 +532,50 @@ export default function CustomerForm() {
                 name={fieldName}
                 value={formData[fieldName] || ''}
                 onChange={handleChange}
-                onBlur={fieldName === 'pan_number' ? handlePanBlur : undefined}
-                className={`w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${fieldName === 'pan_number' && panError ? 'border-red-500 ring-2 ring-red-500' : ''}`}
+                onBlur={
+                  fieldName === 'pan_number' ? handlePanBlur :
+                    fieldName === 'mail_id' ? handleEmailBlur :
+                      fieldName === 'bank_name' ? handleBankBlur : undefined
+                }
+                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${invalidClass}`}
                 required={required}
                 step={type === 'number' ? '0.01' : undefined}
               />
+              <div className="mt-1">
+                {fieldName === 'pan_number' && (
+                  <p className="text-gray-400 text-[10px] italic">PAN number must be alphanumeric (e.g., ABCDE1234F).</p>
+                )}
+                {fieldName === 'adhar_number' && (
+                  <p className="text-gray-400 text-[10px] italic">Aadhaar number must be exactly 12 digits.</p>
+                )}
+                {fieldName === 'account_number' && (
+                  <p className="text-gray-400 text-[10px] italic">Account number must be at least 8 digits.</p>
+                )}
+                {fieldName === 'mobile_no' && (
+                  <p className="text-gray-400 text-[10px] italic">Mobile number must be exactly 10 digits.</p>
+                )}
+                {fieldName === 'mail_id' && (
+                  <p className="text-gray-400 text-[10px] italic">Provide a valid email address.</p>
+                )}
+              </div>
               {fieldName === 'pan_number' && panError && <p className="text-red-500 text-xs mt-1">{panError}</p>}
             </>
           );
           break;
         case 'date':
           inputElement = (
-            <input
-              type="date"
-              name={fieldName}
-              value={formData[fieldName] || ''}
-              onChange={handleChange}
-              className="w-full px-3 py-2  border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required={required}
-            />
+            <>
+              <input
+                type="date"
+                name={fieldName}
+                value={formData[fieldName] || ''}
+                onChange={handleChange}
+                max={maxDobDate}
+                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${invalidClass}`}
+                required={required}
+              />
+              {fieldName === 'dob' && dobError && <p className="text-red-500 text-xs mt-1">{dobError}</p>}
+            </>
           );
           break;
         case 'select':
@@ -426,7 +613,7 @@ export default function CustomerForm() {
               name={fieldName}
               value={formData[fieldName] || ''}
               onChange={handleChange}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${invalidClass}`}
               required={required}
             >
               {options.map(option => (
@@ -442,7 +629,7 @@ export default function CustomerForm() {
               value={formData[fieldName] || ''}
               onChange={handleChange}
               rows="4"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${invalidClass}`}
               required={required}
             />
           );
@@ -479,7 +666,7 @@ export default function CustomerForm() {
                 name="asst_year_3yr"
                 value={formData.asst_year_3yr || ''}
                 onChange={handleChange}
-                className="w-full px-3 py-2 border  border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${!formData.asst_year_3yr ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
               >
                 <option value="">Select Assessment Year</option>
                 <option value="2023-24">2023-24</option>
@@ -507,7 +694,7 @@ export default function CustomerForm() {
 
 
             {/* Comments - always show if recommended or required */}
-            {customerFormFields.find(f => f.field_name === 'comment_box' && (f.is_required || f.is_recommended)) && (
+            {/* {customerFormFields.find(f => f.field_name === 'comment_box' && (f.is_required || f.is_recommended)) && (
               <div className="md:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Comments {customerFormFields.find(f => f.field_name === 'comment_box')?.is_required ? '*' : '(Recommended)'}
@@ -521,7 +708,7 @@ export default function CustomerForm() {
                   required={customerFormFields.find(f => f.field_name === 'comment_box')?.is_required}
                 />
               </div>
-            )}
+            )} */}
           </>
         );
       case 2:
@@ -621,8 +808,24 @@ export default function CustomerForm() {
   };
 
   return (
-    <div className="bg-purple-100 pt-24 min-h-screen p-5">
-      <div className="max-w-7xl ml-64 mx-auto bg-gray-50 p-8 rounded-xl shadow-lg">
+    <div className="bg-purple-100 pt-24 min-h-screen p-5 relative overflow-x-hidden">
+      {/* Top-Left Pop-Down Notification */}
+      <div className={`fixed top-0 left-0 right-0 z-[9999] flex justify-center md:justify-start md:pl-10 pointer-events-none transition-all duration-500 transform ${showValidationPopup ? 'translate-y-24 opacity-100' : '-translate-y-full opacity-0'}`}>
+        <div className="bg-red-600 text-white px-6 py-4 rounded-b-2xl shadow-2xl flex items-center gap-4 max-w-sm border-x-2 border-b-2 border-red-700 pointer-events-auto">
+          <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center shrink-0">
+            <i className="fas fa-exclamation-circle text-xl"></i>
+          </div>
+          <div>
+            <h4 className="font-black text-xs uppercase tracking-widest opacity-80">Validation Error</h4>
+            <p className="font-bold text-sm leading-tight">{validationMessage}</p>
+          </div>
+          <button onClick={() => setShowValidationPopup(false)} className="ml-auto hover:bg-white/10 p-2 rounded-lg transition-colors">
+            <i className="fas fa-times"></i>
+          </button>
+        </div>
+      </div>
+
+      <div className={` ml-0 ${isCollapsed ? 'md:ml-20' : 'md:ml-64'} mx-auto bg-gray-50 p-8 rounded-xl shadow-lg transition-all-300`}>
         <div className="flex justify-between items-center mb-6">
           <h1 className="text-3xl font-bold text-gray-900">Add New Customer</h1>
           <button
@@ -684,22 +887,52 @@ export default function CustomerForm() {
               </button>
             )}
             {currentStep < 3 ? (
-              <button
-                type="button"
-                onClick={handleNext}
-                className="bg-blue-500 text-white px-6 py-2 rounded-md hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 ml-auto"
-              >
-                Next
-              </button>
+              <div className="relative ml-auto group">
+                {currentStep === 1 && !isStep1Valid && (
+                  <div className="absolute bottom-full right-0 mb-3 w-64 bg-white border border-red-200 rounded-xl shadow-2xl p-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none z-50">
+                    <div className="flex items-center gap-2 mb-2 text-red-600 font-bold text-xs uppercase tracking-wider">
+                      <i className="fas fa-exclamation-triangle"></i>
+                      Required Details
+                    </div>
+                    <ul className="space-y-1">
+                      {step1Errors.map((err, i) => (
+                        <li key={i} className="text-[10px] text-gray-600 flex items-start gap-2">
+                          <span className="w-1 h-1 rounded-full bg-red-400 mt-1.5 shrink-0"></span>
+                          {err}
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="absolute top-full right-6 w-3 h-3 bg-white border-r border-b border-red-200 rotate-45 -mt-1.5"></div>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={handleNext}
+                  disabled={currentStep === 1 && !isStep1Valid}
+                  className="bg-blue-500 text-white px-6 py-2 rounded-md hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95"
+                >
+                  Next
+                </button>
+              </div>
             ) : (
-              <button
-                type="button"
-                onClick={handlePayment}
-                disabled={loading}
-                className="bg-green-500 text-white px-6 py-2 rounded-md hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-green-500 ml-auto disabled:opacity-50"
-              >
-                {loading ? 'Processing...' : 'Pay Now'}
-              </button>
+              <div className="flex flex-row gap-3 ml-auto items-end">
+                <button
+                  type="button"
+                  onClick={handleSaveToDraft}
+                  disabled={loading}
+                  className="bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-50 transition-colors"
+                >
+                  {loading ? 'Processing...' : 'Save to Draft'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePayment}
+                  disabled={loading}
+                  className="bg-green-500 text-white px-6 py-2 rounded-md hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-green-500 disabled:opacity-50 transition-colors font-bold text-lg"
+                >
+                  {loading ? 'Processing...' : 'Pay Now'}
+                </button>
+              </div>
             )}
           </div>
         </form>

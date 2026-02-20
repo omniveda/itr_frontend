@@ -98,7 +98,7 @@ export default function Subadmin() {
                         <td className="p-3 text-left border-b border-gray-200">{item.customer.name}</td>
                         <td className="p-3 text-left border-b border-gray-200">{item.customer.pan_number}</td>
                         <td className="p-3 text-left border-b border-gray-200">{item.agent.name}</td>
-                        <td className="p-3 text-left border-b border-gray-200">{new Date(item.sent_at).toLocaleDateString()}</td>
+                        <td className="p-3 text-left border-b border-gray-200">{new Date(item.sent_at).toLocaleDateString('en-GB')}</td>
                         <td className="p-3 text-left border-b border-gray-200">
                           <button
                             className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 text-xs"
@@ -160,7 +160,7 @@ export default function Subadmin() {
                       <div className="mb-2"><b>PAN:</b> {selectedCustomer.customer.pan_number}</div>
                       <div className="mb-2"><b>Mobile:</b> {selectedCustomer.customer.mobile}</div>
                       <div className="mb-2"><b>Email:</b> {selectedCustomer.customer.email}</div>
-                      <div className="mb-2"><b>Date of Birth:</b> {selectedCustomer.customer.dob}</div>
+                      <div className="mb-2"><b>Date of Birth:</b> {selectedCustomer.customer.dob && !isNaN(new Date(selectedCustomer.customer.dob).getTime()) ? new Date(selectedCustomer.customer.dob).toLocaleDateString('en-GB') : (selectedCustomer.customer.dob || 'N/A')}</div>
                       {/* Show all available customer fields */}
                       {Object.entries(selectedCustomer.customer).map(([key, value]) => (
                         ['name', 'pan_number', 'mobile', 'email', 'dob'].includes(key) ? null : (
@@ -227,7 +227,7 @@ export default function Subadmin() {
                             {itr.status || 'Pending'}
                           </span>
                         </td>
-                        <td className="p-3 text-left border-b border-gray-200">{itr.due_date ? new Date(itr.due_date).toLocaleDateString() : '-'}</td>
+                        <td className="p-3 text-left border-b border-gray-200">{itr.due_date ? new Date(itr.due_date).toLocaleDateString('en-GB') : '-'}</td>
                         <td className="p-3 text-left border-b border-gray-200">
                           <button className="bg-gradient-to-br from-[#667eea] to-[#764ba2] text-white px-2.5 py-1.5 border-0 rounded-lg cursor-pointer text-xs transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg flex items-center gap-2.5">
                             {itr.status === 'CA Filing' ? 'Review' : itr.status === 'Assigned to CA' ? 'Assign' : 'Process'}
@@ -292,7 +292,7 @@ export default function Subadmin() {
   };
 
   return (
-    <div id="subadmin-dashboard" className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16">
+    <div id="subadmin-dashboard" className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16 transition-all-300">
       <div className="max-w-7xl mx-auto p-5">
         {renderContent()}
       </div>

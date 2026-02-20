@@ -8,11 +8,12 @@ import { CiWallet } from "react-icons/ci";
 import { getWalletBalance, getWalletTransactions } from '../api/wallet';
 import WalletCard from './wallet/WalletCard';
 import { IoMdChatboxes } from "react-icons/io";
-import { IoMdNotifications, IoIosArrowBack, IoMdSend } from 'react-icons/io';
+import { IoMdNotifications, IoIosArrowBack, IoMdSend, IoMdMenu, IoIosArrowDropdown, IoMdClose, IoIosArrowDropup, IoIosArrowDropright } from 'react-icons/io';
 import { CiLogout } from "react-icons/ci";
 import { getChatRooms, getChatMessages, sendChatMessage } from '../api/chat';
 import API from '../api/axios';
 import { IoIosArrowForward } from "react-icons/io";
+import io from 'socket.io-client';
 
 const getRoleStyles = (role) => {
   const r = (role || '').toUpperCase();
@@ -58,27 +59,35 @@ const ProfileInfoCard = ({ icon, label, value, isAddress }) => (
   </div>
 );
 
-const ProfileInput = ({ label, value, onChange, placeholder, type = "text" }) => (
+const ProfileInput = ({ label, value, onChange, placeholder, type = "text", disabled = false }) => (
   <div className="space-y-1">
     <label className="text-[10px] font-bold text-gray-500 uppercase ml-1">{label}</label>
     <input
       type={type}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="w-full text-sm p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none transition-all font-medium"
+      disabled={disabled}
+      className={`w-full text-sm p-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none transition-all font-medium ${disabled ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-gray-50'}`}
       placeholder={placeholder}
     />
   </div>
 );
 
 const Navbar = () => {
-  const { logout, user } = useContext(AuthContext);
+  const { logout, user, isCollapsed, setIsCollapsed, globalSearchQuery, setGlobalSearchQuery, showGlobalSearch, setShowGlobalSearch } = useContext(AuthContext);
   const navigate = useNavigate();
   const location = useLocation();
+
+  const handleNavigation = (path) => {
+    setGlobalSearchQuery('');
+    setShowGlobalSearch(false);
+    setIsMobileNavOpen(false);
+    navigate(path);
+  };
+
   const activeNav = useMemo(() => location.pathname === '/' ? 'dashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : location.pathname === '/itr' ? 'itr-form' : location.pathname === '/customer-form' ? 'customer-form' : location.pathname === '/itr-history' ? 'itr-history' : 'dashboard', [location.pathname]);
-  // console.log(location.pathname);
   const activeNav2 = useMemo(() => location.pathname === '/subadmin' ? 'subdashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : location.pathname === '/itr' ? 'itr-form' : location.pathname === '/customer-form' ? 'customer-form' : location.pathname === '/itr-history' ? 'itr-history' : 'dashboard', [location.pathname]);
-  // console.log(activeNav2);
+
   const [subadminPermissions, setSubadminPermissions] = useState([]);
   const [agentPermissions, setAgentPermissions] = useState([]);
   const [walletBalance, setWalletBalance] = useState(user?.wbalance || 0);
@@ -94,8 +103,13 @@ const Navbar = () => {
   const [newMessageInput, setNewMessageInput] = useState("");
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const chatContainerRef = useRef(null);
+  const socketRef = useRef(null);
+  const selectedRoomRef = useRef(null);
 
-  // Profile Dropdown States
+  useEffect(() => {
+    selectedRoomRef.current = selectedRoom;
+  }, [selectedRoom]);
+
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileForm, setProfileForm] = useState({
@@ -109,6 +123,13 @@ const Navbar = () => {
   });
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+
+  const handleSearch = () => {
+    if (globalSearchQuery.trim()) {
+      setShowGlobalSearch(true);
+    }
+  };
 
   const handleUpdateProfile = async () => {
     setIsUpdatingProfile(true);
@@ -174,7 +195,6 @@ const Navbar = () => {
     }
   };
 
-  // Auto-scroll chat to bottom
   useEffect(() => {
     if (chatContainerRef.current) {
       chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
@@ -182,7 +202,6 @@ const Navbar = () => {
   }, [messages, selectedRoom]);
 
   useEffect(() => {
-    // Debounce fetching wallet transactions to avoid rapid repeated calls when `user` changes
     if (user?.isagent !== "verified") return;
     if (!fetchtransactiondata) return;
     let mounted = true;
@@ -196,7 +215,7 @@ const Navbar = () => {
           console.error('Failed to fetch wallet transactions:', err);
         }
       })();
-    }, 500); // 500ms debounce
+    }, 500);
 
     return () => {
       mounted = false;
@@ -210,21 +229,15 @@ const Navbar = () => {
       const isAgent = user && (user.isagent === 'verified' || user.isagent === true || user.isagent === 'true');
 
       if (isAgent) {
-        // Fetch wallet balance for agent
         const fetchWalletBalance = async () => {
           try {
             const walletData = await getWalletBalance();
-
             setWalletBalance(walletData.balance);
-
           } catch (error) {
             console.error('Failed to fetch wallet balance:', error);
           }
         };
-
         fetchWalletBalance();
-
-        // Refresh wallet balance every 2 minutes
         const walletInterval = setInterval(fetchWalletBalance, 2 * 60 * 1000);
         window.walletInterval = walletInterval;
       }
@@ -239,25 +252,16 @@ const Navbar = () => {
             })
             .catch(error => console.error('Failed to fetch subadmin permissions:', error));
         };
-
-        // Check cache
         const cachedPermissions = localStorage.getItem('subadminPermissions');
         const cachedTimestamp = localStorage.getItem('permissionsTimestamp');
         const now = Date.now();
         const thirtyMinutes = 30 * 60 * 1000;
-
         if (cachedPermissions && cachedTimestamp && (now - parseInt(cachedTimestamp)) < thirtyMinutes) {
           setSubadminPermissions(JSON.parse(cachedPermissions));
         } else {
           fetchPermissions();
         }
-
-        // Refresh every 30 minutes
-        const interval = setInterval(() => {
-          fetchPermissions();
-        }, thirtyMinutes);
-
-        // Store interval for cleanup
+        const interval = setInterval(fetchPermissions, thirtyMinutes);
         window.subadminInterval = interval;
       } else if (isAgent) {
         const fetchAgentPermissions = () => {
@@ -269,28 +273,19 @@ const Navbar = () => {
             })
             .catch(error => console.error('Failed to fetch agent permissions:', error));
         };
-
-        // Check cache for agent permissions
         const cachedAgentPermissions = localStorage.getItem('agentPermissions');
         const cachedAgentTimestamp = localStorage.getItem('agentPermissionsTimestamp');
         const now = Date.now();
         const thirtyMinutes = 30 * 60 * 1000;
-
         if (cachedAgentPermissions && cachedAgentTimestamp && (now - parseInt(cachedAgentTimestamp)) < thirtyMinutes) {
           setAgentPermissions(JSON.parse(cachedAgentPermissions));
         } else {
           fetchAgentPermissions();
         }
-
-        // Refresh every 30 minutes
-        const interval = setInterval(() => {
-          fetchAgentPermissions();
-        }, thirtyMinutes);
-
-        // Store interval for cleanup
+        const interval = setInterval(fetchAgentPermissions, thirtyMinutes);
         window.agentInterval = interval;
       }
-    }, 500); // Debounce delay
+    }, 500);
 
     return () => {
       clearTimeout(timeout);
@@ -298,8 +293,47 @@ const Navbar = () => {
       if (window.agentInterval) clearInterval(window.agentInterval);
       if (window.walletInterval) clearInterval(window.walletInterval);
       if (window.chatInterval) clearInterval(window.chatInterval);
+      if (socketRef.current) socketRef.current.disconnect();
     };
   }, [user]);
+
+  useEffect(() => {
+    if (user) {
+      const token = localStorage.getItem('token');
+      const socket = io(window.location.origin, {
+        path: '/api/socket.io',
+        auth: { token: token ? token : null },
+      });
+      socketRef.current = socket;
+      socket.on('connect', () => {
+        console.log('Navbar Socket connected:', socket.id);
+      });
+      socket.on('room_message', (msg) => {
+        if (selectedRoomRef.current && msg.room_id === selectedRoomRef.current.id) {
+          setMessages(prev => {
+            if (prev.find(m => m.id === msg.id)) return prev;
+            return [...prev, msg];
+          });
+        }
+        fetchRooms();
+      });
+      return () => {
+        socket.disconnect();
+        socketRef.current = null;
+      };
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (socketRef.current && selectedRoom) {
+      socketRef.current.emit('join_room', { roomId: selectedRoom.id });
+      return () => {
+        if (socketRef.current && selectedRoom) {
+          socketRef.current.emit('leave_room', { roomId: selectedRoom.id });
+        }
+      };
+    }
+  }, [selectedRoom?.id]);
 
   const fetchRooms = useCallback(async () => {
     if (!user) return;
@@ -312,14 +346,12 @@ const Navbar = () => {
     }
   }, [user]);
 
-  // Effect to fetch initial chat room count
   useEffect(() => {
     if (user) {
       fetchRooms();
     }
   }, [user?.id, fetchRooms]);
 
-  // If no user (logged out), render minimal or empty navbar
   if (!user) {
     return (
       <nav className="fixed top-0 left-0 right-0 bg-white shadow-md py-4 px-8 flex justify-between items-center z-50">
@@ -331,30 +363,85 @@ const Navbar = () => {
     );
   }
 
-  // If logged in, render full navbars with active state and click handlers
-  // NOTE: backend sometimes stores issubadmin as boolean or string; be defensive.
   const isSubadmin = user && (user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
-  // agent verification: isagent can be 'verified' or 'unverified'
   const isAgentVerified = user && (user.isagent === 'verified' || user.isagent === true || user.isagent === 'true');
-  // CA role check: isca true/1/'true'
   const isCA = user && user.isca;
-  // Superadmin role check
   const isSuperadmin = user && user.issuperadmin;
-
   const myRole = isSuperadmin ? 'Admin' : isCA ? 'CA' : isSubadmin ? 'Subadmin' : 'Agent';
 
   return (
     <div>
       {/* Top Navbar */}
-      <nav className="fixed top-0 left-64 inline-block border-b right-0 bg-white py-4 pl-4 pr-8 flex justify-between items-center z-50 shadow-sm">
-        <div className='text-2xl font-semibold'>
-          {myRole} Dashboard
+      <nav className={`fixed top-0 right-0 z-50 transition-all duration-300 bg-white py-4 px-4 md:pr-8 flex justify-between items-center border-b shadow-sm ${isCollapsed ? 'md:left-20' : 'md:left-64'} left-0`}>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIsCollapsed(!isCollapsed)}
+            className="md:hidden text-gray-600 hover:text-purple-700 transition-colors p-1"
+          >
+            <IoIosArrowDropright size={28} />
+          </button>
+          <div className='text-xl md:text-2xl font-semibold whitespace-nowrap hidden lg:block'>
+            {myRole === "Admin" ? "" : `${myRole} Dashboard`}
+          </div>
         </div>
-        <div className="flex items-center gap-4">
+
+        {/* Global Search Bar */}
+        <div className="flex-1 mx-4 hidden md:block max-w-xl">
+          <div className="relative group">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <i className="fas fa-search text-gray-400 group-focus-within:text-purple-500 transition-colors"></i>
+            </div>
+            <input
+              type="text"
+              placeholder={`Search Customers (PAN, Name, Mobile)...`}
+              value={globalSearchQuery}
+              onChange={(e) => {
+                setGlobalSearchQuery(e.target.value);
+                if (!e.target.value.trim()) {
+                  setShowGlobalSearch(false);
+                }
+              }}
+              onKeyPress={(e) => {
+                if (e.key === 'Enter') handleSearch();
+              }}
+              className="block w-full pl-10 pr-24 py-2.5 border border-gray-200 rounded-xl leading-5 bg-gray-50 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 sm:text-sm transition-all shadow-sm hover:bg-white"
+            />
+            <div className="absolute inset-y-0 right-0 flex items-center pr-1.5 gap-1.5">
+              {globalSearchQuery && (
+                <button
+                  onClick={() => {
+                    setGlobalSearchQuery('');
+                    setShowGlobalSearch(false);
+                  }}
+                  className="p-1.5 text-gray-400 hover:text-gray-600 transition-colors"
+                  title="Clear Search"
+                >
+                  <i className="fas fa-times-circle"></i>
+                </button>
+              )}
+              <button
+                onClick={handleSearch}
+                className="bg-gradient-to-r from-purple-600 to-purple-800 text-white px-4 py-1.5 rounded-lg text-xs font-bold hover:shadow-lg hover:shadow-purple-500/20 active:scale-95 transition-all"
+              >
+                Search
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Mobile Right Menu Toggle */}
+        <button
+          onClick={() => setIsMobileNavOpen(!isMobileNavOpen)}
+          className="md:hidden text-gray-600 hover:text-purple-700 transition-colors p-1"
+        >
+          {isMobileNavOpen ? <IoIosArrowDropup size={28} /> : <IoIosArrowDropdown size={28} />}
+        </button>
+
+        <div className="hidden md:flex items-center gap-4">
           <span className="text-gray-700 font-medium hidden md:block border-r pr-4 border-gray-200">Welcome, <span className="font-bold text-purple-700">{user.name || user.username}</span></span>
 
           {isAgentVerified && (
-            <div onClick={() => navigate('/wallet')} className={`text-white font-bold hover:bg-gray-800 transition-all duration-200 cursor-pointer shadow-md hover:shadow-lg flex items-center gap-2 px-4 py-2 rounded-xl group ${walletBalance < 1000 ? 'bg-red-600 animate-pulse' : 'bg-gray-700'}`}>
+            <div onClick={() => handleNavigation('/wallet')} className={`text-white font-bold hover:bg-gray-800 transition-all duration-200 cursor-pointer shadow-md hover:shadow-lg flex items-center gap-2 px-4 py-2 rounded-xl group ${walletBalance < 1000 ? 'bg-red-600 animate-pulse' : 'bg-gray-700'}`}>
               <CiWallet className='h-6 w-6 group-hover:scale-110 transition-transform' />
               <span>₹ {parseFloat(walletBalance || 0).toFixed(2)}</span>
             </div>
@@ -383,15 +470,21 @@ const Navbar = () => {
               </div>
 
               {showChatDropdown && (
-                <div className='absolute right-0 mt-3 w-85 bg-white border border-gray-100 rounded-xl shadow-2xl z-50 overflow-hidden flex flex-col animate-in fade-in slide-in-from-top-2 duration-200' style={{ maxHeight: '450px', height: '450px' }}>
+                <div className='absolute right-0 mt-3 w-[400px] bg-white border border-gray-100 rounded-xl shadow-2xl z-50 overflow-hidden flex flex-col animate-in fade-in slide-in-from-top-2 duration-200' style={{ maxHeight: '500px', height: '500px' }}>
                   {!selectedRoom ? (
                     <>
                       <div className="bg-[#7A306D] text-white px-5 py-4 text-sm font-bold flex justify-between items-center shrink-0 shadow-md">
                         <div className="flex items-center gap-2">
                           <IoMdChatboxes className="w-5 h-5" />
                           <span>Discovery Chat Rooms</span>
+                          <span className="ml-2 text-xs bg-white/20 text-white px-2 py-0.5 rounded-full backdrop-blur-sm">{chatRooms.length}</span>
                         </div>
-                        <span className="text-xs bg-white/20 text-white px-3 py-1 rounded-full backdrop-blur-sm">{chatRooms.length}</span>
+                        <button
+                          onClick={() => setShowChatDropdown(false)}
+                          className="hover:bg-white/20 p-1 rounded-full transition-colors"
+                        >
+                          <IoMdClose className="w-5 h-5" />
+                        </button>
                       </div>
                       <div className='flex-1 overflow-y-auto custom-scrollbar bg-gray-50/50'>
                         {isLoadingChat ? (
@@ -455,6 +548,12 @@ const Navbar = () => {
                           <p className="truncate text-sm">{selectedRoom.name}</p>
                           <p className="text-[10px] text-purple-200 font-medium">Communication Channel</p>
                         </div>
+                        <button
+                          onClick={() => setShowChatDropdown(false)}
+                          className="hover:bg-white/20 p-1.5 rounded-full transition-colors"
+                        >
+                          <IoMdClose className="w-5 h-5" />
+                        </button>
                       </div>
 
                       <div
@@ -527,9 +626,8 @@ const Navbar = () => {
                               setNewMessageInput("");
                               try {
                                 await sendChatMessage(selectedRoom.id, text);
-                                await fetchRooms();
-                                const msgs = await getChatMessages(selectedRoom.id);
-                                setMessages(msgs);
+                                // No need to manually fetch messages here as the socket listener 
+                                // will receive the 'room_message' event and update the state
                               } catch (error) {
                                 console.error("Failed to send message", error);
                                 setNewMessageInput(text);
@@ -635,9 +733,9 @@ const Navbar = () => {
                         </>
                       ) : (
                         <div className="space-y-4 animate-in slide-in-from-bottom-2 duration-300">
-                          <ProfileInput label="Full Name" value={profileForm.name} onChange={(val) => setProfileForm({ ...profileForm, name: val })} placeholder="Enter your full name" />
+                          <ProfileInput label="Full Name" value={profileForm.name} onChange={(val) => setProfileForm({ ...profileForm, name: val })} placeholder="Name" disabled={true} />
                           <ProfileInput label="Father's Name" value={profileForm.father_name} onChange={(val) => setProfileForm({ ...profileForm, father_name: val })} placeholder="Enter father's name" />
-                          <ProfileInput label="Mobile Number" value={profileForm.mobile_no} onChange={(val) => setProfileForm({ ...profileForm, mobile_no: val })} placeholder="Enter mobile number" />
+                          <ProfileInput label="Mobile Number" value={profileForm.mobile_no} onChange={(val) => setProfileForm({ ...profileForm, mobile_no: val })} placeholder="Mobile Number" disabled={true} />
                           <ProfileInput label="Alt. Mobile" value={profileForm.alternate_mobile_no} onChange={(val) => setProfileForm({ ...profileForm, alternate_mobile_no: val })} placeholder="Enter alternate mobile" />
                           <ProfileInput label="Email Address" value={profileForm.email} onChange={(val) => setProfileForm({ ...profileForm, email: val })} placeholder="Enter email address" type="email" />
                           <div className="space-y-1">
@@ -680,7 +778,7 @@ const Navbar = () => {
                       onClick={() => {
                         localStorage.clear();
                         logout();
-                        navigate('/login');
+                        handleNavigation('/login');
                       }}
                       className="w-full flex items-center justify-center gap-3 py-3 text-sm font-bold text-red-600 bg-white rounded-xl hover:bg-red-50 hover:text-red-700 transition-all active:scale-95 border border-red-100 group shadow-sm"
                     >
@@ -837,9 +935,8 @@ const Navbar = () => {
                               setNewMessageInput(""); // clear immediately
                               try {
                                 await sendChatMessage(selectedRoom.id, text);
-                                // Refresh messages to see new one
-                                const msgs = await getChatMessages(selectedRoom.id);
-                                setMessages(msgs);
+                                // No need to manually fetch messages here as the socket listener 
+                                // will receive the 'room_message' event and update the state
                               } catch (error) {
                                 console.error("Failed to send message", error);
                                 setNewMessageInput(text); // restore on fail
@@ -870,217 +967,339 @@ const Navbar = () => {
             </button>
           )}
         </div>
+
+        {/* Mobile Navigation Dropdown */}
+        <div className={`absolute top-full left-0 right-0 bg-white shadow-lg border-t border-gray-100 p-4 flex flex-col gap-4 transform transition-all duration-300 origin-top md:hidden ${isMobileNavOpen ? 'scale-y-100 opacity-100 visible' : 'scale-y-0 opacity-0 invisible'}`}>
+          <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center font-bold text-lg border border-purple-200">
+                {(user.name || user.username || 'A').charAt(0).toUpperCase()}
+              </div>
+              <div>
+                <p className="font-bold text-gray-800">{user.name || user.username}</p>
+                <p className="text-xs text-gray-500 capitalize font-medium">{myRole}</p>
+              </div>
+            </div>
+          </div>
+
+          {isAgentVerified && (
+            <div onClick={() => handleNavigation('/wallet')} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl active:bg-gray-100 transition-colors cursor-pointer border border-gray-100">
+              <div className="w-8 h-8 rounded-lg bg-green-100 text-green-600 flex items-center justify-center">
+                <CiWallet className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">Wallet Balance</p>
+                <p className="text-sm font-bold text-gray-800">₹ {parseFloat(walletBalance || 0).toFixed(2)}</p>
+              </div>
+              <IoIosArrowForward className="text-gray-400" />
+            </div>
+          )}
+
+          {(isAgentVerified || isCA) && (
+            <div onClick={() => { setShowChatDropdown(!showChatDropdown); setIsMobileNavOpen(false); }} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl active:bg-gray-100 transition-colors cursor-pointer border border-gray-100">
+              <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center relative">
+                <IoMdChatboxes className="w-5 h-5" />
+                {chatRoomCount > 0 && <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border border-white"></span>}
+              </div>
+              <div className="flex-1">
+                <p className="text-sm font-bold text-gray-800">Messages</p>
+              </div>
+              <IoIosArrowForward className="text-gray-400" />
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3 mt-2">
+            {isAgentVerified && (
+              <button onClick={() => { setShowProfileDropdown(true); setIsMobileNavOpen(false); }} className="p-3 bg-purple-50 text-purple-700 rounded-xl font-bold text-sm flex items-center justify-center gap-2 border border-purple-100 active:scale-95 transition-transform">
+                <i className="fas fa-user"></i> Profile
+              </button>
+            )}
+            <button onClick={() => { logout(); handleNavigation('/login'); }} className={`p-3 bg-red-50 text-red-600 rounded-xl font-bold text-sm flex items-center justify-center gap-2 border border-red-100 active:scale-95 transition-transform ${!isAgentVerified ? 'col-span-2' : ''}`}>
+              <CiLogout className="w-5 h-5" /> Logout
+            </button>
+          </div>
+        </div>
       </nav>
 
       {/* Vertical Sidebar */}
       {
         isSuperadmin ? (
           // Superadmin left-nav: show superadmin specific links
-          <aside className="fixed top-0 left-0 h-screen w-64 bg-[#7A306D] text-white flex flex-col pt-4 space-y-1 z-50 border-r border-purple-800 shadow-xl overflow-y-auto">
-            <div className="flex items-center gap-3 px-6 py-4 mb-2">
-              <img src={logo} alt="Logo" className="w-10 h-10 bg-white rounded-lg p-1" />
-              <span className="font-bold text-sm tracking-tight text-white">JBA ASSOCIATE</span>
+          <aside className={`fixed top-0 left-0 h-screen ${isCollapsed ? 'w-0 md:w-20' : 'w-64'} transition-all duration-300 bg-[#7A306D] text-white flex flex-col pt-4 space-y-1 z-50 border-r border-purple-800 shadow-xl overflow-y-auto overflow-x-hidden`}>
+            <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3 px-6'} py-4 mb-2`}>
+              <img src={logo} alt="Logo" className="w-10 h-10 bg-white rounded-lg p-1 shrink-0" />
+              {!isCollapsed && <span className="font-bold text-sm tracking-tight text-white truncate">JBA</span>}
             </div>
 
             <button
-              onClick={() => navigate('/superadmin')}
-              className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname === '/superadmin' ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              onClick={() => handleNavigation('/superadmin')}
+              className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname === '/superadmin' ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              title={isCollapsed ? 'Dashboard' : ''}
             >
-              <i className="fas fa-tachometer-alt w-5"></i>
-              <span className="text-sm font-medium">Dashboard</span>
+              <i className="fas fa-tachometer-alt w-5 shrink-0"></i>
+              {!isCollapsed && <span className="text-sm font-medium truncate">Dashboard</span>}
             </button>
 
             <button
-              onClick={() => navigate('/superadmin/agents')}
-              className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/agents') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              onClick={() => handleNavigation('/superadmin/agents')}
+              className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/agents') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              title={isCollapsed ? 'Agents' : ''}
             >
-              <i className="fas fa-user-tie w-5"></i>
-              <span className="text-sm font-medium">Agents</span>
+              <i className="fas fa-user-tie w-5 shrink-0"></i>
+              {!isCollapsed && <span className="text-sm font-medium truncate">Agents</span>}
             </button>
 
             <button
-              onClick={() => navigate('/superadmin/ratecard')}
-              className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/ratecard') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              onClick={() => handleNavigation('/superadmin/ratecard')}
+              className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/ratecard') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              title={isCollapsed ? 'Rate Card/Penalty' : ''}
             >
-              <i className="fas fa-file-invoice-dollar w-5"></i>
-              <span className="text-sm font-medium">Rate Card/Penalty</span>
+              <i className="fas fa-file-invoice-dollar w-5 shrink-0"></i>
+              {!isCollapsed && <span className="text-sm font-medium truncate">Rate Card/Penalty</span>}
             </button>
 
             <button
-              onClick={() => navigate('/superadmin/wallets')}
-              className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/wallets') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              onClick={() => handleNavigation('/superadmin/wallets')}
+              className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/wallets') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              title={isCollapsed ? 'Wallets' : ''}
             >
-              <i className="fas fa-wallet w-5"></i>
-              <span className="text-sm font-medium">Wallets</span>
+              <i className="fas fa-wallet w-5 shrink-0"></i>
+              {!isCollapsed && <span className="text-sm font-medium truncate">Wallets</span>}
             </button>
 
             <button
-              onClick={() => navigate('/superadmin/subadmins')}
-              className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/subadmins') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              onClick={() => handleNavigation('/superadmin/subadmins')}
+              className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/subadmins') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              title={isCollapsed ? 'Subadmins' : ''}
             >
-              <i className="fas fa-users-cog w-5"></i>
-              <span className="text-sm font-medium">Subadmins</span>
+              <i className="fas fa-users-cog w-5 shrink-0"></i>
+              {!isCollapsed && <span className="text-sm font-medium truncate">Subadmins</span>}
             </button>
 
             <button
-              onClick={() => navigate('/superadmin/reports')}
-              className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/reports') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              onClick={() => handleNavigation('/superadmin/cas')}
+              className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/cas') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              title={isCollapsed ? 'CAs' : ''}
             >
-              <i className="fas fa-chart-bar w-5"></i>
-              <span className="text-sm font-medium">Reports</span>
+              <i className="fas fa-user-graduate w-5 shrink-0"></i>
+              {!isCollapsed && <span className="text-sm font-medium truncate">CAs</span>}
             </button>
 
             <button
-              onClick={() => navigate('/superadmin/cas')}
-              className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/cas') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              onClick={() => handleNavigation('/superadmin/customers')}
+              className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/customers') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              title={isCollapsed ? 'Customers' : ''}
             >
-              <i className="fas fa-user-graduate w-5"></i>
-              <span className="text-sm font-medium">CAs</span>
+              <i className="fas fa-users w-5 shrink-0"></i>
+              {!isCollapsed && <span className="text-sm font-medium truncate">Customers</span>}
             </button>
 
             <button
-              onClick={() => navigate('/superadmin/customers')}
-              className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/customers') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              onClick={() => handleNavigation('/superadmin/payments')}
+              className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/payments') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              title={isCollapsed ? 'Payments' : ''}
             >
-              <i className="fas fa-users w-5"></i>
-              <span className="text-sm font-medium">Customers</span>
+              <i className="fas fa-credit-card w-5 shrink-0"></i>
+              {!isCollapsed && <span className="text-sm font-medium truncate">Payments</span>}
             </button>
 
             <button
-              onClick={() => navigate('/superadmin/payments')}
-              className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/payments') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              onClick={() => handleNavigation('/superadmin/customer-form-fields')}
+              className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/customer-form-fields') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              title={isCollapsed ? 'Form Fields' : ''}
             >
-              <i className="fas fa-credit-card w-5"></i>
-              <span className="text-sm font-medium">Payments</span>
+              <i className="fas fa-list-alt w-5 shrink-0"></i>
+              {!isCollapsed && <span className="text-sm font-medium truncate">Form Fields</span>}
             </button>
 
             <button
-              onClick={() => navigate('/superadmin/customer-form-fields')}
-              className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/customer-form-fields') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              onClick={() => handleNavigation('/superadmin/ITR')}
+              className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/ITR') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              title={isCollapsed ? 'ITR' : ''}
             >
-              <i className="fas fa-list-alt w-5"></i>
-              <span className="text-sm font-medium">Form Fields</span>
+              <i className="fas fa-file-alt w-5 shrink-0"></i>
+              {!isCollapsed && <span className="text-sm font-medium truncate">ITR</span>}
             </button>
 
             <button
-              onClick={() => navigate('/superadmin/ITR')}
-              className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/ITR') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              onClick={() => handleNavigation('/superadmin/chat-rooms')}
+              className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/chat-rooms') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              title={isCollapsed ? 'Chat Rooms' : ''}
             >
-              <i className="fas fa-file-alt w-5"></i>
-              <span className="text-sm font-medium">ITR</span>
+              <i className="fas fa-comments w-5 shrink-0"></i>
+              {!isCollapsed && <span className="text-sm font-medium truncate">Chat Rooms</span>}
             </button>
 
+
             <button
-              onClick={() => navigate('/superadmin/chat-rooms')}
-              className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/chat-rooms') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              onClick={() => handleNavigation('/superadmin/reports')}
+              className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/superadmin/reports') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              title={isCollapsed ? 'Reports' : ''}
             >
-              <i className="fas fa-comments w-5"></i>
-              <span className="text-sm font-medium">Chat Rooms</span>
+              <i className="fas fa-chart-bar w-5 shrink-0"></i>
+              {!isCollapsed && <span className="text-sm font-medium truncate">Reports</span>}
             </button>
+
+            <div className="mt-auto pb-4 px-3">
+              <button
+                onClick={() => setIsCollapsed(!isCollapsed)}
+                className="w-full flex items-center justify-center py-3 bg-purple-900/30 hover:bg-purple-900/50 rounded-xl transition-all duration-300 group"
+              >
+                {isCollapsed ? (
+                  <IoIosArrowForward className="w-5 h-5 text-purple-200 group-hover:scale-125 transition-transform" />
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <IoIosArrowBack className="w-5 h-5 text-purple-200 group-hover:-translate-x-1 transition-transform" />
+                    <span className="text-xs font-bold uppercase tracking-widest text-purple-100">Collapse</span>
+                  </div>
+                )}
+              </button>
+            </div>
           </aside>
         ) : isCA ? (
           // CA left-nav: only show ITRs Assigned
-          <aside className="fixed top-0 left-0 h-screen w-64 bg-[#7A306D] text-white flex flex-col pt-4 space-y-2 z-50 border-r border-purple-800 shadow-xl">
-            <div className="flex items-center gap-3 px-6 py-4 mb-4">
-              <img src={logo} alt="Logo" className="w-10 h-10 bg-white rounded-lg p-1" />
-              <span className="font-bold text-sm tracking-tight text-white">CA PANEL</span>
+          <aside className={`fixed top-0 left-0 h-screen ${isCollapsed ? 'w-0 md:w-20' : 'w-64'} transition-all duration-300 bg-[#7A306D] text-white flex flex-col pt-4 space-y-2 z-50 border-r border-purple-800 shadow-xl overflow-x-hidden`}>
+            <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3 px-6'} py-4 mb-4`}>
+              <img src={logo} alt="Logo" className="w-10 h-10 bg-white rounded-lg p-1 shrink-0" />
+              {!isCollapsed && <span className="font-bold text-sm tracking-tight text-white truncate">CA PANEL</span>}
             </div>
             <button
-              onClick={() => navigate('/ca')}
-              className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname === '/ca' ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              onClick={() => handleNavigation('/ca')}
+              className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname === '/ca' ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              title={isCollapsed ? 'ITRs Assigned' : ''}
             >
-              <i className="fas fa-file-alt w-5"></i>
-              <span className="text-sm font-medium">ITRs Assigned</span>
+              <i className="fas fa-file-alt w-5 shrink-0"></i>
+              {!isCollapsed && <span className="text-sm font-medium truncate">ITRs Assigned</span>}
             </button>
             <button
-              onClick={() => navigate('/ca/reports')}
-              className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname === '/ca/reports' ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              onClick={() => handleNavigation('/ca/reports')}
+              className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname === '/ca/reports' ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+              title={isCollapsed ? 'Reports' : ''}
             >
-              <i className="fas fa-chart-bar w-5"></i>
-              <span className="text-sm font-medium">Reports</span>
+              <i className="fas fa-chart-bar w-5 shrink-0"></i>
+              {!isCollapsed && <span className="text-sm font-medium truncate">Reports</span>}
             </button>
+
+            <div className="mt-auto pb-4 px-3">
+              <button
+                onClick={() => setIsCollapsed(!isCollapsed)}
+                className="w-full flex items-center justify-center py-3 bg-purple-900/30 hover:bg-purple-900/50 rounded-xl transition-all duration-300 group"
+              >
+                {isCollapsed ? (
+                  <IoIosArrowForward className="w-5 h-5 text-purple-200 group-hover:scale-125 transition-transform" />
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <IoIosArrowBack className="w-5 h-5 text-purple-200 group-hover:-translate-x-1 transition-transform" />
+                    <span className="text-xs font-bold uppercase tracking-widest text-purple-100">Collapse</span>
+                  </div>
+                )}
+              </button>
+            </div>
           </aside>
         ) : isSubadmin ? (
           // Subadmin left-nav: show subadmin specific links based on permissions
-          <aside className="fixed top-0 left-0 h-screen w-64 bg-[#7A306D] text-white flex flex-col pt-4 space-y-1 z-50 border-r border-purple-800 shadow-xl overflow-y-auto">
-            <div className="flex items-center gap-3 px-6 py-4 mb-4">
-              <img src={logo} alt="Logo" className="w-10 h-10 bg-white rounded-lg p-1" />
-              <span className="font-bold text-sm tracking-tight text-white">SUBADMIN PANEL</span>
+          <aside className={`fixed top-0 left-0 h-screen ${isCollapsed ? 'w-0 md:w-20' : 'w-64'} transition-all duration-300 bg-[#7A306D] text-white flex flex-col pt-4 space-y-1 z-50 border-r border-purple-800 shadow-xl overflow-y-auto overflow-x-hidden`}>
+            <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3 px-6'} py-4 mb-4`}>
+              <img src={logo} alt="Logo" className="w-10 h-10 bg-white rounded-lg p-1 shrink-0" />
+              {!isCollapsed && <span className="font-bold text-sm tracking-tight text-white truncate">SUBADMIN PANEL</span>}
             </div>
 
             {subadminPermissions.includes('manage_itr') && (
               <button
-                onClick={() => navigate('/subadmin/customers')}
-                className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/subadmin/customers') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                onClick={() => handleNavigation('/subadmin/customers')}
+                className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/subadmin/customers') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                title={isCollapsed ? 'Manage ITRs' : ''}
               >
-                <i className="fas fa-cogs w-5"></i>
-                <span className="text-sm font-medium">Manage ITRs</span>
+                <i className="fas fa-cogs w-5 shrink-0"></i>
+                {!isCollapsed && <span className="text-sm font-medium truncate">Manage ITRs</span>}
               </button>
             )}
 
             {subadminPermissions.includes('manage_customers') && (
               <button
-                onClick={() => navigate('/subadmin/customers')}
-                className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/subadmin/customers') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                onClick={() => handleNavigation('/subadmin/customers')}
+                className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/subadmin/customers') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                title={isCollapsed ? 'Customers' : ''}
               >
-                <i className="fas fa-users w-5"></i>
-                <span className="text-sm font-medium">Customers</span>
+                <i className="fas fa-users w-5 shrink-0"></i>
+                {!isCollapsed && <span className="text-sm font-medium truncate">Customers</span>}
               </button>
             )}
 
             {subadminPermissions.includes('manage_agents') && (
               <button
-                onClick={() => navigate('/subadmin/agents')}
-                className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/subadmin/agents') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                onClick={() => handleNavigation('/subadmin/agents')}
+                className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/subadmin/agents') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                title={isCollapsed ? 'Agents' : ''}
               >
-                <i className="fas fa-user-tie w-5"></i>
-                <span className="text-sm font-medium">Agents</span>
+                <i className="fas fa-user-tie w-5 shrink-0"></i>
+                {!isCollapsed && <span className="text-sm font-medium truncate">Agents</span>}
               </button>
             )}
 
             {subadminPermissions.includes('manage_chat_room') && (
               <button
-                onClick={() => navigate('/subadmin/settings')}
-                className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/subadmin/settings') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                onClick={() => handleNavigation('/subadmin/settings')}
+                className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/subadmin/settings') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                title={isCollapsed ? 'Manage Chat Room' : ''}
               >
-                <i className="fas fa-sliders-h w-5"></i>
-                <span className="text-sm font-medium">Manage Chat Room</span>
+                <i className="fas fa-sliders-h w-5 shrink-0"></i>
+                {!isCollapsed && <span className="text-sm font-medium truncate">Manage Chat Room</span>}
               </button>
             )}
 
             {subadminPermissions.includes('view_reports') && (
               <button
-                onClick={() => navigate('/subadmin/reports')}
-                className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/subadmin/reports') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                onClick={() => handleNavigation('/subadmin/reports')}
+                className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/subadmin/reports') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                title={isCollapsed ? 'Reports' : ''}
               >
-                <i className="fas fa-chart-bar w-5"></i>
-                <span className="text-sm font-medium">Reports</span>
+                <i className="fas fa-chart-bar w-5 shrink-0"></i>
+                {!isCollapsed && <span className="text-sm font-medium truncate">Reports</span>}
               </button>
             )}
 
             {subadminPermissions.includes('manage_payments') && (
               <button
-                onClick={() => navigate('/subadmin/payments')}
-                className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/subadmin/payments') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                onClick={() => handleNavigation('/subadmin/payments')}
+                className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/subadmin/payments') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                title={isCollapsed ? 'Payments' : ''}
               >
-                <i className="fas fa-credit-card w-5"></i>
-                <span className="text-sm font-medium">Payments</span>
+                <i className="fas fa-credit-card w-5 shrink-0"></i>
+                {!isCollapsed && <span className="text-sm font-medium truncate">Payments</span>}
               </button>
             )}
 
             {subadminPermissions.includes('manage_everification_otpcheck') && (
               <button
-                onClick={() => navigate('/subadmin/everification-otpcheck')}
-                className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/subadmin/everification-otpcheck') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                onClick={() => handleNavigation('/subadmin/everification-otpcheck')}
+                className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname.includes('/subadmin/everification-otpcheck') ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                title={isCollapsed ? 'OTP Check' : ''}
               >
-                <i className="fas fa-check-double w-5"></i>
-                <span className="text-sm font-medium">OTP Check</span>
+                <i className="fas fa-check-double w-5 shrink-0"></i>
+                {!isCollapsed && <span className="text-sm font-medium truncate">OTP Check</span>}
               </button>
             )}
+
+            <div className="mt-auto pb-4 px-3">
+              <button
+                onClick={() => setIsCollapsed(!isCollapsed)}
+                className="w-full flex items-center justify-center py-3 bg-purple-900/30 hover:bg-purple-900/50 rounded-xl transition-all duration-300 group"
+              >
+                {isCollapsed ? (
+                  <IoIosArrowForward className="w-5 h-5 text-purple-200 group-hover:scale-125 transition-transform" />
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <IoIosArrowBack className="w-5 h-5 text-purple-200 group-hover:-translate-x-1 transition-transform" />
+                    <span className="text-xs font-bold uppercase tracking-widest text-purple-100">Collapse</span>
+                  </div>
+                )}
+              </button>
+            </div>
           </aside>
         ) : (
           // Agent left-nav: show full nav only if agent is verified
-          <aside className="fixed top-0 left-0 h-screen w-64 bg-[#7A306D] text-white flex flex-col pt-4 space-y-1 z-50 border-r border-purple-800 shadow-xl overflow-y-auto">
+          <aside className={`fixed top-0 left-0 h-screen ${isCollapsed ? 'w-0 md:w-20' : 'w-64'} transition-all duration-300 bg-[#7A306D] text-white flex flex-col pt-4 space-y-1 z-50 border-r border-purple-800 shadow-xl overflow-y-auto overflow-x-hidden`}>
             {!isAgentVerified ? (
               <div className="text-center text-purple-200 p-6">
                 <i className="fas fa-user-clock text-4xl mb-4 opacity-50"></i>
@@ -1089,42 +1308,70 @@ const Navbar = () => {
               </div>
             ) : (
               <>
-                <div className="flex items-center gap-3 px-6 py-4 mb-4">
-                  <img src={logo} alt="Logo" className="w-10 h-10 bg-white rounded-lg p-1" />
-                  <span className="font-bold text-sm tracking-tight text-white">AGENT PANEL</span>
+                <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'gap-3 px-6'} py-4 mb-4`}>
+                  <img src={logo} alt="Logo" className="w-10 h-10 bg-white rounded-lg p-1 shrink-0" />
+                  {!isCollapsed && <span className="font-bold text-sm tracking-tight text-white truncate">AGENT PANEL</span>}
                 </div>
 
-                <button
-                  onClick={() => navigate('/itr-application')}
-                  className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname === '/itr-application' ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
-                >
-                  <i className="fas fa-file-invoice w-5"></i>
-                  <span className="font-medium">Customer's</span>
-                </button>
+                {agentPermissions.includes('manage_customer') && (
+                  <button
+                    onClick={() => handleNavigation('/itr-application')}
+                    className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname === '/itr-application' ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                    title={isCollapsed ? "Customer's" : ''}
+                  >
+                    <i className="fas fa-file-invoice w-5 shrink-0"></i>
+                    {!isCollapsed && <span className="font-medium truncate">Customer's</span>}
+                  </button>
+                )}
 
-                <button
-                  onClick={() => navigate('/customer-form')}
-                  className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname === '/customer-form' ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
-                >
-                  <i className="fas fa-user-plus w-5"></i>
-                  <span className="font-medium">Add New Customer</span>
-                </button>
+                {agentPermissions.includes('manage_add_new_itr') && (
+                  <button
+                    onClick={() => handleNavigation('/customer-form')}
+                    className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname === '/customer-form' ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                    title={isCollapsed ? 'Add New Customer' : ''}
+                  >
+                    <i className="fas fa-user-plus w-5 shrink-0"></i>
+                    {!isCollapsed && <span className="font-medium truncate">Add New Customer</span>}
+                  </button>
+                )}
 
-                <button
-                  onClick={() => navigate('/itr-history')}
-                  className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname === '/itr-history' ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
-                >
-                  <i className="fas fa-history w-5"></i>
-                  <span className="font-medium">ITR History</span>
-                </button>
+                {agentPermissions.includes('manage_itr_history') && (
+                  <button
+                    onClick={() => handleNavigation('/itr-history')}
+                    className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname === '/itr-history' ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                    title={isCollapsed ? 'ITR History' : ''}
+                  >
+                    <i className="fas fa-history w-5 shrink-0"></i>
+                    {!isCollapsed && <span className="font-medium truncate">ITR History</span>}
+                  </button>
+                )}
 
-                <button
-                  onClick={() => navigate('/wallet')}
-                  className={`text-left px-4 py-2 mx-3 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname === '/wallet' ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
-                >
-                  <i className="fas fa-wallet w-5"></i>
-                  <span className="font-medium">Wallet Transactions</span>
-                </button>
+                {agentPermissions.includes('manage_wallet') && (
+                  <button
+                    onClick={() => handleNavigation('/wallet')}
+                    className={`text-left ${isCollapsed ? 'px-0 justify-center' : 'px-4 mx-3'} py-2 rounded-md transition-all duration-200 flex items-center gap-3 ${location.pathname === '/wallet' ? 'bg-purple-900 shadow-md' : 'hover:bg-purple-600 hover:pl-5'}`}
+                    title={isCollapsed ? 'Wallet Transactions' : ''}
+                  >
+                    <i className="fas fa-wallet w-5 shrink-0"></i>
+                    {!isCollapsed && <span className="font-medium truncate">Wallet Transactions</span>}
+                  </button>
+                )}
+
+                <div className="mt-auto pb-4 px-3">
+                  <button
+                    onClick={() => setIsCollapsed(!isCollapsed)}
+                    className="w-full flex items-center justify-center py-3 bg-purple-900/30 hover:bg-purple-900/50 rounded-xl transition-all duration-300 group"
+                  >
+                    {isCollapsed ? (
+                      <IoIosArrowForward className="w-5 h-5 text-purple-200 group-hover:scale-125 transition-transform" />
+                    ) : (
+                      <div className="flex items-center gap-3">
+                        <IoIosArrowBack className="w-5 h-5 text-purple-200 group-hover:-translate-x-1 transition-transform" />
+                        <span className="text-xs font-bold uppercase tracking-widest text-purple-100">Collapse</span>
+                      </div>
+                    )}
+                  </button>
+                </div>
               </>
             )}
           </aside>

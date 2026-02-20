@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useContext } from 'react';
+import React, { useEffect, useState, useContext, useMemo } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import API from '../api/axios';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
@@ -8,9 +8,10 @@ import { FaDownload } from 'react-icons/fa';
 import jsPDF from 'jspdf';
 import { getITRHistory } from '../api/subadmin';
 import autoTable from 'jspdf-autotable';
+import { IoMdClose } from 'react-icons/io';
 
 export default function Ca() {
-  const { logout, user } = useContext(AuthContext);
+  const { logout, user, isCollapsed } = useContext(AuthContext);
   const [assignedItrs, setAssignedItrs] = useState([]);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
@@ -40,7 +41,36 @@ export default function Ca() {
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [selectedItrHistory, setSelectedItrHistory] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
-  // const [userCa,setUserCa]=useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [localSearchQuery, setLocalSearchQuery] = useState('');
+
+  const getPaginationRange = (current, total) => {
+    const delta = 2;
+    const range = [];
+    const rangeWithDots = [];
+    let l;
+
+    range.push(1);
+    for (let i = current - delta; i <= current + delta; i++) {
+      if (i < total && i > 1) {
+        range.push(i);
+      }
+    }
+    if (total > 1) range.push(total);
+
+    for (let i of range) {
+      if (l) {
+        if (i - l === 2) {
+          rangeWithDots.push(l + 1);
+        } else if (i - l !== 1) {
+          rangeWithDots.push('...');
+        }
+      }
+      rangeWithDots.push(i);
+      l = i;
+    }
+    return rangeWithDots;
+  };
 
   useEffect(() => {
     // Fetch ITRs assigned to this CA
@@ -65,6 +95,25 @@ export default function Ca() {
       fetchData();
     }
   }, [user]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [localSearchQuery, activeFilter]);
+
+  const filteredAssignedItrs = useMemo(() => {
+    const s = localSearchQuery.toLowerCase();
+    return assignedItrs.filter(item => {
+      const matchesSearch = !localSearchQuery ||
+        (item.customer_pan_number && item.customer_pan_number.toLowerCase().includes(s)) ||
+        (item.itr_asst_year && item.itr_asst_year.toString().includes(s));
+
+      if (!matchesSearch) return false;
+
+      if (activeFilter === 'pending') return item.itr_status === 'Filled';
+      if (activeFilter === 'filled') return (item.itr_status === 'E-verification' || item.itr_status === 'Completed');
+      return true;
+    });
+  }, [assignedItrs, activeFilter, localSearchQuery]);
 
   const handlePreview = (attachmentUrl) => {
     const fileName = attachmentUrl.split('/').pop();
@@ -144,7 +193,7 @@ export default function Ca() {
     doc.setFontSize(18);
     doc.text(`Work History - ${user?.name || 'CA'}`, 14, 22);
     doc.setFontSize(11);
-    doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 14, 30);
+    doc.text(`Generated on: ${new Date().toLocaleDateString('en-GB')}`, 14, 30);
 
     const tableColumn = ["PAN Number", "Assessment Year", "Status", "Date"];
     const tableRows = [];
@@ -154,7 +203,7 @@ export default function Ca() {
         item.customer_pan_number,
         item.itr_asst_year,
         (item.itr_status === "E-verification") ? "Filled" : "Not Filled",
-        new Date(item.itr_created_at).toLocaleDateString()
+        new Date(item.itr_created_at).toLocaleDateString('en-GB')
       ];
       tableRows.push(rowData);
     });
@@ -237,7 +286,7 @@ export default function Ca() {
                             {item.type === 'payment' ? (item.amount > 0 ? 'Payment Received' : 'Payment Status') : 'Rejection Recorded'}
                           </span>
                           <span className="text-xs text-gray-500">
-                            {new Date(item.created_at).toLocaleString()}
+                            {new Date(item.created_at).toLocaleDateString('en-GB')}
                           </span>
                         </div>
 
@@ -304,9 +353,9 @@ export default function Ca() {
   };
 
   return (
-    <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16">
-      <div className="max-w-7xl mx-auto p-5">
-        <div className="bg-white p-5 rounded-xl shadow-lg mb-7 flex justify-between items-center">
+    <div className={`block font-sans bg-purple-100 min-h-screen ${isCollapsed ? 'md:ml-20' : 'md:ml-64'} mt-16 transition-all-300`}>
+      <div className="mx-auto p-2 md:p-5">
+        <div className="bg-white p-5 rounded-xl shadow-lg mb-7 flex flex-wrap justify-between items-center gap-4">
           <div className="text-2xl font-bold text-gray-800">CA Dashboard</div>
           <button
             onClick={() => setIsHistoryOpen(true)}
@@ -316,143 +365,285 @@ export default function Ca() {
           </button>
         </div>
         <div className="bg-white p-6 rounded-xl shadow-lg">
-          <div className="text-xl text-gray-800 mb-5 flex items-center gap-2.5">
+          <div className="text-xl text-gray-800 mb-5 flex flex-wrap items-center gap-2 md:gap-2.5">
             <i className="fas fa-file-alt"></i>
             ITRs Assigned to You
-            <div className={`px-2 ${activeFilter === 'pending' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('pending')}>
+            <div className={`px-2 ${activeFilter === 'pending' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => { setActiveFilter('pending'); setCurrentPage(1); }}>
               <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
               <div className="text-white text-sm">Pending</div>
               <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'Filled').length}</div>
             </div>
-            <div className={`px-2 ${activeFilter === 'filled' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('filled')}>
+            <div className={`px-2 ${activeFilter === 'filled' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => { setActiveFilter('filled'); setCurrentPage(1); }}>
               <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
               <div className="text-white text-sm">Filled</div>
               <div className="text-3xl font-bold text-white mb-1">{assignedItrs.filter(itr => itr.itr_status === 'E-verification' || itr.itr_status === 'Completed').length}</div>
             </div>
-            <div className={`px-2 ${activeFilter === 'rejected' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => setActiveFilter('rejected')}>
+            <div className={`px-2 ${activeFilter === 'rejected' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => { setActiveFilter('rejected'); setCurrentPage(1); }}>
               <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
               <div className="text-white text-sm">Rejected</div>
               <div className="text-3xl font-bold text-white mb-1">{rejectedData.length}</div>
             </div>
+
+            {/* Local Search Input */}
+            <div className="flex-1 max-w-md ml-auto">
+              <div className="relative group">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-purple-400 group-focus-within:text-purple-600 transition-colors">
+                  <i className="fas fa-search text-xs"></i>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Search locally (PAN, Asst. Year, Name)..."
+                  value={localSearchQuery}
+                  onChange={(e) => setLocalSearchQuery(e.target.value)}
+                  className="block w-full pl-10 pr-4 py-2 border border-purple-100 rounded-xl leading-5 bg-purple-50/50 placeholder-purple-300 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent sm:text-sm transition-all shadow-sm font-medium"
+                />
+              </div>
+            </div>
           </div>
-          <table className="w-full border-collapse mt-4">
-            <thead>
-              <tr className="bg-gray-50">
+          <div className="overflow-x-auto max-h-[600px] overflow-y-auto custom-scrollbar">
+            <table className="w-full border-collapse mt-4">
+              <thead className="sticky top-0 z-10 shadow-sm">
+                <tr className="bg-gray-50">
+                  {activeFilter === 'rejected' ? (
+                    <>
+                      <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">ITR ID</th>
+                      <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">Customer Name</th>
+                      <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">PAN Number</th>
+                      <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">Asst. Year</th>
+                      <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">Rejection Reason</th>
+                      <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">Actions</th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">PAN Number</th>
+                      <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">Assessment Year</th>
+                      <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">Details</th>
+                      <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">Status</th>
+                    </>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
                 {activeFilter === 'rejected' ? (
-                  <>
-                    <th className="p-3 text-left text-gray-800 font-semibold border-b">ITR ID</th>
-                    <th className="p-3 text-left text-gray-800 font-semibold border-b">Customer Name</th>
-                    <th className="p-3 text-left text-gray-800 font-semibold border-b">PAN Number</th>
-                    <th className="p-3 text-left text-gray-800 font-semibold border-b">Asst. Year</th>
-                    <th className="p-3 text-left text-gray-800 font-semibold border-b">Rejection Reason</th>
-                    <th className="p-3 text-left text-gray-800 font-semibold border-b">Actions</th>
-                  </>
-                ) : (
-                  <>
-                    <th className="p-3 text-left text-gray-800 font-semibold border-b">PAN Number</th>
-                    <th className="p-3 text-left text-gray-800 font-semibold border-b">Assessment Year</th>
-                    <th className="p-3 text-left text-gray-800 font-semibold border-b">Details</th>
-                    <th className="p-3 text-left text-gray-800 font-semibold border-b">Status</th>
-                  </>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {activeFilter === 'rejected' ? (
-                rejectedData.map((row, index) => (
-                  <tr key={index} className="hover:bg-red-50 transition-colors duration-150 group">
-                    <td className="p-3 text-left border-b border-gray-100 text-sm font-medium">#{row.itr_id}</td>
-                    <td className="p-3 text-left border-b border-gray-100 text-sm font-semibold text-gray-700">{row.name}</td>
-                    <td className="p-3 text-left border-b border-gray-100 text-sm font-mono">{row.pan_number}</td>
-                    <td className="p-3 text-left border-b border-gray-100 text-sm">{row.asst_year}</td>
-                    <td className="p-3 text-left border-b border-gray-100 text-sm">
-                      <div className="flex flex-col gap-1.5">
-                        <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded self-start ${row.rejected_by_type === 'subadmin' ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'}`}>
-                          {row.rejected_by_type === 'subadmin' ? 'Subadmin' : 'CA'}
-                        </span>
-                        <div
-                          className="bg-red-50 text-red-700 px-3 py-1.5 rounded-lg border border-red-100 relative cursor-help font-medium inline-block max-w-xs"
-                          title={`Rejected on: ${new Date(row.created_at).toLocaleString()}`}
-                        >
-                          {row.reason}
-                          <div className="hidden group-hover:block absolute top-full left-0 z-10 bg-gray-800 text-white text-[10px] py-1 px-2 rounded mt-1 whitespace-nowrap shadow-lg">
-                            Time: {new Date(row.created_at).toTimeString().split(' ')[0]}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="p-3 text-left border-b border-gray-100 text-sm">
-                      {user.history && (
-                        <button
-                          onClick={() => handleViewHistory(row.itr_id || row.id)}
-                          className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-[10px] font-bold"
-                          title="Payment History"
-                        >
-                          History
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                assignedItrs.filter(item => {
-                  if (activeFilter === 'pending') return item.itr_status === 'Filled';
-                  if (activeFilter === 'filled') return (item.itr_status === 'E-verification' || item.itr_status === 'Completed');
-                  return true;
-                }).map(item => (
-                  <tr key={item.itr_id} className="hover:bg-gray-50">
-                    <td className="p-3 text-left border-b border-gray-200">{item.customer_pan_number}</td>
-                    <td className="p-3 text-left border-b border-gray-200 font-semibold text-purple-600">{item.itr_asst_year}</td>
-                    <td className="p-3 text-left border-b border-gray-200">
-                      <button
-                        className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 text-xs font-bold shadow-sm transition-all"
-                        onClick={() => setSelectedCustomer(item)}
-                      >Details</button>
-                    </td>
-                    <td className="p-3 text-left border-b border-gray-200">
-                      <div className="flex items-center gap-2">
-                        {item.itr_status !== 'Rejected' && (
-                          (item.itr_ca_doc1 || item.itr_ca_doc2 || item.itr_ca_doc3) ? (
-                            <button
-                              className="bg-indigo-500 text-white px-3 py-1 rounded hover:bg-indigo-600 text-xs font-bold shadow-sm transition-all"
-                              onClick={() => {
-                                setSelectedCaDocs(item);
-                                setIsCaDocsViewOpen(true);
-                              }}
+                  rejectedData
+                    .filter(row => {
+                      const s = localSearchQuery.toLowerCase();
+                      return !localSearchQuery ||
+                        (row.name && row.name.toLowerCase().includes(s)) ||
+                        (row.pan_number && row.pan_number.toLowerCase().includes(s)) ||
+                        (row.asst_year && row.asst_year.toString().includes(s));
+                    })
+                    .slice((currentPage - 1) * 10, currentPage * 10)
+                    .map((row, index) => (
+                      <tr key={index} className="hover:bg-red-50 hover:scale-105 ease-in-out duration-200 transition-all transition-colors duration-150 group">
+                        <td className="p-3 text-left border-b border-gray-100 text-sm font-medium">#{row.itr_id}</td>
+                        <td className="p-3 text-left border-b border-gray-100 text-sm font-semibold text-gray-700">{row.name}</td>
+                        <td className="p-3 text-left border-b border-gray-100 text-sm font-mono">{row.pan_number}</td>
+                        <td className="p-3 text-left border-b border-gray-100 text-sm">{row.asst_year}</td>
+                        <td className="p-3 text-left border-b border-gray-100 text-sm">
+                          <div className="flex flex-col gap-1.5">
+                            <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded self-start ${row.rejected_by_type === 'subadmin' ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'}`}>
+                              {row.rejected_by_type === 'subadmin' ? 'Subadmin' : 'CA'}
+                            </span>
+                            <div
+                              className="bg-red-50 text-red-700 px-3 py-1.5 rounded-lg border border-red-100 relative cursor-help font-medium inline-block max-w-xs"
+                              title={`Rejected on: ${new Date(row.created_at).toLocaleDateString('en-GB')}`}
                             >
-                              View Docs
-                            </button>
-                          ) : (
-                            <span className="text-gray-400 italic text-[10px]">No Docs</span>
-                          )
-                        )}
-                        {(user.reject) && !(item.itr_status === "Completed" || item.itr_status === "E-verification") && (
-                          item.itr_status === "Rejected" && (
+                              {row.reason}
+                              <div className="hidden group-hover:block absolute top-full left-0 z-10 bg-gray-800 text-white text-[10px] py-1 px-2 rounded mt-1 whitespace-nowrap shadow-lg">
+                                Time: {new Date(row.created_at).toTimeString().split(' ')[0]}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="p-3 text-left border-b border-gray-100 text-sm">
+                          {user.history && (
                             <button
-                              className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-xs font-bold shadow-sm transition-all"
-                              onClick={() => {
-                                setSelectedForReject(item);
-                                setIsRejectedOpen(true);
-                              }}
-                            >Rejected</button>
-                          )
-                        )}
-                        {user.history && (
+                              onClick={() => handleViewHistory(row.itr_id || row.id)}
+                              className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-[10px] font-bold"
+                              title="Payment History"
+                            >
+                              History
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                ) : (
+                  filteredAssignedItrs
+                    .slice((currentPage - 1) * 10, currentPage * 10)
+                    .map(item => (
+                      <tr key={item.itr_id} className="hover:bg-gray-50 hover:scale-105 ease-in-out duration-200 transition-all cursor-pointer transition-colors duration-150 group">
+                        <td className="p-3 text-left border-b border-gray-200">{item.customer_pan_number}</td>
+                        <td className="p-3 text-left border-b border-gray-200 font-semibold text-purple-600">{item.itr_asst_year}</td>
+                        <td className="p-3 text-left border-b border-gray-200">
                           <button
-                            onClick={() => handleViewHistory(item.itr_id)}
-                            className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-[10px] font-bold"
-                            title="Payment History"
-                          >
-                            History
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                            className="bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600 text-xs font-bold shadow-sm transition-all"
+                            onClick={() => setSelectedCustomer(item)}
+                          >Details</button>
+                        </td>
+                        <td className="p-3 text-left border-b border-gray-200">
+                          <div className="flex items-center gap-2">
+                            {item.itr_status !== 'Rejected' && (
+                              (item.itr_ca_doc1 || item.itr_ca_doc2 || item.itr_ca_doc3) ? (
+                                <button
+                                  className="bg-indigo-500 text-white px-3 py-1 rounded hover:bg-indigo-600 text-xs font-bold shadow-sm transition-all"
+                                  onClick={() => {
+                                    setSelectedCaDocs(item);
+                                    setIsCaDocsViewOpen(true);
+                                  }}
+                                >
+                                  View Docs
+                                </button>
+                              ) : (
+                                <span className="text-gray-400 italic text-[10px]">No Docs</span>
+                              )
+                            )}
+                            {(user.reject) && !(item.itr_status === "Completed" || item.itr_status === "E-verification") && (
+                              item.itr_status === "Rejected" && (
+                                <button
+                                  className="bg-red-500 text-white px-3 py-1 rounded hover:bg-red-600 text-xs font-bold shadow-sm transition-all"
+                                  onClick={() => {
+                                    setSelectedForReject(item);
+                                    setIsRejectedOpen(true);
+                                  }}
+                                >Rejected</button>
+                              )
+                            )}
+                            {user.history && (
+                              <button
+                                onClick={() => handleViewHistory(item.itr_id)}
+                                className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-[10px] font-bold"
+                                title="Payment History"
+                              >
+                                History
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Controls */}
+          <div className="px-6 py-8 flex flex-col md:flex-row items-center justify-between border-t border-gray-100 bg-gray-50/30 mt-6 rounded-b-xl gap-6">
+            <div className="flex-1 flex justify-between w-full md:hidden">
+              <button
+                onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                disabled={currentPage === 1}
+                className="relative inline-flex items-center px-6 py-3 border border-gray-200 text-xs font-black uppercase tracking-widest rounded-2xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-30 transition-all active:scale-95 shadow-sm"
+              >
+                Prev
+              </button>
+              <button
+                onClick={() => {
+                  const total = activeFilter === 'rejected' ?
+                    rejectedData.filter(row => {
+                      const s = localSearchQuery.toLowerCase();
+                      return !localSearchQuery ||
+                        (row.name && row.name.toLowerCase().includes(s)) ||
+                        (row.pan_number && row.pan_number.toLowerCase().includes(s)) ||
+                        (row.asst_year && row.asst_year.toString().includes(s));
+                    }).length : filteredAssignedItrs.length;
+                  setCurrentPage(prev => Math.min(prev + 1, Math.ceil(total / 10)));
+                }}
+                disabled={(() => {
+                  const total = activeFilter === 'rejected' ?
+                    rejectedData.filter(row => {
+                      const s = localSearchQuery.toLowerCase();
+                      return !localSearchQuery ||
+                        (row.name && row.name.toLowerCase().includes(s)) ||
+                        (row.pan_number && row.pan_number.toLowerCase().includes(s)) ||
+                        (row.asst_year && row.asst_year.toString().includes(s));
+                    }).length : filteredAssignedItrs.length;
+                  return currentPage === Math.ceil(total / 10) || total === 0;
+                })()}
+                className="relative inline-flex items-center px-6 py-3 border border-gray-200 text-xs font-black uppercase tracking-widest rounded-2xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-30 transition-all active:scale-95 shadow-sm"
+              >
+                Next
+              </button>
+            </div>
+            <div className="hidden md:flex-1 md:flex md:items-center md:justify-between">
+              <div>
+                <p className="text-xs text-gray-500 font-bold uppercase tracking-widest">
+                  {(() => {
+                    const total = activeFilter === 'rejected' ?
+                      rejectedData.filter(row => {
+                        const s = localSearchQuery.toLowerCase();
+                        return !localSearchQuery ||
+                          (row.name && row.name.toLowerCase().includes(s)) ||
+                          (row.pan_number && row.pan_number.toLowerCase().includes(s)) ||
+                          (row.asst_year && row.asst_year.toString().includes(s));
+                      }).length : filteredAssignedItrs.length;
+                    return (
+                      <>
+                        Showing <span className="text-purple-600">{(currentPage - 1) * 10 + 1}</span> - <span className="text-purple-600">{Math.min(currentPage * 10, total)}</span> of{' '}
+                        <span className="text-gray-900">{total}</span> results
+                      </>
+                    );
+                  })()}
+                </p>
+              </div>
+              <nav className="relative z-0 inline-flex gap-2" aria-label="Pagination">
+                <button
+                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                  disabled={currentPage === 1}
+                  className="relative inline-flex items-center px-4 py-3 rounded-2xl border border-gray-100 bg-white text-gray-500 hover:bg-purple-50 hover:border-purple-200 hover:text-purple-600 disabled:opacity-30 disabled:hover:bg-white disabled:hover:border-gray-100 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                >
+                  <i className="fas fa-chevron-left text-xs"></i>
+                </button>
+
+                {(() => {
+                  const total = activeFilter === 'rejected' ? rejectedData.length : filteredAssignedItrs.length;
+                  return getPaginationRange(currentPage, Math.ceil(total / 10)).map((page, index) => (
+                    <button
+                      key={index}
+                      onClick={() => typeof page === 'number' && setCurrentPage(page)}
+                      className={`relative inline-flex items-center px-5 py-3 rounded-2xl text-xs font-black tracking-widest transition-all duration-300 min-w-[48px] justify-center ${currentPage === page
+                        ? 'z-10 bg-purple-600 text-white shadow-xl shadow-purple-100 scale-110'
+                        : page === '...'
+                          ? 'text-gray-400 cursor-default'
+                          : 'bg-white border border-gray-100 text-gray-500 hover:bg-purple-50 hover:border-purple-200 hover:text-purple-600 shadow-sm active:scale-90'
+                        }`}
+                    >
+                      {page}
+                    </button>
+                  ));
+                })()}
+
+                <button
+                  onClick={() => {
+                    const total = activeFilter === 'rejected' ?
+                      rejectedData.filter(row => {
+                        const s = localSearchQuery.toLowerCase();
+                        return !localSearchQuery ||
+                          (row.name && row.name.toLowerCase().includes(s)) ||
+                          (row.pan_number && row.pan_number.toLowerCase().includes(s)) ||
+                          (row.asst_year && row.asst_year.toString().includes(s));
+                      }).length : filteredAssignedItrs.length;
+                    setCurrentPage(prev => Math.min(prev + 1, Math.ceil(total / 10)));
+                  }}
+                  disabled={(() => {
+                    const total = activeFilter === 'rejected' ?
+                      rejectedData.filter(row => {
+                        const s = localSearchQuery.toLowerCase();
+                        return !localSearchQuery ||
+                          (row.name && row.name.toLowerCase().includes(s)) ||
+                          (row.pan_number && row.pan_number.toLowerCase().includes(s)) ||
+                          (row.asst_year && row.asst_year.toString().includes(s));
+                      }).length : filteredAssignedItrs.length;
+                    return currentPage === Math.ceil(total / 10) || total === 0;
+                  })()}
+                  className="relative inline-flex items-center px-4 py-3 rounded-2xl border border-gray-100 bg-white text-gray-500 hover:bg-purple-50 hover:border-purple-200 hover:text-purple-600 disabled:opacity-30 disabled:hover:bg-white disabled:hover:border-gray-100 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                >
+                  <i className="fas fa-chevron-right text-xs"></i>
+                </button>
+              </nav>
+            </div>
+          </div>
           {/* Details Modal */}
           {selectedCustomer && (
             <div className="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm flex items-center justify-center z-50 p-4 transition-opacity duration-300">
@@ -720,13 +911,15 @@ export default function Ca() {
           <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
             <div className="bg-white rounded-lg shadow-lg p-6 min-w-[400px] relative">
               <button
-                className="absolute top-2 right-2 text-gray-500 hover:text-gray-700 text-xl"
+                className="absolute top-4 right-4 text-gray-500 hover:text-gray-700 transition-colors"
                 onClick={() => {
                   setIsUploadOpen(false);
                   setUploadFiles([null, null, null]);
                   setSelectedForUpload(null);
                 }}
-              >&times;</button>
+              >
+                <IoMdClose size={24} />
+              </button>
               <h3 className="text-lg font-bold mb-4">Upload Assessment PDFs</h3>
               <p className='text-lg mb-4 text-red-500'>(Atleast one is compulsory)</p>
               <div className="grid grid-cols-3 gap-4 mb-4">
@@ -903,14 +1096,16 @@ export default function Ca() {
       {
         isCaDocsViewOpen && selectedCaDocs && (
           <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg shadow-lg p-6 min-w-[600px] max-w-[90vw] relative">
+            <div className="bg-white rounded-lg top-10 md:top-20 bottom-20 shadow-lg p-6 w-[95%] md:w-auto md:min-w-[600px] max-w-[95vw] md:max-w-[90vw] relative">
               <button
-                className="absolute top-2 right-2 text-gray-500 hover:text-gray-700 text-xl"
+                className="absolute top-4 right-4 text-gray-500 hover:text-gray-700 transition-colors"
                 onClick={() => {
                   setIsCaDocsViewOpen(false);
                   setSelectedCaDocs(null);
                 }}
-              >&times;</button>
+              >
+                <IoMdClose size={24} />
+              </button>
               <h3 className="text-lg font-bold mb-4">CA Assessment Documents</h3>
               <div className="mb-4">
                 <p className="text-sm text-gray-600"><b>Customer PAN:</b> {selectedCaDocs.customer_pan_number}</p>
@@ -965,6 +1160,19 @@ export default function Ca() {
       {isRejectOpen && selectedForReject && (
         <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg shadow-lg p-6 min-w-[450px] relative">
+            <button
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors"
+              onClick={() => {
+                setIsRejectOpen(false);
+                setRejectReason('');
+                setRejectChecked(false);
+                setSelectedForReject(null);
+                setRejectType('reason');
+                setExtraCharge('');
+              }}
+            >
+              <IoMdClose size={24} />
+            </button>
             <h3 className="text-xl font-bold mb-4 text-red-600 flex items-center gap-2">
               <i className="fas fa-exclamation-triangle"></i>
               Reject ITR Application
@@ -1091,6 +1299,15 @@ export default function Ca() {
       {isRejectedOpen && selectedForReject && (
         <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg shadow-lg p-6 min-w-[400px] relative">
+            <button
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors"
+              onClick={() => {
+                setIsRejectedOpen(false);
+                setSelectedForReject(null);
+              }}
+            >
+              <IoMdClose size={24} />
+            </button>
             <h3 className="text-xl font-bold mb-4 text-red-600 flex items-center gap-2">
               <i className="fas fa-exclamation-circle"></i>
               Rejected Application
@@ -1141,9 +1358,11 @@ export default function Ca() {
           <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
             <div className="bg-white rounded-lg shadow-xl p-8 min-w-[800px] max-w-[95vw] max-h-[90vh] overflow-hidden flex flex-col relative">
               <button
-                className="absolute top-4 right-4 text-gray-500 hover:text-gray-700 text-2xl transition-colors"
+                className="absolute top-4 right-4 text-gray-500 hover:text-gray-700 transition-colors"
                 onClick={() => setIsHistoryOpen(false)}
-              >&times;</button>
+              >
+                <IoMdClose size={24} />
+              </button>
 
               <div className="flex justify-between items-center mb-6 pr-8">
                 <h3 className="text-2xl font-bold text-gray-800 flex items-center gap-3">
@@ -1182,7 +1401,7 @@ export default function Ca() {
                               {(item.itr_status === "E-verification") ? "Filled" : "Not Filled"}
                             </span>
                           </td>
-                          <td className="p-4 text-gray-500 text-sm">{new Date(item.itr_created_at).toLocaleDateString()}</td>
+                          <td className="p-4 text-gray-500 text-sm">{new Date(item.itr_created_at).toLocaleDateString('en-GB')}</td>
                         </tr>
                       ))
                     ) : (

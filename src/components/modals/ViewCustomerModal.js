@@ -2,9 +2,11 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import API from '../../api/axios';
 import Swal from 'sweetalert2';
-import { FaRegCopy, FaTrash } from "react-icons/fa";
+import { FaRegCopy, FaTrash, FaEdit, FaEye, FaEyeSlash } from "react-icons/fa";
+import { IoMdClose } from 'react-icons/io';
 
-const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, closeCustomerViewModal, setPreviewFile, setPreviewType, setShowModal, caList = [], onAssignCA, onReject, permissions = {}, flowPermissions = {} }) => {
+
+const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, closeCustomerViewModal, setPreviewFile, setPreviewType, setShowModal, caList = [], onAssignCA, onReject, permissions = {}, flowPermissions = {}, onRefresh }) => {
     const [isSubadmin, setIsSubadmin] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [selectedFiles, setSelectedFiles] = useState({});
@@ -12,6 +14,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
     const [assigningLoading, setAssigningLoading] = useState(false);
     const [isAgreed, setIsAgreed] = useState(false);
     const [requiredFields, setRequiredFields] = useState([]);
+    const [showPassword, setShowPassword] = useState({});
 
     useEffect(() => {
         const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -76,7 +79,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
             await Promise.all(uploadPromises);
             alert('Documents uploaded successfully!');
             setSelectedFiles({});
-            window.location.reload(); // Simple refresh to show updated data
+            if (onRefresh) await onRefresh(); // Trigger refresh without reload
         } catch (error) {
             console.error('Upload error:', error);
             alert('Failed to upload one or more documents.');
@@ -98,7 +101,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                 }
             );
             alert('Document removed successfully!');
-            window.location.reload(); // Refresh to update preview
+            if (onRefresh) await onRefresh(); // Refresh to update preview tanpa reload
         } catch (error) {
             console.error('Error removing document:', error);
             alert(error.response?.data?.message || 'Failed to remove document.');
@@ -125,27 +128,66 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
         });
     };
 
+    const getFileUrl = (path) => {
+        if (!path) return '';
+        if (path.startsWith('https')) return path;
+        return `/api/uploads/${path}`;
+    };
+
     const copyableFields = ['pan_number', 'adhar_number', 'account_number', 'ifsc_code', 'mail_id', 'mobile_no', 'password', "itr_password"];
 
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
-            <div className="bg-white rounded-lg p-6 w-full max-w-5xl max-h-full overflow-auto">
-                <h2 className="text-2xl font-semibold mb-4">View Customer Details</h2>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 pt-10 pb-10 px-2 flex justify-center items-center z-50">
+            <div className="bg-white rounded-lg w-full border max-w-5xl max-h-full overflow-auto relative">
+                <button
+                    onClick={onClose}
+                    className="absolute top-6 right-4 text-white hover:text-gray-200 transition-colors z-10"
+                >
+                    <IoMdClose size={24} />
+                </button>
+                <div className="px-6 py-4 bg-[#7A306D] text-white flex justify-between items-center shrink-0 shadow-lg mb-2">
+                    <div className="flex items-center gap-4">
+                        <div className="bg-white/20 p-2.5 rounded-xl backdrop-blur-md shadow-inner">
+                            <i className="fas fa-user-circle text-2xl"></i>
+                        </div>
+                        <div>
+                            <h3 className="text-xl font-bold tracking-tight">Customer Information</h3>
+                            <p className="text-purple-100 text-[10px] font-medium uppercase tracking-wider flex items-center gap-1 opacity-80">
+                                <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></span>
+                                Details Profile Overview
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                        <button
+                            title="Edit Customer Details"
+                            className="flex items-center gap-2 px-4 mr-5 py-2 bg-white/10 hover:bg-white text-white hover:text-[#7A306D] border border-white/20 rounded-xl transition-all duration-300 group active:scale-95 shadow-sm"
+                            onClick={() => {
+                                openEditModal(customerViewData);
+                                closeCustomerViewModal();
+                            }}
+                        >
+                            <FaEdit className="h-5 w-5 transition-transform group-hover:rotate-12" />
+                            <span className="text-sm font-bold">Edit Profile</span>
+                        </button>
+                    </div>
+                </div>
+                <div className="grid grid-cols-1 p-5 md:grid-cols-3 gap-6">
                     {Object.keys(customerViewData).map((key) => {
                         // Exclude only internal system metadata that is NOT in customer_form_fields
                         // Exclude only internal system metadata that is NOT relevant for display
-                        const internalExclusions = ['id', 'agent_id', 'created_at', 'updated_at', 'customer_id', 'otp_check', 'ca_id', 'ca_upload', 'subadmin_send', 'superadmin_send', 'ca_send', 'agentedit', 'itr_id', 'customer_agent_id'];
+                        const internalExclusions = ['id', 'agent_id', 'created_at', 'updated_at', 'customer_id', 'otp_check', 'ca_id', 'ca_upload', 'subadmin_send', 'superadmin_send', 'ca_send', 'agentedit', 'itr_id', 'customer_agent_id', 'profile_photo', 'password'];
 
                         if (internalExclusions.includes(key)) return null;
 
                         // Filtering logic:
                         // For subadmins, use the passed permissions object.
                         // For others (agents), use the requiredFields from the public config.
+                        // Specific override: Always allow asst_year for subadmins
                         const isAllowed = isSubadmin
-                            ? permissions[key] === 1
+                            ? (permissions[key] === 1 || key === 'asst_year')
                             : requiredFields.includes(key);
 
                         if (!isAllowed) {
@@ -158,19 +200,21 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                             const isPdf = customerViewData[key].toLowerCase().endsWith('.pdf');
                             return (
                                 <div key={key} className=":col-span-2">
-                                    <label className="block text-sm font-medium inline-block text-gray-700 mb-2">{key.replace(/_/g, ' ').charAt(0).toUpperCase() + key.replace(/_/g, ' ').slice(1).toLowerCase()}</label>
+                                    <label className="block text-sm font-medium inline-block text-gray-700 mb-2">
+                                        {key === 'asst_year' ? 'Assessment Year' : key.replace(/_/g, ' ').charAt(0).toUpperCase() + key.replace(/_/g, ' ').slice(1).toLowerCase()}
+                                    </label>
                                     <div className="mt-1 flex items-center space-x-2">
                                         {isPdf ? (
                                             <div
                                                 onClick={() => {
-                                                    setPreviewFile(`/api/uploads/${customerViewData[key]}`);
+                                                    setPreviewFile(getFileUrl(customerViewData[key]));
                                                     setPreviewType('pdf');
                                                     setShowModal(true);
                                                 }}
                                                 className="cursor-pointer flex items-center space-x-2"
                                             >
                                                 <iframe
-                                                    src={`/api/uploads/${customerViewData[key]}`}
+                                                    src={getFileUrl(customerViewData[key])}
                                                     className="w-[240px] h-[235px] shadow-md border border-gray-300 rounded"
                                                     title="PDF Preview"
                                                 ></iframe>
@@ -178,11 +222,11 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                                             </div>
                                         ) : (
                                             <img
-                                                src={`/api/uploads/${customerViewData[key]}`}
+                                                src={getFileUrl(customerViewData[key])}
                                                 alt={key}
                                                 className="w-[235px] h-[235px] object-cover cursor-pointer shadow-md border border-gray-300 rounded"
                                                 onClick={() => {
-                                                    setPreviewFile(`/api/uploads/${customerViewData[key]}`);
+                                                    setPreviewFile(getFileUrl(customerViewData[key]));
                                                     setPreviewType('image');
                                                     setShowModal(true);
                                                 }}
@@ -195,31 +239,48 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                         if (copyableFields.includes(key)) {
                             return (
                                 <div key={key}>
-                                    <label className="block text-sm font-medium text-gray-700 mb-2">{key.replace(/_/g, ' ').charAt(0).toUpperCase() + key.replace(/_/g, ' ').slice(1).toLowerCase()}</label>
+                                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                                        {key === 'asst_year' ? 'Assessment Year' : key.replace(/_/g, ' ').charAt(0).toUpperCase() + key.replace(/_/g, ' ').slice(1).toLowerCase()}
+                                    </label>
                                     <div className="relative">
                                         <input
-                                            type="text"
+                                            type={key === 'itr_password' && !showPassword[key] ? 'password' : 'text'}
                                             value={customerViewData[key] || ''}
                                             disabled
-                                            className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100 pr-10"
+                                            className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100 pr-20"
                                         />
-                                        <button
-                                            onClick={() => copyToClipboard(customerViewData[key] || '')}
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-blue-600 transition-colors"
-                                            title={`Copy ${key.replace(/_/g, ' ')}`}
-                                        >
-                                            <FaRegCopy />
-                                        </button>
+                                        <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                                            {key === 'itr_password' && (
+                                                <button
+                                                    onClick={() => setShowPassword(prev => ({ ...prev, [key]: !prev[key] }))}
+                                                    className="text-gray-400 hover:text-blue-600 transition-colors"
+                                                    title={showPassword[key] ? 'Hide Password' : 'Show Password'}
+                                                >
+                                                    {showPassword[key] ? <FaEyeSlash /> : <FaEye />}
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={() => copyToClipboard(customerViewData[key] || '')}
+                                                className="text-gray-400 hover:text-blue-600 transition-colors"
+                                                title={`Copy ${key.replace(/_/g, ' ')}`}
+                                            >
+                                                <FaRegCopy />
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             );
                         }
                         return (
                             <div key={key}>
-                                <label className="block text-sm font-medium text-gray-700 mb-2">{key.replace(/_/g, ' ').charAt(0).toUpperCase() + key.replace(/_/g, ' ').slice(1).toLowerCase()}</label>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">
+                                    {key === 'asst_year' ? 'Assessment Year' : key.replace(/_/g, ' ').charAt(0).toUpperCase() + key.replace(/_/g, ' ').slice(1).toLowerCase()}
+                                </label>
                                 <input
                                     type="text"
-                                    value={customerViewData[key] || ''}
+                                    value={key === 'dob' && customerViewData[key] && !isNaN(new Date(customerViewData[key]).getTime())
+                                        ? new Date(customerViewData[key]).toLocaleDateString('en-GB')
+                                        : (customerViewData[key] || '')}
                                     disabled
                                     className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100"
                                 />
@@ -437,7 +498,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                         )}
                     </div>
                 )}
-                <div className="flex justify-end gap-4 mt-4">
+                <div className="flex justify-end gap-4 mt-4 pb-5 px-5">
                     {isSubadmin ? (customerViewData.status !== 'Filled' && customerViewData.status !== 'Completed' && customerViewData.status !== "E-verification" && <button
                         type="button"
                         onClick={() => {

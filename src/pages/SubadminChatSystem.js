@@ -1,6 +1,7 @@
 import io from 'socket.io-client';
 import API from '../api/axios';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useContext } from 'react';
+import { AuthContext } from '../context/AuthContext';
 
 const getRoleStyles = (role) => {
   const r = (role || '').toUpperCase();
@@ -52,6 +53,7 @@ export default function SubadminChatSystem({ isNested = false }) {
   const [subadmins, setSubadmins] = useState([]);
   const [loadingSubadmins, setLoadingSubadmins] = useState(false);
   const [newRoomSubadminId, setNewRoomSubadminId] = useState('');
+  const { isCollapsed } = useContext(AuthContext);
 
   // Fetch agents and CAs when Add Member UI is opened or role changes
   useEffect(() => {
@@ -263,8 +265,8 @@ export default function SubadminChatSystem({ isNested = false }) {
   };
 
   return (
-    <div className={`block font-sans bg-purple-100 mt-16  min-h-screen ${isNested ? '' : 'ml-64'} p-6`}>
-      <div className="max-w-7xl mx-auto grid grid-cols-3 gap-6">
+    <div className={`block font-sans bg-purple-100 mt-16  min-h-[calc(100vh-4rem)] ${isNested ? '' : `${isCollapsed ? 'md:ml-20' : 'md:ml-64'}`} p-2 md:p-6`}>
+      <div className=" mx-auto grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="col-span-1 bg-white p-4 rounded-lg shadow">
           <h3 className="text-lg font-semibold mb-3">Chat Rooms</h3>
           <div className="mb-3">
@@ -512,7 +514,7 @@ export default function SubadminChatSystem({ isNested = false }) {
           )}
         </div>
 
-        <div className="col-span-2 bg-white p-4 rounded-lg shadow flex flex-col h-[70vh]">
+        <div className="col-span-1 md:col-span-2 bg-white p-4 rounded-lg shadow flex flex-col h-[70vh]">
           <div className="flex-1 overflow-auto px-2 py-3">
             {!selectedRoom && <div className="text-gray-500">Select a room to view messages</div>}
             {selectedRoom && (
@@ -540,7 +542,7 @@ export default function SubadminChatSystem({ isNested = false }) {
                                 {msg.sender_role ? msg.sender_role.toUpperCase() : `MEMBER ${msg.sender_id}`} {isMe && '(ME)'}
                               </div>
                               <div className="text-sm text-gray-800">{msg.message}</div>
-                              <div className="text-[10px] text-gray-500 mt-1">{new Date(msg.timestamp).toLocaleString()}</div>
+                              <div className="text-[10px] text-gray-500 mt-1">{new Date(msg.timestamp).toLocaleDateString('en-GB')}</div>
                             </div>
                           </div>
                         );

@@ -1,11 +1,18 @@
 import React from 'react';
+import { IoMdClose } from 'react-icons/io';
 
 const EditItrModal = ({ isOpen, onClose, itrEditFormData, handleItrEditChange, handleItrEditSubmit }) => {
     if (!isOpen) return null;
 
     return (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex justify-center items-center z-50">
-            <div className="bg-white rounded-lg p-6 w-full max-w-3xl max-h-full overflow-auto">
+            <div className="bg-white rounded-lg p-6 w-full max-w-3xl max-h-full overflow-auto relative">
+                <button
+                    onClick={onClose}
+                    className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors"
+                >
+                    <IoMdClose size={24} />
+                </button>
                 <h2 className="text-2xl font-semibold mb-4">Edit ITR</h2>
                 <form onSubmit={handleItrEditSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {Object.keys(itrEditFormData).map((key) => {
