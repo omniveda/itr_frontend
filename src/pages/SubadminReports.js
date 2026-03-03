@@ -8,6 +8,7 @@ export default function SubadminReports() {
   const [itrs, setItrs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [localSearchTerm, setLocalSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const { isCollapsed } = useContext(AuthContext);
 
@@ -169,18 +170,44 @@ export default function SubadminReports() {
               <h3 className="text-2xl font-black text-gray-800 tracking-tight">ITR Tracking Ledger</h3>
             </div>
 
-            <div className="relative w-full md:w-96">
-              <i className="fas fa-search absolute left-5 top-1/2 -translate-y-1/2 text-gray-400"></i>
-              <input
-                type="text"
-                placeholder="Search by name, PAN or mobile..."
-                className="w-full pl-12 pr-6 py-4 bg-white border border-gray-200 rounded-2xl text-sm font-bold text-gray-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all shadow-sm"
-                value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value);
+            <div className="relative w-full md:w-96 flex gap-2">
+              <div className="relative flex-1 group">
+                <i className="fas fa-search absolute left-5 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-indigo-600 transition-colors"></i>
+                <input
+                  type="text"
+                  placeholder="Search by name, PAN or mobile..."
+                  className="w-full pl-12 pr-10 py-4 bg-white border border-gray-200 rounded-2xl text-sm font-bold text-gray-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 transition-all shadow-sm"
+                  value={localSearchTerm}
+                  onChange={(e) => setLocalSearchTerm(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      setSearchTerm(localSearchTerm);
+                      setCurrentPage(1);
+                    }
+                  }}
+                />
+                {localSearchTerm && (
+                  <button
+                    onClick={() => {
+                      setLocalSearchTerm('');
+                      setSearchTerm('');
+                      setCurrentPage(1);
+                    }}
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+                  >
+                    <i className="fas fa-times-circle"></i>
+                  </button>
+                )}
+              </div>
+              <button
+                onClick={() => {
+                  setSearchTerm(localSearchTerm);
                   setCurrentPage(1);
                 }}
-              />
+                className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-4 rounded-2xl text-xs font-black shadow-lg shadow-indigo-100 transition-all active:scale-95"
+              >
+                SEARCH
+              </button>
             </div>
           </div>
 

@@ -14,6 +14,8 @@ import { getChatRooms, getChatMessages, sendChatMessage } from '../api/chat';
 import API from '../api/axios';
 import { IoIosArrowForward } from "react-icons/io";
 import io from 'socket.io-client';
+import Cropper from 'react-easy-crop';
+import { getCroppedImg } from '../utils/canvasUtils';
 
 const getRoleStyles = (role) => {
   const r = (role || '').toUpperCase();
@@ -59,22 +61,38 @@ const ProfileInfoCard = ({ icon, label, value, isAddress }) => (
   </div>
 );
 
-const ProfileInput = ({ label, value, onChange, placeholder, type = "text", disabled = false }) => (
+const ProfileInput = ({ label, value, onChange, placeholder, type = "text", disabled = false, showToggle = false, onToggle = null, isVisible = false }) => (
   <div className="space-y-1">
     <label className="text-[10px] font-bold text-gray-500 uppercase ml-1">{label}</label>
-    <input
-      type={type}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      disabled={disabled}
-      className={`w-full text-sm p-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none transition-all font-medium ${disabled ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-gray-50'}`}
-      placeholder={placeholder}
-    />
+    <div className="relative">
+      <input
+        type={isVisible ? "text" : type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        className={`w-full text-sm p-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none transition-all font-medium ${disabled ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-gray-50'}`}
+        placeholder={placeholder}
+      />
+      {showToggle && (
+        <button
+          type="button"
+          onClick={onToggle}
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-purple-600 transition-colors"
+        >
+          <i className={`fas fa-eye${isVisible ? '-slash' : ''}`}></i>
+        </button>
+      )}
+    </div>
   </div>
 );
 
 const Navbar = () => {
-  const { logout, user, isCollapsed, setIsCollapsed, globalSearchQuery, setGlobalSearchQuery, showGlobalSearch, setShowGlobalSearch } = useContext(AuthContext);
+  const {
+    user, setUser, logout, permissions,
+    isCollapsed, setIsCollapsed,
+    globalSearchQuery, setGlobalSearchQuery,
+    showGlobalSearch, setShowGlobalSearch
+  } = useContext(AuthContext);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -89,7 +107,7 @@ const Navbar = () => {
   const activeNav2 = useMemo(() => location.pathname === '/subadmin' ? 'subdashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : location.pathname === '/itr' ? 'itr-form' : location.pathname === '/customer-form' ? 'customer-form' : location.pathname === '/itr-history' ? 'itr-history' : 'dashboard', [location.pathname]);
 
   const [subadminPermissions, setSubadminPermissions] = useState([]);
-  const [agentPermissions, setAgentPermissions] = useState([]);
+  const [agentPermissions, setAgentPermissions] = useState(permissions || []);
   const [walletBalance, setWalletBalance] = useState(user?.wbalance || 0);
   const [showWallet, setShowWallet] = useState(false);
   const [fetchtransactiondata, SetFetchTransactionData] = useState(false);
@@ -105,11 +123,10 @@ const Navbar = () => {
   const chatContainerRef = useRef(null);
   const socketRef = useRef(null);
   const selectedRoomRef = useRef(null);
+  const profileDropdownRef = useRef(null);
+  const chatDropdownRef = useRef(null);
 
-  useEffect(() => {
-    selectedRoomRef.current = selectedRoom;
-  }, [selectedRoom]);
-
+  // Profile States
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileForm, setProfileForm] = useState({
@@ -125,13 +142,130 @@ const Navbar = () => {
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
+  // Cropper States
+  const [showCropper, setShowCropper] = useState(false);
+  const [crop, setCrop] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
+  const [tempImage, setTempImage] = useState(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      // If cropper is showing, don't close the dropdowns to avoid losing state
+      if (showCropper) return;
+
+      if (profileDropdownRef.current && !profileDropdownRef.current.contains(event.target)) {
+        setShowProfileDropdown(false);
+      }
+      if (chatDropdownRef.current && !chatDropdownRef.current.contains(event.target)) {
+        setShowChatDropdown(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showCropper]);
+
+  useEffect(() => {
+    selectedRoomRef.current = selectedRoom;
+  }, [selectedRoom]);
+
+
+  // Password Change States
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({
+    oldPassword: '',
+    newPassword: '',
+    confirmPassword: ''
+  });
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [showPasswords, setShowPasswords] = useState({
+    old: false,
+    new: false,
+    confirm: false
+  });
+  const [showToast, setShowToast] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
+
+  const [localSearchQuery, setLocalSearchQuery] = useState(globalSearchQuery || '');
+
+  // Synchronize local search query when global search query changes (e.g., cleared from overlay)
+  useEffect(() => {
+    if (!globalSearchQuery) {
+      setLocalSearchQuery('');
+    }
+  }, [globalSearchQuery]);
+
+  const handleChangePassword = async () => {
+    if (!passwordForm.oldPassword || !passwordForm.newPassword || !passwordForm.confirmPassword) {
+      alert("Please fill all password fields");
+      return;
+    }
+
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      alert("New passwords do not match");
+      return;
+    }
+
+    setIsUpdatingPassword(true);
+    try {
+      const response = await API.post('/auth/change-password', {
+        oldPassword: passwordForm.oldPassword,
+        newPassword: passwordForm.newPassword
+      });
+
+      if (response.status === 200) {
+        alert("Password updated successfully!");
+        setIsChangingPassword(false);
+        setPasswordForm({ oldPassword: '', newPassword: '', confirmPassword: '' });
+      } else {
+        alert(response.data?.message || "Failed to update password");
+      }
+    } catch (err) {
+      console.error(err);
+      alert(err.response?.data?.message || "Error updating password");
+    } finally {
+      setIsUpdatingPassword(false);
+    }
+  };
+
   const handleSearch = () => {
-    if (globalSearchQuery.trim()) {
+    if (localSearchQuery.trim()) {
+      setGlobalSearchQuery(localSearchQuery);
       setShowGlobalSearch(true);
     }
   };
 
   const handleUpdateProfile = async () => {
+    // Validation
+    if (profileForm.name.length > 25) {
+      alert("Name cannot exceed 25 characters");
+      return;
+    }
+    if (profileForm.father_name.length > 25) {
+      alert("Father's Name cannot exceed 25 characters");
+      return;
+    }
+    if (profileForm.address.length > 60) {
+      alert("Address cannot exceed 60 characters");
+      return;
+    }
+    if (!/^\d{10}$/.test(profileForm.mobile_no)) {
+      alert("Mobile number must be exactly 10 digits");
+      return;
+    }
+    if (profileForm.alternate_mobile_no && !/^\d{10}$/.test(profileForm.alternate_mobile_no)) {
+      alert("Alternate mobile number must be exactly 10 digits");
+      return;
+    }
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(profileForm.email)) {
+      alert("Please enter a valid email address (e.g., example@domain.com)");
+      return;
+    }
+
     setIsUpdatingProfile(true);
     try {
       const response = await API.put('/agent/profile', {
@@ -156,9 +290,9 @@ const Navbar = () => {
           alternate_mobile_no: profileForm.alternate_mobile_no
         };
         localStorage.setItem('user', JSON.stringify(newUser));
+        setUser(newUser);
         alert("Profile updated successfully!");
         setIsEditingProfile(false);
-        window.location.reload();
       } else {
         alert(response.data?.message || response.data?.error || "Failed to update profile");
       }
@@ -170,28 +304,53 @@ const Navbar = () => {
     }
   };
 
-  const handlePhotoChange = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+  const onCropComplete = useCallback((_croppedArea, croppedAreaPixels) => {
+    setCroppedAreaPixels(croppedAreaPixels);
+  }, []);
 
-    setIsUploadingPhoto(true);
+  const handleCropSave = async () => {
     try {
+      const croppedImageBlob = await getCroppedImg(tempImage, croppedAreaPixels);
+      const name = `profile_${user.id}_${Date.now()}.jpg`;
+      const croppedFile = new File([croppedImageBlob], name, { type: 'image/jpeg' });
+
+      setShowCropper(false);
+      setIsUploadingPhoto(true);
+
       const formDataObj = new FormData();
-      formDataObj.append('file', file);
+      formDataObj.append('file', croppedFile);
       const response = await API.post('/upload/image', formDataObj, {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
       });
+
       const data = response.data;
       if (data.url) {
         setProfileForm(prev => ({ ...prev, profile_photo: data.url }));
+        setToastMessage("Profile photo updated successfully!");
+        setShowToast(true);
+        setTimeout(() => setShowToast(false), 3000);
       }
-    } catch (error) {
-      console.error("Photo upload failed", error);
-      alert("Failed to upload photo");
+      setTempImage(null);
+    } catch (e) {
+      console.error('Error cropping/uploading photo:', e);
+      setShowCropper(false);
+      alert("Failed to crop and upload photo");
     } finally {
       setIsUploadingPhoto(false);
+    }
+  };
+
+  const handlePhotoChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setTempImage(reader.result);
+        setShowCropper(true);
+      };
+      reader.readAsDataURL(file);
     }
   };
 
@@ -224,77 +383,33 @@ const Navbar = () => {
   }, [user]);
 
   useEffect(() => {
-    const timeout = setTimeout(() => {
-      const isSubadmin = user && (user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
-      const isAgent = user && (user.isagent === 'verified' || user.isagent === true || user.isagent === 'true');
+    const isSubadmin = user && (user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
+    const isAgent = user && (user.isagent === 'verified' || user.isagent === true || user.isagent === 'true');
 
-      if (isAgent) {
-        const fetchWalletBalance = async () => {
-          try {
-            const walletData = await getWalletBalance();
-            setWalletBalance(walletData.balance);
-          } catch (error) {
-            console.error('Failed to fetch wallet balance:', error);
-          }
-        };
-        fetchWalletBalance();
-        const walletInterval = setInterval(fetchWalletBalance, 2 * 60 * 1000);
-        window.walletInterval = walletInterval;
-      }
+    if (permissions && permissions.length > 0) {
+      if (isSubadmin) setSubadminPermissions(permissions);
+      if (isAgent) setAgentPermissions(permissions);
+    }
+  }, [permissions, user]);
 
-      if (isSubadmin) {
-        const fetchPermissions = () => {
-          getSubadminPermissions()
-            .then(permissions => {
-              setSubadminPermissions(permissions);
-              localStorage.setItem('subadminPermissions', JSON.stringify(permissions));
-              localStorage.setItem('permissionsTimestamp', Date.now().toString());
-            })
-            .catch(error => console.error('Failed to fetch subadmin permissions:', error));
-        };
-        const cachedPermissions = localStorage.getItem('subadminPermissions');
-        const cachedTimestamp = localStorage.getItem('permissionsTimestamp');
-        const now = Date.now();
-        const thirtyMinutes = 30 * 60 * 1000;
-        if (cachedPermissions && cachedTimestamp && (now - parseInt(cachedTimestamp)) < thirtyMinutes) {
-          setSubadminPermissions(JSON.parse(cachedPermissions));
-        } else {
-          fetchPermissions();
+  useEffect(() => {
+    if (!user) return;
+    const isAgent = user && (user.isagent === 'verified' || user.isagent === true || user.isagent === 'true');
+
+    if (isAgent) {
+      const fetchWalletBalance = async () => {
+        try {
+          const walletData = await getWalletBalance();
+          setWalletBalance(walletData.balance);
+        } catch (error) {
+          console.error('Failed to fetch wallet balance:', error);
         }
-        const interval = setInterval(fetchPermissions, thirtyMinutes);
-        window.subadminInterval = interval;
-      } else if (isAgent) {
-        const fetchAgentPermissions = () => {
-          getAgentPermissions(user.id)
-            .then(permissions => {
-              setAgentPermissions(permissions);
-              localStorage.setItem('agentPermissions', JSON.stringify(permissions));
-              localStorage.setItem('agentPermissionsTimestamp', Date.now().toString());
-            })
-            .catch(error => console.error('Failed to fetch agent permissions:', error));
-        };
-        const cachedAgentPermissions = localStorage.getItem('agentPermissions');
-        const cachedAgentTimestamp = localStorage.getItem('agentPermissionsTimestamp');
-        const now = Date.now();
-        const thirtyMinutes = 30 * 60 * 1000;
-        if (cachedAgentPermissions && cachedAgentTimestamp && (now - parseInt(cachedAgentTimestamp)) < thirtyMinutes) {
-          setAgentPermissions(JSON.parse(cachedAgentPermissions));
-        } else {
-          fetchAgentPermissions();
-        }
-        const interval = setInterval(fetchAgentPermissions, thirtyMinutes);
-        window.agentInterval = interval;
-      }
-    }, 500);
-
-    return () => {
-      clearTimeout(timeout);
-      if (window.subadminInterval) clearInterval(window.subadminInterval);
-      if (window.agentInterval) clearInterval(window.agentInterval);
-      if (window.walletInterval) clearInterval(window.walletInterval);
-      if (window.chatInterval) clearInterval(window.chatInterval);
-      if (socketRef.current) socketRef.current.disconnect();
-    };
+      };
+      fetchWalletBalance();
+      const walletInterval = setInterval(fetchWalletBalance, 2 * 60 * 1000);
+      window.walletInterval = walletInterval;
+      return () => clearInterval(walletInterval);
+    }
   }, [user]);
 
   useEffect(() => {
@@ -394,10 +509,11 @@ const Navbar = () => {
             <input
               type="text"
               placeholder={`Search Customers (PAN, Name, Mobile)...`}
-              value={globalSearchQuery}
+              value={localSearchQuery}
               onChange={(e) => {
-                setGlobalSearchQuery(e.target.value);
+                setLocalSearchQuery(e.target.value);
                 if (!e.target.value.trim()) {
+                  setGlobalSearchQuery('');
                   setShowGlobalSearch(false);
                 }
               }}
@@ -407,9 +523,10 @@ const Navbar = () => {
               className="block w-full pl-10 pr-24 py-2.5 border border-gray-200 rounded-xl leading-5 bg-gray-50 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 sm:text-sm transition-all shadow-sm hover:bg-white"
             />
             <div className="absolute inset-y-0 right-0 flex items-center pr-1.5 gap-1.5">
-              {globalSearchQuery && (
+              {localSearchQuery && (
                 <button
                   onClick={() => {
+                    setLocalSearchQuery('');
                     setGlobalSearchQuery('');
                     setShowGlobalSearch(false);
                   }}
@@ -438,7 +555,7 @@ const Navbar = () => {
         </button>
 
         <div className="hidden md:flex items-center gap-4">
-          <span className="text-gray-700 font-medium hidden md:block border-r pr-4 border-gray-200">Welcome, <span className="font-bold text-purple-700">{user.name || user.username}</span></span>
+          <span className="text-gray-700 font-medium hidden md:block border-r pr-4 border-gray-200">Welcome, <span className="font-bold text-purple-700">{user?.name?.slice(0, 6) || user?.username || 'User'}..</span></span>
 
           {isAgentVerified && (
             <div onClick={() => handleNavigation('/wallet')} className={`text-white font-bold hover:bg-gray-800 transition-all duration-200 cursor-pointer shadow-md hover:shadow-lg flex items-center gap-2 px-4 py-2 rounded-xl group ${walletBalance < 1000 ? 'bg-red-600 animate-pulse' : 'bg-gray-700'}`}>
@@ -448,7 +565,7 @@ const Navbar = () => {
           )}
 
           {isAgentVerified && (
-            <div className='relative'>
+            <div className='relative' ref={chatDropdownRef}>
               <div
                 className='hover:bg-green-50 rounded-full cursor-pointer p-2 relative transition-colors group'
                 onClick={async () => {
@@ -648,7 +765,7 @@ const Navbar = () => {
           )}
 
           {isAgentVerified && (
-            <div className='relative'>
+            <div className='relative' ref={profileDropdownRef}>
               <div
                 className='hover:bg-purple-100 rounded-full cursor-pointer p-1 pr-3 flex items-center gap-2 group transition-all duration-200 border border-transparent hover:border-purple-200'
                 onClick={() => {
@@ -702,7 +819,7 @@ const Navbar = () => {
 
                   <div className="flex-1 overflow-y-auto custom-scrollbar" style={{ maxHeight: '400px' }}>
                     <div className="p-5 space-y-4">
-                      {!isEditingProfile ? (
+                      {!isEditingProfile && !isChangingPassword ? (
                         <>
                           <div className="grid grid-cols-1 gap-3">
                             <ProfileInfoCard icon="user-tag" label="Name" value={user.name} />
@@ -713,36 +830,108 @@ const Navbar = () => {
                             <ProfileInfoCard icon="map-marker-alt" label="Address" value={user.address} isAddress />
                           </div>
 
-                          <button
-                            onClick={() => {
-                              setProfileForm({
-                                name: user.name || '',
-                                email: user.mail_id || user.email || '',
-                                mobile_no: user.mobile_no || '',
-                                profile_photo: user.profile_photo || '',
-                                father_name: user.father_name || '',
-                                address: user.address || '',
-                                alternate_mobile_no: user.alternate_mobile_no || ''
-                              });
-                              setIsEditingProfile(true);
-                            }}
-                            className="w-full flex items-center justify-center gap-3 py-3 text-sm font-bold text-purple-700 bg-purple-50 rounded-xl hover:bg-purple-100 transition-all active:scale-95 border border-purple-100"
-                          >
-                            <i className="fas fa-user-edit"></i> Edit Profile
-                          </button>
+                          <div className="space-y-3">
+                            <button
+                              onClick={() => {
+                                setProfileForm({
+                                  name: user.name || '',
+                                  email: user.mail_id || user.email || '',
+                                  mobile_no: user.mobile_no || '',
+                                  profile_photo: user.profile_photo || '',
+                                  father_name: user.father_name || '',
+                                  address: user.address || '',
+                                  alternate_mobile_no: user.alternate_mobile_no || ''
+                                });
+                                setIsEditingProfile(true);
+                              }}
+                              className="w-full flex items-center justify-center gap-3 py-3 text-sm font-bold text-purple-700 bg-purple-50 rounded-xl hover:bg-purple-100 transition-all active:scale-95 border border-purple-100"
+                            >
+                              <i className="fas fa-user-edit"></i> Edit Profile
+                            </button>
+
+                            <button
+                              onClick={() => setIsChangingPassword(true)}
+                              className="w-full flex items-center justify-center gap-3 py-3 text-sm font-bold text-orange-700 bg-orange-50 rounded-xl hover:bg-orange-100 transition-all active:scale-95 border border-orange-100"
+                            >
+                              <i className="fas fa-key"></i> Change Password
+                            </button>
+                          </div>
                         </>
+                      ) : isChangingPassword ? (
+                        <div className="space-y-4 animate-in slide-in-from-bottom-2 duration-300">
+                          <h4 className="text-sm font-bold text-gray-700 border-b pb-2 flex items-center gap-2">
+                            <i className="fas fa-lock text-orange-500"></i> Update Security
+                          </h4>
+
+                          <ProfileInput
+                            label="Old Password"
+                            type="password"
+                            value={passwordForm.oldPassword}
+                            onChange={(val) => setPasswordForm({ ...passwordForm, oldPassword: val })}
+                            placeholder="Enter current password"
+                            showToggle={true}
+                            isVisible={showPasswords.old}
+                            onToggle={() => setShowPasswords(prev => ({ ...prev, old: !prev.old }))}
+                          />
+
+                          <ProfileInput
+                            label="New Password"
+                            type="password"
+                            value={passwordForm.newPassword}
+                            onChange={(val) => setPasswordForm({ ...passwordForm, newPassword: val })}
+                            placeholder="Enter new password"
+                            showToggle={true}
+                            isVisible={showPasswords.new}
+                            onToggle={() => setShowPasswords(prev => ({ ...prev, new: !prev.new }))}
+                          />
+
+                          <ProfileInput
+                            label="Confirm New Password"
+                            type="password"
+                            value={passwordForm.confirmPassword}
+                            onChange={(val) => setPasswordForm({ ...passwordForm, confirmPassword: val })}
+                            placeholder="Re-enter new password"
+                            showToggle={true}
+                            isVisible={showPasswords.confirm}
+                            onToggle={() => setShowPasswords(prev => ({ ...prev, confirm: !prev.confirm }))}
+                          />
+
+                          <div className="flex gap-3 pt-2">
+                            <button
+                              onClick={() => {
+                                setIsChangingPassword(false);
+                                setPasswordForm({ oldPassword: '', newPassword: '', confirmPassword: '' });
+                              }}
+                              className="flex-1 py-3 text-sm font-bold text-gray-500 hover:text-gray-700 bg-gray-50 rounded-xl transition-colors"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              onClick={handleChangePassword}
+                              disabled={isUpdatingPassword}
+                              className="flex-1 py-3 text-sm font-bold bg-gradient-to-r from-orange-500 to-orange-700 text-white rounded-xl hover:shadow-lg hover:shadow-orange-500/30 transition-all active:scale-95 disabled:opacity-50 disabled:scale-100"
+                            >
+                              {isUpdatingPassword ? (
+                                <div className="flex items-center justify-center gap-2">
+                                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                                  <span>Saving</span>
+                                </div>
+                              ) : 'Update Password'}
+                            </button>
+                          </div>
+                        </div>
                       ) : (
                         <div className="space-y-4 animate-in slide-in-from-bottom-2 duration-300">
-                          <ProfileInput label="Full Name" value={profileForm.name} onChange={(val) => setProfileForm({ ...profileForm, name: val })} placeholder="Name" disabled={true} />
-                          <ProfileInput label="Father's Name" value={profileForm.father_name} onChange={(val) => setProfileForm({ ...profileForm, father_name: val })} placeholder="Enter father's name" />
-                          <ProfileInput label="Mobile Number" value={profileForm.mobile_no} onChange={(val) => setProfileForm({ ...profileForm, mobile_no: val })} placeholder="Mobile Number" disabled={true} />
-                          <ProfileInput label="Alt. Mobile" value={profileForm.alternate_mobile_no} onChange={(val) => setProfileForm({ ...profileForm, alternate_mobile_no: val })} placeholder="Enter alternate mobile" />
+                          <ProfileInput label="Full Name" value={profileForm.name} onChange={(val) => setProfileForm({ ...profileForm, name: val.slice(0, 25) })} placeholder="Name" disabled={true} />
+                          <ProfileInput label="Father's Name" value={profileForm.father_name} onChange={(val) => setProfileForm({ ...profileForm, father_name: val.slice(0, 25) })} placeholder="Enter father's name" />
+                          <ProfileInput label="Mobile Number" value={profileForm.mobile_no} onChange={(val) => setProfileForm({ ...profileForm, mobile_no: val.replace(/\D/g, '').slice(0, 10) })} placeholder="Mobile Number" disabled={true} />
+                          <ProfileInput label="Alt. Mobile" value={profileForm.alternate_mobile_no} onChange={(val) => setProfileForm({ ...profileForm, alternate_mobile_no: val.replace(/\D/g, '').slice(0, 10) })} placeholder="Enter alternate mobile" />
                           <ProfileInput label="Email Address" value={profileForm.email} onChange={(val) => setProfileForm({ ...profileForm, email: val })} placeholder="Enter email address" type="email" />
                           <div className="space-y-1">
-                            <label className="text-[10px] font-bold text-gray-500 uppercase ml-1">Address</label>
+                            <label className="text-[10px] font-bold text-gray-500 uppercase ml-1">Address ({profileForm.address.length}/60)</label>
                             <textarea
                               value={profileForm.address}
-                              onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
+                              onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value.slice(0, 60) })}
                               className="w-full text-sm p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none transition-all font-medium min-h-[80px] resize-none"
                               placeholder="Enter your full address"
                             />
@@ -790,7 +979,7 @@ const Navbar = () => {
             </div>
           )}
           {isCA && (
-            <div className='relative'>
+            <div className='relative' ref={chatDropdownRef}>
               <div
                 className='hover:bg-green-100 rounded-full cursor-pointer p-2 relative'
                 onClick={async () => {
@@ -1353,7 +1542,7 @@ const Navbar = () => {
                     title={isCollapsed ? 'Wallet Transactions' : ''}
                   >
                     <i className="fas fa-wallet w-5 shrink-0"></i>
-                    {!isCollapsed && <span className="font-medium truncate">Wallet Transactions</span>}
+                    {!isCollapsed && <span className="font-medium truncate">Transaction History</span>}
                   </button>
                 )}
 
@@ -1377,6 +1566,89 @@ const Navbar = () => {
           </aside>
         )
       }
+      {/* Premium Toast Notification */}
+      {showToast && (
+        <div className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[9999] animate-in fade-in slide-in-from-bottom-4 duration-500">
+          <div className="bg-white/90 backdrop-blur-md border border-green-100 px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3">
+            <div className="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center text-green-600">
+              <i className="fas fa-check-circle"></i>
+            </div>
+            <p className="text-sm font-bold text-gray-800">{toastMessage}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Cropper Modal */}
+      {showCropper && (
+        <div className="fixed inset-0 z-[10000] bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
+            <div className="bg-[#7A306D] p-4 text-white flex justify-between items-center">
+              <h3 className="font-bold">Crop Profile Photo</h3>
+              <button
+                onClick={() => {
+                  setShowCropper(false);
+                  setTempImage(null);
+                }}
+                className="hover:bg-white/20 p-2 rounded-full transition-colors"
+              >
+                <IoMdClose size={24} />
+              </button>
+            </div>
+
+            <div className="relative h-80 bg-gray-900">
+              <Cropper
+                image={tempImage}
+                crop={crop}
+                zoom={zoom}
+                aspect={1}
+                onCropChange={setCrop}
+                onCropComplete={onCropComplete}
+                onZoomChange={setZoom}
+                cropShape="round"
+                showGrid={false}
+              />
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="space-y-2">
+                <div className="flex justify-between text-xs font-bold text-gray-400 uppercase tracking-widest">
+                  <span>Zoom Level</span>
+                  <span>{Math.round(zoom * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  value={zoom}
+                  min={1}
+                  max={3}
+                  step={0.1}
+                  aria-labelledby="Zoom"
+                  onChange={(e) => setZoom(parseFloat(e.target.value))}
+                  className="w-full h-1.5 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-purple-600"
+                />
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  onClick={() => {
+                    setShowCropper(false);
+                    setTempImage(null);
+                  }}
+                  className="flex-1 py-3 border border-gray-200 text-gray-600 font-bold rounded-xl hover:bg-gray-50 transition-all active:scale-95"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleCropSave}
+                  className="flex-1 py-3 bg-gradient-to-r from-purple-600 to-purple-800 text-white font-bold rounded-xl shadow-lg shadow-purple-500/20 hover:shadow-purple-500/40 transition-all active:scale-95 flex items-center justify-center gap-2"
+                >
+                  <i className="fas fa-check"></i>
+                  Apply Crop
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

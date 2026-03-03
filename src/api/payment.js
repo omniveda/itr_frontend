@@ -5,11 +5,13 @@ export const processPayment = async (data) => {
   return response.data;
 };
 
-export const completeRazorpayPayment = async (paymentIds, razorpayPaymentId, asstYears) => {
+export const completeRazorpayPayment = async (paymentIds, razorpayPaymentId, asstYears, razorpayOrderId, razorpaySignature) => {
   const response = await axios.post('/payment/complete-razorpay', {
     paymentIds,
     razorpayPaymentId,
-    asstYears
+    asstYears,
+    razorpayOrderId,
+    razorpaySignature
   });
   return response.data;
 };
@@ -26,5 +28,11 @@ export const getWalletBalance = async () => {
 
 export const checkPaymentStatus = async (customerId) => {
   const response = await axios.get(`/payment/check-status/${customerId}`);
+  return response.data;
+};
+export const getRazorpayHistory = async (page = 1, limit = 10, filters = {}) => {
+  const response = await axios.get('/payment/razorpay-history', {
+    params: { page, limit, ...filters }
+  });
   return response.data;
 };

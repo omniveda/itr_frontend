@@ -17,29 +17,27 @@ export default function SubadminDashboard() {
           getAllCAs()
         ]);
         setCaList(cas);
-        const mapped = await Promise.all(customers.map(async row => {
-          let assignedCA = null;
-          try {
-            assignedCA = await getAssignedCA(row.customer_id);
-          } catch { }
-          return {
-            id: row.id,
-            customer: {
-              id: row.customer_id,
-              name: row.customer_name,
-              pan_number: row.pan_number,
-              mobile: row.customer_mobile,
-              email: row.customer_email,
-              dob: row.dob,
-            },
-            agent: {
-              id: row.agent_id,
-              name: row.agent_name,
-              mobile: row.agent_mobile,
-            },
-            sent_at: row.sent_at,
-            ca: assignedCA,
-          };
+        const mapped = customers.map(row => ({
+          id: row.id,
+          customer: {
+            id: row.customer_id,
+            name: row.customer_name,
+            pan_number: row.pan_number,
+            mobile: row.customer_mobile,
+            email: row.customer_email,
+            dob: row.dob,
+          },
+          agent: {
+            id: row.agent_id,
+            name: row.agent_name,
+            mobile: row.agent_mobile,
+          },
+          sent_at: row.sent_at,
+          ca: row.ca_id ? {
+            id: row.ca_id,
+            name: row.ca_name,
+            mobile_no: row.ca_mobile
+          } : null,
         }));
         setSentCustomers(mapped);
       } catch (error) {

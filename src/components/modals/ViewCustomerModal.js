@@ -50,11 +50,26 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
 
     const handleFileUpload = async () => {
         if (Object.keys(selectedFiles).length === 0) {
-            alert('Please select at least one document to upload.');
+            Swal.fire({
+                icon: 'warning',
+                title: 'No Documents Selected',
+                text: 'Please select at least one document to upload.',
+                confirmButtonColor: '#7A306D'
+            });
             return;
         }
 
-        if (!window.confirm('Are you sure you want to upload the selected documents?')) {
+        const result = await Swal.fire({
+            title: 'Confirm Upload',
+            text: 'Are you sure you want to upload the selected documents?',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonColor: '#7A306D',
+            cancelButtonColor: '#d33',
+            confirmButtonText: 'Yes, upload!'
+        });
+
+        if (!result.isConfirmed) {
             return;
         }
 
@@ -77,19 +92,39 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
 
         try {
             await Promise.all(uploadPromises);
-            alert('Documents uploaded successfully!');
+            Swal.fire({
+                icon: 'success',
+                title: 'Success!',
+                text: 'Documents uploaded successfully!',
+                confirmButtonColor: '#7A306D'
+            });
             setSelectedFiles({});
             if (onRefresh) await onRefresh(); // Trigger refresh without reload
         } catch (error) {
             console.error('Upload error:', error);
-            alert('Failed to upload one or more documents.');
+            Swal.fire({
+                icon: 'error',
+                title: 'Upload Failed',
+                text: 'Failed to upload one or more documents.',
+                confirmButtonColor: '#7A306D'
+            });
         } finally {
             setUploading(false);
         }
     };
 
     const handleRemoveDoc = async (docKey) => {
-        if (!window.confirm(`Are you sure you want to remove ${docKey.replace(/_/g, ' ')}?`)) {
+        const result = await Swal.fire({
+            title: 'Are you sure?',
+            text: `You want to remove ${docKey.replace(/_/g, ' ')}?`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#d33',
+            cancelButtonColor: '#3085d6',
+            confirmButtonText: 'Yes, remove it!'
+        });
+
+        if (!result.isConfirmed) {
             return;
         }
 
@@ -100,11 +135,21 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                     params: { docType: docKey }
                 }
             );
-            alert('Document removed successfully!');
+            Swal.fire({
+                icon: 'success',
+                title: 'Removed!',
+                text: 'Document removed successfully!',
+                confirmButtonColor: '#7A306D'
+            });
             if (onRefresh) await onRefresh(); // Refresh to update preview tanpa reload
         } catch (error) {
             console.error('Error removing document:', error);
-            alert(error.response?.data?.message || 'Failed to remove document.');
+            Swal.fire({
+                icon: 'error',
+                title: 'Error',
+                text: error.response?.data?.message || 'Failed to remove document.',
+                confirmButtonColor: '#7A306D'
+            });
         }
     };
 
@@ -154,14 +199,29 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                         </div>
                         <div>
                             <h3 className="text-xl font-bold tracking-tight">Customer Information</h3>
-                            <p className="text-purple-100 text-[10px] font-medium uppercase tracking-wider flex items-center gap-1 opacity-80">
-                                <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></span>
-                                Details Profile Overview
-                            </p>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                                <p className="text-purple-100 text-[10px] font-medium uppercase tracking-wider flex items-center gap-1 opacity-80">
+                                    <span className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></span>
+                                    Details Profile Overview
+                                </p>
+                                {isSubadmin && (customerViewData.agent_name || customerViewData.agent_mobile) && (
+                                    <>
+                                        <div className="h-3 w-px bg-white/20 hidden md:block"></div>
+                                        <p className="text-purple-100 text-[10px] font-bold flex items-center gap-2">
+                                            <i className="fas fa-user-tie opacity-70"></i>
+                                            Agent: <span className="text-white bg-white/10 px-2 py-0.5 rounded border border-white/10">{customerViewData.agent_name || 'N/A'}</span>
+                                        </p>
+                                        <p className="text-purple-100 text-[10px] font-bold flex items-center gap-2">
+                                            <i className="fas fa-mobile-alt opacity-70"></i>
+                                            Mob: <span className="text-white bg-white/10 px-2 py-0.5 rounded border border-white/10">{customerViewData.agent_mobile || 'N/A'}</span>
+                                        </p>
+                                    </>
+                                )}
+                            </div>
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
-                        <button
+                        {isSubadmin ? (customerViewData.status !== 'Filled' && customerViewData.status !== 'Completed' && customerViewData.status !== "E-verification" && <button
                             title="Edit Customer Details"
                             className="flex items-center gap-2 px-4 mr-5 py-2 bg-white/10 hover:bg-white text-white hover:text-[#7A306D] border border-white/20 rounded-xl transition-all duration-300 group active:scale-95 shadow-sm"
                             onClick={() => {
@@ -170,8 +230,18 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                             }}
                         >
                             <FaEdit className="h-5 w-5 transition-transform group-hover:rotate-12" />
-                            <span className="text-sm font-bold">Edit Profile</span>
-                        </button>
+                            <span className="text-sm font-bold">Edit</span>
+                        </button>) : (<button
+                            title="Edit Customer Details"
+                            className="flex items-center gap-2 px-4 mr-5 py-2 bg-white/10 hover:bg-white text-white hover:text-[#7A306D] border border-white/20 rounded-xl transition-all duration-300 group active:scale-95 shadow-sm"
+                            onClick={() => {
+                                openEditModal(customerViewData);
+                                closeCustomerViewModal();
+                            }}
+                        >
+                            <FaEdit className="h-5 w-5 transition-transform group-hover:rotate-12" />
+                            <span className="text-sm font-bold">Edit</span>
+                        </button>)}
                     </div>
                 </div>
                 <div className="grid grid-cols-1 p-5 md:grid-cols-3 gap-6">
@@ -181,6 +251,10 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                         const internalExclusions = ['id', 'agent_id', 'created_at', 'updated_at', 'customer_id', 'otp_check', 'ca_id', 'ca_upload', 'subadmin_send', 'superadmin_send', 'ca_send', 'agentedit', 'itr_id', 'customer_agent_id', 'profile_photo', 'password'];
 
                         if (internalExclusions.includes(key)) return null;
+
+                        // New: Check agent-level permission from localStorage (for current logged in agent)
+                        const agentinfo = JSON.parse(localStorage.getItem('user') || '{}');
+                        if (key === 'customer_type' && agentinfo.customer_type !== 1) return null;
 
                         // Filtering logic:
                         // For subadmins, use the passed permissions object.
@@ -196,12 +270,24 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
 
                         const isAttachment = key.startsWith('attachments_');
 
+                        if (isAttachment && !customerViewData[key]) {
+                            return null;
+                        }
+
                         if (isAttachment && customerViewData[key]) {
                             const isPdf = customerViewData[key].toLowerCase().endsWith('.pdf');
                             return (
                                 <div key={key} className=":col-span-2">
                                     <label className="block text-sm font-medium inline-block text-gray-700 mb-2">
-                                        {key === 'asst_year' ? 'Assessment Year' : key.replace(/_/g, ' ').charAt(0).toUpperCase() + key.replace(/_/g, ' ').slice(1).toLowerCase()}
+                                        {key === 'asst_year' 
+                                            ? 'Assessment Year' 
+                                            : (key === 'attachments_1' 
+                                                ? 'PAN card' 
+                                                : (key === 'attachments_2' 
+                                                    ? 'Aadhar card' 
+                                                    : (key === 'attachments_3' 
+                                                        ? 'Passbook' 
+                                                        : key.replace(/_/g, ' ').charAt(0).toUpperCase() + key.replace(/_/g, ' ').slice(1).toLowerCase())))}
                                     </label>
                                     <div className="mt-1 flex items-center space-x-2">
                                         {isPdf ? (
@@ -240,7 +326,15 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                             return (
                                 <div key={key}>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        {key === 'asst_year' ? 'Assessment Year' : key.replace(/_/g, ' ').charAt(0).toUpperCase() + key.replace(/_/g, ' ').slice(1).toLowerCase()}
+                                        {key === 'asst_year' 
+                                            ? 'Assessment Year' 
+                                            : (key === 'attachments_1' 
+                                                ? 'PAN card' 
+                                                : (key === 'attachments_2' 
+                                                    ? 'Aadhar card' 
+                                                    : (key === 'attachments_3' 
+                                                        ? 'Passbook' 
+                                                        : key.replace(/_/g, ' ').charAt(0).toUpperCase() + key.replace(/_/g, ' ').slice(1).toLowerCase())))}
                                     </label>
                                     <div className="relative">
                                         <input
@@ -461,31 +555,57 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                                                 </div>
                                             </div>
                                         </div>
-                                        <div className="flex justify-end">
-                                            <button
-                                                onClick={async () => {
-                                                    if (!selectedCaId) {
-                                                        alert('Please select a CA first.');
-                                                        return;
+                                        <button
+                                            onClick={async () => {
+                                                if (!selectedCaId) {
+                                                    Swal.fire({
+                                                        icon: 'info',
+                                                        title: 'Wait!',
+                                                        text: 'Please select a CA first.',
+                                                        confirmButtonColor: '#3085d6'
+                                                    });
+                                                    return;
+                                                }
+
+                                                const confirmResult = await Swal.fire({
+                                                    title: 'Confirm Assignment',
+                                                    text: 'Are you sure you want to assign this CA? This action will also update the ITR status to "Filled" and can only be done once.',
+                                                    icon: 'question',
+                                                    showCancelButton: true,
+                                                    confirmButtonColor: '#3085d6',
+                                                    cancelButtonColor: '#d33',
+                                                    confirmButtonText: 'Yes, Assign CA!'
+                                                });
+
+                                                if (confirmResult.isConfirmed) {
+                                                    setAssigningLoading(true);
+                                                    try {
+                                                        await onAssignCA(customerViewData.itr_id || customerViewData.id, selectedCaId);
+                                                        await Swal.fire({
+                                                            icon: 'success',
+                                                            title: 'Assigned!',
+                                                            text: 'CA assigned and status updated to Filled!',
+                                                            confirmButtonColor: '#3085d6'
+                                                        });
+                                                        // Close the modal after successful assignment
+                                                        onClose();
+                                                    } catch (err) {
+                                                        Swal.fire({
+                                                            icon: 'error',
+                                                            title: 'Failed',
+                                                            text: 'Failed to assign CA. Please try again.',
+                                                            confirmButtonColor: '#3085d6'
+                                                        });
+                                                    } finally {
+                                                        setAssigningLoading(false);
                                                     }
-                                                    if (window.confirm('Are you sure you want to assign this CA? This action will also update the ITR status to "Filled" and can only be done once.')) {
-                                                        setAssigningLoading(true);
-                                                        try {
-                                                            await onAssignCA(customerViewData.itr_id || customerViewData.id, selectedCaId);
-                                                            alert('CA assigned and status updated to Filled!');
-                                                        } catch (err) {
-                                                            alert('Failed to assign CA. Please try again.');
-                                                        } finally {
-                                                            setAssigningLoading(false);
-                                                        }
-                                                    }
-                                                }}
-                                                disabled={assigningLoading || !selectedCaId || !isAgreed}
-                                                className={`px-6 py-2 rounded-md text-white font-medium transition-colors ${assigningLoading || !selectedCaId || !isAgreed ? 'bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}`}
-                                            >
-                                                {assigningLoading ? 'Assigning...' : 'Assign CA & Mark as Filled'}
-                                            </button>
-                                        </div>
+                                                }
+                                            }}
+                                            disabled={assigningLoading || !selectedCaId || !isAgreed}
+                                            className={`px-6 py-2 rounded-md text-white font-medium transition-colors ${assigningLoading || !selectedCaId || !isAgreed ? 'bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}`}
+                                        >
+                                            {assigningLoading ? 'Assigning...' : 'Assign CA & Mark as Filled'}
+                                        </button>
                                     </div>
                                 )}
                             </>
@@ -507,7 +627,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                         }}
                         className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
                     >
-                        Edit Customer
+                        Edit
                     </button>) : <button
                         type="button"
                         onClick={() => {
@@ -516,7 +636,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                         }}
                         className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
                     >
-                        Edit Customer
+                        Edit
                     </button>}
                     <button
                         type="button"

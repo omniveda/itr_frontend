@@ -24,6 +24,11 @@ export const useModalState = () => {
     const [verificationModalOpen, setVerificationModalOpen] = useState(false);
     const [detailsChecked, setDetailsChecked] = useState(false);
 
+    // Success modal state
+    const [successModalOpen, setSuccessModalOpen] = useState(false);
+    const [successMessage, setSuccessMessage] = useState('');
+    const [isProcessing, setIsProcessing] = useState(false);
+
     return {
         editModalOpen,
         setEditModalOpen,
@@ -46,6 +51,12 @@ export const useModalState = () => {
         verificationModalOpen,
         setVerificationModalOpen,
         detailsChecked,
-        setDetailsChecked
+        setDetailsChecked,
+        successModalOpen,
+        setSuccessModalOpen,
+        successMessage,
+        setSuccessMessage,
+        isProcessing,
+        setIsProcessing
     };
 };

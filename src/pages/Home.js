@@ -5,10 +5,10 @@ import { useHomeData } from '../hooks/useHomeData';
 import { useModalState } from '../hooks/useModalState';
 import { CiWallet } from "react-icons/ci";
 import { usePayment } from '../hooks/usePayment';
-import { checkUnpaidCustomers } from '../services/paymentService';
+
 import { updateCustomer, getCustomers, sendCustomersToSubadmin } from '../api/customer';
 import { updateITR, getITRs } from '../api/itr';
-import { checkPaymentStatus, getWalletBalance } from '../api/payment';
+import { getWalletBalance } from '../api/payment';
 import DashboardView from '../components/views/DashboardView';
 import ItrManagementView from '../components/views/ItrManagementView';
 import EditCustomerModal from '../components/modals/EditCustomerModal';
@@ -18,6 +18,7 @@ import ViewItrModal from '../components/modals/ViewItrModal';
 import PaymentModal from '../components/modals/PaymentModal';
 import VerificationModal from '../components/modals/VerificationModal';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
+import SuccessModal from '../components/modals/SuccessModal';
 import WalletTransactionsView from '../components/views/WalletTransactionsView';
 
 export default function Home() {
@@ -75,7 +76,13 @@ export default function Home() {
         verificationModalOpen,
         setVerificationModalOpen,
         detailsChecked,
-        setDetailsChecked
+        setDetailsChecked,
+        successModalOpen,
+        setSuccessModalOpen,
+        successMessage,
+        setSuccessMessage,
+        isProcessing,
+        setIsProcessing
     } = useModalState();
 
     const {
@@ -97,12 +104,17 @@ export default function Home() {
         walletBalance,
         getWalletBalance,
         setWalletBalance,
+        setSelectedCustomers,
+        user,
         refreshPaymentStatuses,
         sendCustomers,
-        user,
         navigate,
         customers,
-        customerAsstYears
+        customerAsstYears,
+        selectedAsstYear,
+        setSuccessModalOpen,
+        setSuccessMessage,
+        setIsProcessing
     });
 
 
@@ -203,30 +215,22 @@ export default function Home() {
             alert('Please select at least one customer to send.');
             return;
         }
-        // Check payment status for selected customers
         const unpaidCustomers = [];
         const yearswithcustomers = [];
         for (const customerId of selectedCustomers) {
-            try {
-                // 1. Get the selected assessment year for this customer
-                const asstYear = customerAsstYears[customerId] || selectedAsstYear;
+            // 1. Get the selected assessment year for this customer
+            const asstYear = customerAsstYears[customerId] || selectedAsstYear;
 
-                // 2. Fetch ALL payment rows for this customer
-                const result = await checkPaymentStatus(customerId);
-                const paymentRows = result?.paymentRows || [];
+            // 2. Use PRE-FETCHED payment data from context/useHomeData
+            const paymentRows = customerPaymentStatuses[customerId] || [];
 
-                // 3. Check if any payment matches this exact selected year
-                const paidForThisYear =
-                    paymentRows.some(row => row.asst_year === asstYear && row.paid === 1);
+            // 3. Check if any payment matches this exact selected year
+            const paidForThisYear =
+                paymentRows.some(row => row.asst_year === asstYear && row.paid === 1);
 
-                if (!paidForThisYear) {
-                    unpaidCustomers.push(customerId);
-                    yearswithcustomers.push(asstYear);
-                }
-
-            } catch (error) {
-                console.error("Error checking payment status:", error);
-                unpaidCustomers.push(customerId); // treat error as unpaid
+            if (!paidForThisYear) {
+                unpaidCustomers.push(customerId);
+                yearswithcustomers.push(asstYear);
             }
         }
         if (unpaidCustomers.length > 0) {
@@ -294,11 +298,16 @@ export default function Home() {
     };
 
     const handlePaymentSubmitWrapper = async (e) => {
-        const success = await handlePaymentSubmit(e, closePaymentModal, closeVerificationModal, selectedAsstYear);
-        if (success) {
-            // Automatically send to subadmin after successful payment
-            await handleSendToSubadmin();
-        }
+        await handlePaymentSubmit(e, closePaymentModal, closeVerificationModal, selectedAsstYear, handleSendToSubadmin);
+    };
+
+    const handleSuccessModalClose = () => {
+        setSuccessModalOpen(false);
+        setSuccessMessage('');
+        setIsProcessing(false);
+        // Ensure we are on the customers view (ItrManagementView)
+        navigate('/itr-application');
+        fetchData(); // Refresh all data to be sure
     };
 
 
@@ -312,27 +321,37 @@ export default function Home() {
 
                     </div> */}
 
-                {activeView === 'itr' && (
-                    <ItrManagementView
-                        customers={customers}
-                        itrs={itrs}
-                        user={user}
-                        openPaymentModal={openPaymentModal}
-                        walletBalance={walletBalance}
-                        selectedCustomers={selectedCustomers}
-                        handleCustomerSelection={handleCustomerSelection}
-                        customerAsstYears={customerAsstYears}
-                        handleAsstYearChange={handleAsstYearChange}
-                        selectedAsstYear={selectedAsstYear}
-                        openCustomerViewModal={openCustomerViewModal}
-                        openEditModal={openEditModal}
-                        customerPaymentStatuses={customerPaymentStatuses}
-                        handleSendToSubadmin={handleSendToSubadmin}
-                    />
-                )}
+                {loading ? (
+                    <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
+                        <div className="w-16 h-16 border-4 border-purple-200 border-t-purple-600 rounded-full animate-spin shadow-lg"></div>
+                        <p className="text-purple-900 font-bold animate-pulse uppercase tracking-widest text-sm italic">Synchronizing your dashboard...</p>
+                    </div>
+                ) : (
+                    <>
+                        {activeView === 'itr' && (
+                            <ItrManagementView
+                                customers={customers}
+                                itrs={itrs}
+                                user={user}
+                                openPaymentModal={openPaymentModal}
+                                walletBalance={walletBalance}
+                                selectedCustomers={selectedCustomers}
+                                handleCustomerSelection={handleCustomerSelection}
+                                customerAsstYears={customerAsstYears}
+                                handleAsstYearChange={handleAsstYearChange}
+                                selectedAsstYear={selectedAsstYear}
+                                setSelectedAsstYear={setSelectedAsstYear}
+                                openCustomerViewModal={openCustomerViewModal}
+                                openEditModal={openEditModal}
+                                customerPaymentStatuses={customerPaymentStatuses}
+                                handleSendToSubadmin={handleSendToSubadmin}
+                            />
+                        )}
 
-                {activeView === 'wallet' && (
-                    <WalletTransactionsView walletBalance={walletBalance} />
+                        {activeView === 'wallet' && (
+                            <WalletTransactionsView walletBalance={walletBalance} />
+                        )}
+                    </>
                 )}
 
 
@@ -437,6 +456,13 @@ export default function Home() {
                     onClose={() => setShowModal(false)}
                     previewFile={previewFile}
                     previewType={previewType}
+                />
+
+                <SuccessModal
+                    isOpen={successModalOpen}
+                    onClose={handleSuccessModalClose}
+                    message={successMessage}
+                    isProcessing={isProcessing}
                 />
             </div>
         </div>

@@ -74,7 +74,7 @@ export default function TransactionHistory({ selectedAgent, SetTrasactionHistory
           txn.transaction_type.toUpperCase(),
           txn.description,
           `${txn.transaction_type === 'credit' ? '+' : '-'} ${parseFloat(txn.amount).toFixed(2)}`,
-          parseFloat(txn.balance_after).toFixed(2),
+          txn.balance_after !== null && txn.balance_after !== undefined ? parseFloat(txn.balance_after).toFixed(2) : 'N/A',
           txn.status || 'completed'
         ];
         tableRows.push(rowData);
@@ -181,10 +181,10 @@ export default function TransactionHistory({ selectedAgent, SetTrasactionHistory
             <thead className="bg-[#fcf8ff] sticky top-0 z-10 border-b-2 border-purple-100">
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Date</th>
-                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Type</th>
+                <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Method</th>
                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap md:whitespace-normal">Description</th>
                 <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider">Amount</th>
-                <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap">Balance After</th>
+                <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap">Wallet Balance</th>
                 <th className="px-4 py-3 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Status</th>
                 <th className="px-4 py-3 text-center text-xs font-bold text-gray-500 uppercase tracking-wider">Actions</th>
               </tr>
@@ -197,22 +197,30 @@ export default function TransactionHistory({ selectedAgent, SetTrasactionHistory
                     <span className="text-xs text-gray-500">{new Date(txn.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true })}</span>
                   </td>
                   <td className="px-4 py-4 text-sm">
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-tight ${txn.transaction_type === 'credit'
-                      ? 'bg-green-100 text-green-700'
-                      : 'bg-red-100 text-red-700'
-                      }`}>
-                      {txn.transaction_type}
-                    </span>
+                    <div className="flex flex-col gap-1">
+                      <span className={`w-fit px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-tight ${txn.transaction_type === 'credit'
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-red-100 text-red-700'
+                        }`}>
+                        {txn.transaction_type}
+                      </span>
+                      <span className={`w-fit px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ${txn.source === 'razorpay' ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-100 text-gray-700'}`}>
+                        {txn.source === 'razorpay' ? 'Razorpay' : 'Wallet'}
+                      </span>
+                    </div>
                   </td>
                   <td className="px-4 py-4 text-sm text-gray-800 font-medium min-w-[200px]">
-                    {txn.transaction_type === 'credit' ? txn.description : txn.reference_type}
+                    {txn.description}
                   </td>
                   <td className={`px-4 py-4 text-sm text-right font-bold whitespace-nowrap ${txn.transaction_type === 'credit' ? 'text-green-600' : 'text-red-600'
                     }`}>
                     {txn.transaction_type === 'credit' ? '+' : '-'} ₹{parseFloat(txn.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </td>
                   <td className="px-4 py-4 text-sm text-right text-gray-500 font-mono tracking-tighter whitespace-nowrap">
-                    ₹{parseFloat(txn.balance_after).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    {txn.balance_after !== null && txn.balance_after !== undefined ?
+                      `₹${parseFloat(txn.balance_after).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` :
+                      <span className="text-gray-300 italic">N/A</span>
+                    }
                   </td>
                   <td className="px-4 py-4 text-center">
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-blue-100 text-blue-700 ring-1 ring-blue-200">

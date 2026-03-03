@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getCustomers, updateCustomer, sendCustomersToSubadmin } from '../api/customer';
 import { getITRs, updateITR } from '../api/itr';
-import { getWalletBalance, checkPaymentStatus } from '../api/payment';
+import { getWalletBalance } from '../api/payment';
 
 export const useHomeData = () => {
     const [customers, setCustomers] = useState([]);
@@ -19,30 +19,14 @@ export const useHomeData = () => {
             setItrs(itrsData);
             const walletData = await getWalletBalance();
             setWalletBalance(walletData.balance);
-            // Fetch payment statuses for all customers
             const statuses = {};
-
-            for (const customer of customersData) {
-                try {
-                    const result = await checkPaymentStatus(customer.id);
-                    const paymentRow = result?.paymentRows || [];
-                    console.log("paymentRow", paymentRow);
-                    statuses[customer.id] = paymentRow.map(row => ({
-                        paid: row.paid,
-                        asst_year: row.asst_year
-                    }));
-
-
-                    // console.log("paymentRow:", paymentRow);
-                    // console.log("Statuses:", statuses);
-
-                } catch (error) {
-                    console.error("Error checking payment status:", error);
-
-                    statuses[customer.id] = [];
-                }
-            }
-            console.log("statuses", statuses);
+            customersData.forEach(customer => {
+                const history = customer.payment_history || '';
+                statuses[customer.id] = history.split(',').filter(Boolean).map(item => {
+                    const [asst_year, paid] = item.split(':');
+                    return { asst_year, paid: parseInt(paid) };
+                });
+            });
             setCustomerPaymentStatuses(statuses);
         } catch (error) {
             console.error("Error fetching data:", error);
@@ -63,8 +47,8 @@ export const useHomeData = () => {
         setItrs(itrsData);
     };
 
-    const sendCustomers = async (customersWithYears) => {
-        const result = await sendCustomersToSubadmin(customersWithYears);
+    const sendCustomers = async (customersWithYears, razorpayOrderId) => {
+        const result = await sendCustomersToSubadmin(customersWithYears, razorpayOrderId);
         // Refresh data after sending
         const customersData = await getCustomers();
         setCustomers(customersData);
@@ -74,17 +58,20 @@ export const useHomeData = () => {
     };
 
     const refreshPaymentStatuses = async () => {
-        const statuses = {};
-        for (const customer of customers) {
-            try {
-                const { hasPaid } = await checkPaymentStatus(customer.id);
-                statuses[customer.id] = hasPaid;
-            } catch (error) {
-                console.error("Error checking payment status:", error);
-                statuses[customer.id] = false;
-            }
+        try {
+            const customersData = await getCustomers();
+            const statuses = {};
+            customersData.forEach(customer => {
+                const history = customer.payment_history || '';
+                statuses[customer.id] = history.split(',').filter(Boolean).map(item => {
+                    const [asst_year, paid] = item.split(':');
+                    return { asst_year, paid: parseInt(paid) };
+                });
+            });
+            setCustomerPaymentStatuses(statuses);
+        } catch (error) {
+            console.error("Error refreshing payment statuses:", error);
         }
-        setCustomerPaymentStatuses(statuses);
     };
 
     useEffect(() => {

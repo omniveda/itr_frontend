@@ -100,9 +100,9 @@ export const updateCustomer = async (id, customerData) => {
   }
 };
 
-export const sendCustomersToSubadmin = async (customersWithYears) => {
+export const sendCustomersToSubadmin = async (customersWithYears, razorpayOrderId) => {
   try {
-    const response = await API.post("/customer/send-to-subadmin", { customersWithYears });
+    const response = await API.post("/customer/send-to-subadmin", { customersWithYears, razorpayOrderId });
     return response.data;
   } catch (error) {
     throw error.response.data.message || "Failed to send customers to subadmin";

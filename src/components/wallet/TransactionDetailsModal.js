@@ -74,7 +74,10 @@ export default function TransactionDetailsModal({ txn, onClose }) {
                         <DetailItem
                             icon={FaWallet}
                             label="Balance After"
-                            value={`₹${parseFloat(txn.balance_after).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`}
+                            value={txn.balance_after !== null && txn.balance_after !== undefined ?
+                                `₹${parseFloat(txn.balance_after).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` :
+                                'N/A'
+                            }
                             colorClass="text-blue-600"
                         />
                         <DetailItem

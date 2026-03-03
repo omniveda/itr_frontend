@@ -9,6 +9,7 @@ const Login = ({ onLogin }) => {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   const navigate = useNavigate();
 
@@ -41,7 +42,7 @@ const Login = ({ onLogin }) => {
           return;
         }
         onLogin(response.agent, response.token);
-        navigate('/itr-application');
+        window.location.href = '/itr-application';
       }
     } catch (error) {
       setMessage(error.message || error);
@@ -75,14 +76,24 @@ const Login = ({ onLogin }) => {
               className={`w-full p-3 mb-4 bg-gray-50 border rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all font-medium text-sm ${!usernameOrMobile ? 'border-gray-300 ring-1 ring-gray-300' : 'border-gray-200'}`}
             />
             <label className="block text-sm font-semibold text-gray-700 mb-1">Password</label>
-            <input
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className={`w-full p-3 mb-4 bg-gray-50 border rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all font-medium text-sm ${!password ? 'border-gray-300 ring-1 ring-gray-300' : 'border-gray-200'}`}
-            />
+            <div className="relative mb-4">
+              <input
+                type={showPassword ? "text" : "password"}
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className={`w-full p-3 bg-gray-50 border rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all font-medium text-sm pr-10 ${!password ? 'border-gray-300 ring-1 ring-gray-300' : 'border-gray-200'}`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-purple-600 transition-colors"
+                tabIndex="-1"
+              >
+                <i className={`fas ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+              </button>
+            </div>
 
             <button
               type="submit"

@@ -46,13 +46,18 @@ export const toggleAgentDownloadStatus = async (agentId) => {
   return response.data;
 };
 
-export const createSubadmin = async (username, password) => {
-  const response = await axios.post('/superadmin/subadmins', { username, password });
+export const toggleAgentCustomerTypePermission = async (agentId) => {
+  const response = await axios.put(`/superadmin/agents/${agentId}/customer-type-permission`);
   return response.data;
 };
 
-export const updateSubadmin = async (subadminId, username, password) => {
-  const response = await axios.put(`/superadmin/subadmins/${subadminId}`, { username, password });
+export const createSubadmin = async (subadminData) => {
+  const response = await axios.post('/superadmin/subadmins', subadminData);
+  return response.data;
+};
+
+export const updateSubadmin = async (subadminId, subadminData) => {
+  const response = await axios.put(`/superadmin/subadmins/${subadminId}`, subadminData);
   return response.data;
 };
 
@@ -101,13 +106,13 @@ export const toggleCaHistoryPermission = async (caId) => {
   return response.data;
 };
 
-export const createCA = async (name, username, email, password) => {
-  const response = await axios.post('/superadmin/cas', { name, username, email, password });
+export const createCA = async (name, username, email, mobile_no, password) => {
+  const response = await axios.post('/superadmin/cas', { name, username, email, mobile_no, password });
   return response.data;
 };
 
-export const updateCA = async (caId, name, username, email, password) => {
-  const response = await axios.put(`/superadmin/cas/${caId}`, { name, username, email, password });
+export const updateCA = async (caId, name, username, email, mobile_no, password) => {
+  const response = await axios.put(`/superadmin/cas/${caId}`, { name, username, email, mobile_no, password });
   return response.data;
 };
 
@@ -195,6 +200,16 @@ export const getCustomersForAllotment = async () => {
 // Allot customers to subadmin
 export const allotCustomersToSubadmin = async (subadminId, customerIds) => {
   const response = await axios.post('/superadmin/subadmins/allot-customers', { subadminId, customerIds });
+  return response.data;
+};
+
+export const getAgentPassword = async (agentId) => {
+  const response = await axios.get(`/superadmin/agents/${agentId}/password`);
+  return response.data;
+};
+
+export const updateAgentPassword = async (agentId, password) => {
+  const response = await axios.put(`/superadmin/agents/${agentId}/password`, { password });
   return response.data;
 };
 

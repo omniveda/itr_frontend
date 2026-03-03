@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { FaCheckCircle, FaStar, FaUserShield, FaHandshake } from 'react-icons/fa';
+import { motion } from 'framer-motion';
 import dashboardImg from '../Assets/dummy_dashboard.png';
-import cloudHeroImg from '../Assets/cloud-hero.jpg';
+import cloudHeroImg from '../Assets/cloud-hero.png';
 import logo from '../Assets/jba-logo.png';
 
 export default function Landing() {
@@ -32,8 +33,8 @@ export default function Landing() {
                         <a href="#contact" className="hover:text-white transition-colors hover:bg-gray-400 px-2 py-1 rounded-full">Contact</a>
                     </div>
 
-                    <div className="flex items-center bg-white backdrop-blur-sm border border-white/60 px-4 py-1.5 rounded-full hover:bg-transparent gap-4">
-                        <Link to="/login" className="text-sm px-2 py-1 rounded-full font-semibold hover:text-white text-gray-600 transition-colors">Log in</Link>
+                    <div className="flex items-center bg-white backdrop-blur-sm border border-white/60 px-4 py-1.5 rounded-full hover:bg-gray-600 hover:text-white gap-4">
+                        <Link to="/login" className="text-sm px-2 py-1 rounded-full font-semibold transition-colors">Log in</Link>
                         {/* <Link to="/signup" className="text-sm font-semibold bg-black text-white px-5 py-2.5 rounded-full hover:bg-gray-800 transition-all active:scale-95">
                             Sign up
                         </Link> */}
@@ -44,19 +45,15 @@ export default function Landing() {
             {/* Hero Section */}
             <section className="relative pt-32 pb-20 lg:pt-48 lg:pb-32 overflow-hidden">
                 {/* Background Image */}
-                <div className="absolute inset-0">
+                <div className="absolute  opactiy-[20%] inset-0">
                     <img src={cloudHeroImg} alt="Cloud Background" className="w-full h-full object-cover" />
                     <div className="absolute inset-0 bg-white/30"></div>
                 </div>
 
                 <div className="max-w-7xl mx-auto px-4 md:px-8 text-center relative z-10">
-                    <div className="inline-flex items-center gap-2 bg-white/50 backdrop-blur-sm border border-white/60 px-4 py-1.5 rounded-full mb-8 shadow-sm animate-fade-in-up">
-                        <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
-                        <span className="text-sm font-medium text-gray-600">Fast & Secure ITR Service</span>
-                    </div>
 
                     <h1 className="text-5xl md:text-7xl font-bold tracking-tight text-[#1A1615] mb-6 leading-[1.1] max-w-4xl mx-auto">
-                        Simplifying Income Tax <br /> Returns for Everyone
+                        Income Tax <br /> Returns Simplified for Everyone
                     </h1>
 
                     <p className="text-xl text-gray-800 max-w-2xl mx-auto mb-10 leading-relaxed font-medium">
@@ -64,27 +61,30 @@ export default function Landing() {
                         Our vetted agents handle the process, verified by our expert team.
                     </p>
 
-                    <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-20">
-                        <a href="#contact" className="w-full sm:w-auto px-8 py-4 bg-[#1A1615] text-white rounded-full font-semibold text-lg hover:bg-black hover:scale-105 transition-all shadow-xl shadow-blue-900/10">
-                            Connect with an Agent
-                        </a>
-                        {/* <button className="w-full sm:w-auto px-8 py-4 bg-white/80 backdrop-blur text-gray-800 rounded-full font-semibold text-lg hover:bg-white transition-all border border-white/50 shadow-lg shadow-gray-200/50 flex items-center justify-center gap-2">
-                            <span className="w-6 h-6 rounded-full bg-gray-200 flex items-center justify-center text-xs">ℹ️</span>
-                            How it Works
-                        </button> */}
-                    </div>
+                    
                 </div>
 
                 {/* Dashboard Image */}
-                <div className="max-w-6xl mx-auto px-4 md:px-8 relative z-20 -mb-32 md:-mb-48">
-                    <div className="relative rounded-2xl md:rounded-[2rem] overflow-hidden shadow-2xl bg-white animate-float border-[8px] border-white/40">
+                <div className="max-w-6xl mx-auto px-4 md:px-8 relative z-20 -mb-32 md:-mb-48 cursor-grab active:cursor-grabbing">
+                    <motion.div
+                        drag
+                        dragSnapToOrigin={true}
+                        dragElastic={0.2}
+                        whileDrag={{ scale: 1.05 }}
+                        animate={{ y: [0, -10, 0] }}
+                        transition={{
+                            y: { repeat: Infinity, duration: 4, ease: "easeInOut" },
+                            default: { type: "spring", stiffness: 300, damping: 20 }
+                        }}
+                        className="relative rounded-2xl md:rounded-[2rem] overflow-hidden shadow-2xl bg-white border-[8px] border-white/40"
+                    >
                         <img
                             src={dashboardImg}
                             alt="Dashboard Preview"
-                            className="w-full h-auto object-cover block"
+                            className="w-full h-auto object-cover block pointer-events-none"
                         />
                         <div className="absolute inset-0 bg-gradient-to-tr from-white/10 to-transparent pointer-events-none"></div>
-                    </div>
+                    </motion.div>
                 </div>
             </section>
 

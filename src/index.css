@@ -92,3 +92,9 @@
 .animate-float {
   animation: float 6s ease-in-out infinite;
 }
+
+/* Hide the calendar icon in date inputs */
+.no-calendar-icon::-webkit-calendar-picker-indicator {
+  display: none !important;
+  -webkit-appearance: none;
+}

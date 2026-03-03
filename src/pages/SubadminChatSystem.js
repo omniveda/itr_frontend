@@ -556,7 +556,18 @@ export default function SubadminChatSystem({ isNested = false }) {
           </div>
           {selectedRoom && (
             <div className="mt-2 flex gap-2">
-              <input value={newMessage} onChange={(e) => setNewMessage(e.target.value)} className="flex-1 border rounded px-3 py-2" placeholder="Type a message" />
+              <input
+                value={newMessage}
+                onChange={(e) => setNewMessage(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    sendMessage();
+                  }
+                }}
+                className="flex-1 border rounded px-3 py-2"
+                placeholder="Type a message"
+              />
               <button className="bg-blue-500 text-white px-4 rounded" onClick={sendMessage}>Send</button>
             </div>
           )}

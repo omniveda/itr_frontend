@@ -103,6 +103,11 @@ export default function SubadminEverificationOtpcheck() {
     const [selectedItrHistory, setSelectedItrHistory] = useState(null);
     const [loadingHistory, setLoadingHistory] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
+    const [statusFilter, setStatusFilter] = useState('all');
+    const [sortConfig, setSortConfig] = useState({ key: 'updated_at', direction: 'descending' });
+    const [startDate, setStartDate] = useState('');
+    const [endDate, setEndDate] = useState('');
+    const [searchInputValue, setSearchInputValue] = useState('');
     const { isCollapsed } = useContext(AuthContext);
 
     const getPaginationRange = (current, total) => {
@@ -163,12 +168,59 @@ export default function SubadminEverificationOtpcheck() {
         fetchData();
     }, []);
 
-    const filteredItrs = itrs.filter(itr =>
-        (itr.customer_name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (itr.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (itr.pan_number || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (itr.agent_name || '').toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    const filteredItrs = itrs.filter(itr => {
+        const matchesSearch = (itr.customer_name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (itr.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (itr.pan_number || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (itr.agent_name || '').toLowerCase().includes(searchQuery.toLowerCase());
+
+        const matchesStatus = statusFilter === 'all' || itr.status === statusFilter;
+
+        const itrDate = new Date(itr.created_at);
+        const matchesStartDate = !startDate || itrDate >= new Date(startDate);
+        const matchesEndDate = !endDate || itrDate <= new Date(endDate);
+
+        return matchesSearch && matchesStatus && matchesStartDate && matchesEndDate;
+    });
+
+    const requestSort = (key) => {
+        let direction = 'ascending';
+        if (sortConfig.key === key && sortConfig.direction === 'ascending') {
+            direction = 'descending';
+        }
+        setSortConfig({ key, direction });
+    };
+
+    const getSortIcon = (key) => {
+        if (sortConfig.key !== key) return <i className="fas fa-sort text-gray-300 ml-1"></i>;
+        return sortConfig.direction === 'ascending'
+            ? <i className="fas fa-sort-up text-purple-600 ml-1"></i>
+            : <i className="fas fa-sort-down text-purple-600 ml-1"></i>;
+    };
+
+    const sortedItrs = [...filteredItrs].sort((a, b) => {
+        if (!sortConfig.key) return 0;
+        let aValue = a[sortConfig.key] || '';
+        let bValue = b[sortConfig.key] || '';
+
+        if (typeof aValue === 'string') aValue = aValue.toLowerCase();
+        if (typeof bValue === 'string') bValue = bValue.toLowerCase();
+
+        if (aValue < bValue) {
+            return sortConfig.direction === 'ascending' ? -1 : 1;
+        }
+        if (aValue > bValue) {
+            return sortConfig.direction === 'ascending' ? 1 : -1;
+        }
+        return 0;
+    });
+
+    const stats = {
+        total: itrs.length,
+        everify: itrs.filter(i => i.status === 'E-verification').length,
+        filled: itrs.filter(i => i.status === 'Filled').length,
+        completed: itrs.filter(i => i.status === 'Completed').length
+    };
 
     const handleOtpSuccess = async (e) => {
         e.preventDefault();
@@ -217,50 +269,116 @@ export default function SubadminEverificationOtpcheck() {
 
     if (loading && itrs.length === 0) return <div className="block font-sans bg-purple-100 min-h-screen ml-64 mt-16 p-10 text-center">Loading...</div>;
 
-    const stats = {
-        total: itrs.length,
-        everify: itrs.filter(i => i.status === 'E-verification').length
-    };
 
     return (
         <div className={`block font-sans bg-purple-100 pt-10 min-h-[calc(100vh-4rem)] ${isCollapsed ? 'md:ml-20' : 'md:ml-64'} mt-16 p-4`}>
             <div className="max-w-7xl mx-auto">
                 {/* Header & Stats */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8 items-center">
-                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-purple-100 flex items-center gap-4">
-                        <div className="p-4 bg-purple-100 rounded-xl text-purple-600">
-                            <FaHistory size={24} />
-                        </div>
-                        <div>
-                            <p className="text-sm text-gray-500 font-medium">Pending Actions</p>
-                            <p className="text-2xl font-bold text-gray-800">{stats.total}</p>
-                        </div>
-                    </div>
-                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-cyan-100 flex items-center gap-4">
-                        <div className="p-4 bg-cyan-100 rounded-xl text-cyan-600">
-                            <MdOutlineVerified size={24} />
-                        </div>
-                        <div>
-                            <p className="text-sm text-gray-500 font-medium">E-verification Needed</p>
-                            <p className="text-2xl font-bold text-gray-800">{stats.everify}</p>
-                        </div>
-                    </div>
+                <div className="flex flex-wrap items-center gap-3 mb-8">
+                    {[
+                        { label: 'All Records', value: 'all', count: stats.total, color: 'purple' },
+                        { label: 'E-verification', value: 'E-verification', count: stats.everify, color: 'cyan' },
+                        { label: 'Filled', value: 'Filled', count: stats.filled, color: 'blue' },
+                        { label: 'Completed', value: 'Completed', count: stats.completed, color: 'green' }
+                    ].map((tag) => (
+                        <button
+                            key={tag.value}
+                            onClick={() => {
+                                setStatusFilter(tag.value);
+                                setCurrentPage(1);
+                            }}
+                            className={`flex items-center gap-2 px-6 py-2.5 rounded-2xl border transition-all active:scale-95 shadow-sm font-bold text-sm ${statusFilter === tag.value
+                                ? `bg-${tag.color}-600 text-white border-${tag.color}-600`
+                                : `bg-white text-gray-600 border-gray-100 hover:border-${tag.color}-300 hover:text-${tag.color}-600`
+                                }`}
+                        >
+                            <span>{tag.label}</span>
+                            <span className={`px-2 py-0.5 rounded-lg text-[10px] ${statusFilter === tag.value ? 'bg-white/20' : 'bg-gray-100 text-gray-400'
+                                }`}>
+                                {tag.count}
+                            </span>
+                        </button>
+                    ))}
                 </div>
 
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                    <div className="p-6 border-b border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="relative">
-                            <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                            <input
-                                type="text"
-                                placeholder="Search customers, PAN, or agents..."
-                                className="pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 min-w-[350px]"
-                                value={searchQuery}
-                                onChange={(e) => {
-                                    setSearchQuery(e.target.value);
-                                    setCurrentPage(1);
-                                }}
-                            />
+                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-8">
+                    <div className="p-6 border-b border-gray-100">
+                        <div className="flex flex-col lg:flex-row gap-6 items-end justify-between">
+                            {/* Search and Date Block */}
+                            <div className="flex flex-wrap items-end gap-4 flex-1">
+                                <div className="flex-1 min-w-[300px]">
+                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Search Records</label>
+                                    <div className="relative group">
+                                        <FaSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-purple-500 transition-colors" />
+                                        <input
+                                            type="text"
+                                            placeholder="Search name, PAN, or agents..."
+                                            className="w-full pl-12 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition-all transition-all"
+                                            value={searchInputValue}
+                                            onChange={(e) => setSearchInputValue(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    setSearchQuery(searchInputValue);
+                                                    setCurrentPage(1);
+                                                }
+                                            }}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Created From</label>
+                                    <input
+                                        type="date"
+                                        className="px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition-all"
+                                        value={startDate}
+                                        onChange={(e) => {
+                                            setStartDate(e.target.value);
+                                            setCurrentPage(1);
+                                        }}
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Created To</label>
+                                    <input
+                                        type="date"
+                                        className="px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition-all"
+                                        value={endDate}
+                                        onChange={(e) => {
+                                            setEndDate(e.target.value);
+                                            setCurrentPage(1);
+                                        }}
+                                    />
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        onClick={() => {
+                                            setSearchQuery(searchInputValue);
+                                            setCurrentPage(1);
+                                        }}
+                                        className="px-6 py-3 bg-purple-600 text-white font-bold rounded-2xl hover:bg-purple-700 transition-all active:scale-95 shadow-md hover:shadow-purple-200 flex items-center gap-2 text-sm"
+                                    >
+                                        <FaSearch size={14} />
+                                        Search
+                                    </button>
+                                    {(searchInputValue || searchQuery || startDate || endDate) && (
+                                        <button
+                                            onClick={() => {
+                                                setSearchInputValue('');
+                                                setSearchQuery('');
+                                                setStartDate('');
+                                                setEndDate('');
+                                                setCurrentPage(1);
+                                            }}
+                                            className="px-6 py-3 bg-gray-100 text-gray-600 font-bold rounded-2xl hover:bg-gray-200 transition-all active:scale-95 text-sm"
+                                        >
+                                            Clear All
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -268,20 +386,39 @@ export default function SubadminEverificationOtpcheck() {
                         <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="bg-gray-50 text-gray-500 text-xs font-bold uppercase tracking-wider">
-                                    <th className="px-6 py-4 border-b">Customer & Contact</th>
-                                    <th className="px-6 py-4 border-b">PAN Number</th>
-                                    <th className="px-6 py-4 border-b">Agent</th>
+                                    <th className="px-6 py-4 border-b cursor-pointer hover:text-purple-600 transition-colors" onClick={() => requestSort('updated_at')}>
+                                        Assign Date {getSortIcon('updated_at')}
+                                    </th>
+                                    <th className="px-6 py-4 border-b cursor-pointer hover:text-purple-600 transition-colors" onClick={() => requestSort('customer_name')}>
+                                        Customer & Contact {getSortIcon('customer_name')}
+                                    </th>
+                                    <th className="px-6 py-4 border-b cursor-pointer hover:text-purple-600 transition-colors" onClick={() => requestSort('pan_number')}>
+                                        PAN Number {getSortIcon('pan_number')}
+                                    </th>
+                                    <th className="px-6 py-4 border-b cursor-pointer hover:text-purple-600 transition-colors" onClick={() => requestSort('agent_name')}>
+                                        Agent {getSortIcon('agent_name')}
+                                    </th>
                                     <th className="px-6 py-4 border-b">AY</th>
                                     <th className="px-6 py-4 border-b">Assigned CA</th>
-                                    <th className="px-6 py-4 border-b">Status</th>
+                                    <th className="px-6 py-4 border-b cursor-pointer hover:text-purple-600 transition-colors" onClick={() => requestSort('status')}>
+                                        Status {getSortIcon('status')}
+                                    </th>
                                     <th className="px-6 py-4 border-b text-center">Action</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
-                                {filteredItrs
+                                {sortedItrs
                                     .slice((currentPage - 1) * 10, currentPage * 10)
                                     .map((itr) => (
                                         <tr key={itr.id} className="cursor-pointer hover:bg-purple-50/30 transition-colors group">
+                                            <td className="px-6 py-4">
+                                                <div className="text-sm font-medium text-gray-600">
+                                                    {new Date(itr.updated_at).toLocaleDateString('en-GB')}
+                                                </div>
+                                                <div className="text-[10px] text-gray-400 lowercase italic">
+                                                    {new Date(itr.updated_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}
+                                                </div>
+                                            </td>
                                             <td className="px-6 py-4">
                                                 <div className="flex items-center gap-3">
                                                     <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-500 to-indigo-600 flex items-center justify-center text-white font-bold">
@@ -310,7 +447,7 @@ export default function SubadminEverificationOtpcheck() {
                                             <td className="px-6 py-4 text-sm font-medium text-gray-600">
                                                 {itr.asst_year}
                                             </td>
-                                            <td className="px-6 py-2 hover:scale-105 cursor-pointer transition-all duration-300 whitespace-nowrap text-sm text-gray-500">
+                                            <td className="px-6 py-4 text-sm font-medium text-gray-500">
                                                 {itr.status === 'Filled' ? (
                                                     <select
                                                         className="bg-white border border-gray-300 rounded-md px-2 py-1 focus:ring-indigo-500 focus:border-indigo-500 hover:scale-105 cursor-pointer transition-all duration-300"
@@ -348,7 +485,7 @@ export default function SubadminEverificationOtpcheck() {
                                                     </button> : <button onClick={() => {
                                                         setSelectedITR(itr);
                                                         setShowITRModal(true);
-                                                    }} className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 mx-auto active:scale-95 shadow-sm w-full justify-center"> <MdOutlineVerified size={16} /> Uploaded Document</button>}
+                                                    }} className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 mx-auto active:scale-95 shadow-sm w-full justify-center"> <FaEye size={16} /> View Document</button>}
                                                     <button
                                                         onClick={() => handleViewHistory(itr.id)}
                                                         className="bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 mx-auto active:scale-95 shadow-sm w-full justify-center"
@@ -375,8 +512,8 @@ export default function SubadminEverificationOtpcheck() {
                                 Prev
                             </button>
                             <button
-                                onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filteredItrs.length / 10)))}
-                                disabled={currentPage === Math.ceil(filteredItrs.length / 10) || filteredItrs.length === 0}
+                                onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(sortedItrs.length / 10)))}
+                                disabled={currentPage === Math.ceil(sortedItrs.length / 10) || sortedItrs.length === 0}
                                 className="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-200 text-xs font-black uppercase tracking-widest rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-30 transition-all active:scale-95 shadow-sm"
                             >
                                 Next
@@ -385,8 +522,8 @@ export default function SubadminEverificationOtpcheck() {
                         <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
                             <div>
                                 <p className="text-xs text-gray-500 font-bold uppercase tracking-widest">
-                                    Showing <span className="text-purple-600">{(currentPage - 1) * 10 + 1}</span> - <span className="text-purple-600">{Math.min(currentPage * 10, filteredItrs.length)}</span> of{' '}
-                                    <span className="text-gray-900">{filteredItrs.length}</span> results
+                                    Showing <span className="text-purple-600">{(currentPage - 1) * 10 + 1}</span> - <span className="text-purple-600">{Math.min(currentPage * 10, sortedItrs.length)}</span> of{' '}
+                                    <span className="text-gray-900">{sortedItrs.length}</span> results
                                 </p>
                             </div>
                             <nav className="relative z-0 inline-flex gap-1" aria-label="Pagination">
@@ -398,7 +535,7 @@ export default function SubadminEverificationOtpcheck() {
                                     <i className="fas fa-chevron-left text-xs"></i>
                                 </button>
 
-                                {getPaginationRange(currentPage, Math.ceil(filteredItrs.length / 10)).map((page, index) => (
+                                {getPaginationRange(currentPage, Math.ceil(sortedItrs.length / 10)).map((page, index) => (
                                     <button
                                         key={index}
                                         onClick={() => typeof page === 'number' && setCurrentPage(page)}
@@ -414,8 +551,8 @@ export default function SubadminEverificationOtpcheck() {
                                 ))}
 
                                 <button
-                                    onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filteredItrs.length / 10)))}
-                                    disabled={currentPage === Math.ceil(filteredItrs.length / 10) || filteredItrs.length === 0}
+                                    onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(sortedItrs.length / 10)))}
+                                    disabled={currentPage === Math.ceil(sortedItrs.length / 10) || sortedItrs.length === 0}
                                     className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-500 hover:bg-purple-50 hover:border-purple-200 hover:text-purple-600 disabled:opacity-30 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
                                 >
                                     <i className="fas fa-chevron-right text-xs"></i>
@@ -535,16 +672,23 @@ export default function SubadminEverificationOtpcheck() {
                                         CUSTOMER DOCUMENTS
                                     </h5>
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {['attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5'].map((field, idx) => (
-                                            <DocumentDisplay
-                                                key={field}
-                                                label={`Customer Doc ${idx + 1}`}
-                                                fieldName={field}
-                                                url={selectedITR[field]}
-                                                itrId={selectedITR.id}
-                                                onUpdate={refreshSelectedITR}
-                                            />
-                                        ))}
+                                        {['attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5'].map((field, idx) => {
+                                            const labels = {
+                                                1: 'PAN card',
+                                                2: 'Aadhar card',
+                                                3: 'Passbook',
+                                            };
+                                            return (
+                                                <DocumentDisplay
+                                                    key={field}
+                                                    label={labels[idx + 1] || `Customer Doc ${idx + 1}`}
+                                                    fieldName={field}
+                                                    url={selectedITR[field]}
+                                                    itrId={selectedITR.id}
+                                                    onUpdate={refreshSelectedITR}
+                                                />
+                                            );
+                                        })}
                                     </div>
                                 </div>
 
@@ -575,16 +719,23 @@ export default function SubadminEverificationOtpcheck() {
                                         CA DOCUMENTS
                                     </h5>
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {['Ca_doc1', 'Ca_doc2', 'Ca_doc3'].map((field, idx) => (
-                                            <DocumentDisplay
-                                                key={field}
-                                                label={`CA Doc ${idx + 1}`}
-                                                fieldName={field}
-                                                url={selectedITR[field]}
-                                                itrId={selectedITR.id}
-                                                onUpdate={refreshSelectedITR}
-                                            />
-                                        ))}
+                                        {['Ca_doc1', 'Ca_doc2', 'Ca_doc3'].map((field, idx) => {
+                                            const labels = {
+                                                1: 'Acknowledgement',
+                                                2: 'Balance Sheet',
+                                                3: 'Computation',
+                                            };
+                                            return (
+                                                <DocumentDisplay
+                                                    key={field}
+                                                    label={labels[idx + 1] || `CA Doc ${idx + 1}`}
+                                                    fieldName={field}
+                                                    url={selectedITR[field]}
+                                                    itrId={selectedITR.id}
+                                                    onUpdate={refreshSelectedITR}
+                                                />
+                                            );
+                                        })}
                                     </div>
                                 </div>
 
@@ -598,7 +749,7 @@ export default function SubadminEverificationOtpcheck() {
                                         {['Superadmin_doc1'].map((field, idx) => (
                                             <DocumentDisplay
                                                 key={field}
-                                                label="Superadmin Doc"
+                                                label="Verified Acknowledgement"
                                                 fieldName={field}
                                                 url={selectedITR[field]}
                                                 itrId={selectedITR.id}

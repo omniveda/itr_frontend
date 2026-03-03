@@ -12,7 +12,11 @@ export const usePayment = ({
     sendCustomers,
     navigate,
     customers,
-    customerAsstYears
+    customerAsstYears,
+    setSuccessModalOpen,
+    setSuccessMessage,
+    setIsProcessing,
+    selectedAsstYear
 }) => {
     const [paymentMethod, setPaymentMethod] = useState('wallet');
     const [currentPaymentCustomer, setCurrentPaymentCustomer] = useState(null);
@@ -77,7 +81,7 @@ export const usePayment = ({
         calculateTotalFees();
     }, [calculateTotalFees]);
 
-    const handlePaymentSubmit = async (e, closePaymentModal, closeVerificationModal, selectedAsstYear) => {
+    const handlePaymentSubmit = async (e, closePaymentModal, closeVerificationModal, selectedAsstYear, handleSendToSubadmin) => {
         e.preventDefault();
 
         if (isCalculatingFees) {
@@ -93,6 +97,10 @@ export const usePayment = ({
                 return;
             }
             try {
+                setIsProcessing(true);
+                setSuccessMessage('Processing wallet payment...');
+                setSuccessModalOpen(true);
+
                 const result = await processPayment({
                     customerIds,
                     amount: totalFees,
@@ -100,12 +108,31 @@ export const usePayment = ({
                     customerAsstYears,
                     yearswithcustomers
                 });
-                alert(result.message);
+
+                setSuccessMessage('Payment successful! Refreshing data...');
                 if (getWalletBalance) {
                     const walletData = await getWalletBalance();
                     if (setWalletBalance) setWalletBalance(walletData.balance);
                 }
                 await refreshPaymentStatuses();
+
+                setSuccessMessage('Sending customers to subadmin...');
+                const customersWithYears = customerIds.map(id => ({
+                    customerId: id,
+                    asstYear: customerAsstYears[id] || selectedAsstYear
+                }));
+                try {
+                    await sendCustomers(customersWithYears);
+                    setSuccessMessage('Customers sent successfully!');
+                    if (setSelectedCustomers) setSelectedCustomers([]);
+                } catch (sendError) {
+                    console.error("Error sending after wallet payment:", sendError);
+                    setSuccessMessage('Payment successful, but failed to send.');
+                }
+
+                setSuccessMessage('All processes completed successfully!');
+                setIsProcessing(false);
+
                 closePaymentModal();
                 setCurrentPaymentCustomer(null);
                 setUnpaidCustomers([]);
@@ -113,6 +140,8 @@ export const usePayment = ({
                 return true;
             } catch (error) {
                 console.error("Error processing wallet payment:", error);
+                setSuccessModalOpen(false);
+                setIsProcessing(false);
                 alert(error.response?.data?.message || 'Payment failed by wallet.');
                 return false;
             }
@@ -134,40 +163,54 @@ export const usePayment = ({
                     order_id: result.order_id,
                     handler: async function (response) {
                         try {
+                            setIsProcessing(true);
+                            setSuccessMessage('Verifying Razorpay payment...');
+                            setSuccessModalOpen(true);
+                            closePaymentModal(); // Close payment modal early for better UX
+
                             const asstYears = unpaidCustomers.map(id => customerAsstYears[id] || selectedAsstYear);
                             await completeRazorpayPayment(
                                 result.paymentIds,
                                 response.razorpay_payment_id,
-                                asstYears
+                                asstYears,
+                                response.razorpay_order_id,
+                                response.razorpay_signature
                             );
-                            alert('Payment successful!');
+
+                            setSuccessMessage('Payment verified! Refreshing wallet...');
                             if (getWalletBalance) {
                                 const walletData = await getWalletBalance();
                                 setWalletBalance(walletData.balance);
                             }
                             await refreshPaymentStatuses();
+
                             if (unpaidCustomers.length > 0) {
+                                setSuccessMessage('Sending customers to subadmin...');
                                 const customersWithYears = unpaidCustomers.map(id => ({
                                     customerId: id,
                                     asstYear: customerAsstYears[id] || selectedAsstYear
                                 }));
                                 try {
-                                    const sendResult = await sendCustomers(customersWithYears);
-                                    alert(sendResult.message);
+                                    const sendResult = await sendCustomers(customersWithYears, response.razorpay_order_id);
+                                    setSuccessMessage('Customers sent successfully!');
                                     if (setSelectedCustomers) setSelectedCustomers([]);
                                 } catch (sendError) {
                                     console.error("Error sending after payment:", sendError);
-                                    alert('Payment successful, but failed to send.');
+                                    setSuccessMessage('Payment successful, but failed to send.');
                                 }
                             }
-                            closePaymentModal();
+
+                            setSuccessMessage('Process finished successfully.');
+                            setIsProcessing(false);
                             setCurrentPaymentCustomer(null);
                             setUnpaidCustomers([]);
                             setCurrentPaymentIds([]);
-                            navigate('/itr-application');
+                            // navigate('/itr-application'); // Keep it on the same page as requested
                         } catch (error) {
                             console.error("Error completing Razorpay payment:", error);
-                            alert('Payment verification failed.');
+                            setIsProcessing(false);
+                            setSuccessMessage('Payment verification failed.');
+                            // alert('Payment verification failed.');
                         }
                     },
                     prefill: {

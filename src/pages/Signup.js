@@ -39,11 +39,13 @@ const Signup = () => {
       case 'name':
         if (!value.trim()) error = 'Name is required';
         else if (value.trim().length < 3) error = 'Name must be at least 3 characters';
+        else if (value.length > 20) error = 'Name cannot exceed 20 characters';
         else if (!/^[A-Za-z\s]+$/.test(value)) error = 'Name can only contain alphabets and spaces';
         break;
       case 'father_name':
         if (!value.trim()) error = "Father's name is required";
         else if (value.trim().length < 3) error = "Father's name must be at least 3 characters";
+        else if (value.length > 20) error = "Father's name cannot exceed 20 characters";
         else if (!/^[A-Za-z\s]+$/.test(value)) error = "Father's name can only contain alphabets and spaces";
         break;
       case 'mobile_no':
@@ -52,11 +54,13 @@ const Signup = () => {
         break;
       case 'mail_id':
         if (!value.trim()) error = 'Email ID is required';
+        else if (value.length > 20) error = 'Email cannot exceed 20 characters';
         else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) error = 'Invalid email format';
         break;
       case 'address':
         if (!value.trim()) error = 'Address is required';
         else if (value.trim().length < 6) error = 'Address must be at least 6 characters';
+        else if (value.length > 60) error = 'Address cannot exceed 60 characters';
         break;
       case 'alternate_mobile_no':
         if (!value.trim()) error = 'Alternate mobile number is required';
@@ -87,7 +91,15 @@ const Signup = () => {
 
     // Restrict name and father_name to alphabets and spaces only
     if (name === 'name' || name === 'father_name') {
-      value = value.replace(/[^A-Za-z\s]/g, '');
+      value = value.replace(/[^A-Za-z\s]/g, '').slice(0, 20);
+    }
+
+    if (name === 'mail_id') {
+      value = value.slice(0, 20);
+    }
+
+    if (name === 'address') {
+      value = value.slice(0, 60);
     }
 
     // Restrict mobile numbers to digits only and max 10 characters

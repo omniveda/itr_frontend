@@ -16,6 +16,8 @@ const Ratecard = () => {
         penalty_amount: '',
     });
     const [currentPage, setCurrentPage] = useState(1);
+    const [isCustomAY, setIsCustomAY] = useState(false);
+    const [customAYValue, setCustomAYValue] = useState('');
 
     const getPaginationRange = (current, total) => {
         const delta = 2;
@@ -57,6 +59,7 @@ const Ratecard = () => {
         { value: '2023-24', label: '2023-24' },
         { value: '2024-25', label: '2024-25' },
         { value: '2025-26', label: '2025-26' },
+        { value: 'Other', label: 'Other (Type manually)' },
     ];
 
     useEffect(() => {
@@ -74,6 +77,13 @@ const Ratecard = () => {
 
     const handleInputChange = (e) => {
         const { name, value } = e.target;
+        if (name === 'assessment_year') {
+            if (value === 'Other') {
+                setIsCustomAY(true);
+            } else {
+                setIsCustomAY(false);
+            }
+        }
         setCurrentRatecard({ ...currentRatecard, [name]: value });
     };
 
@@ -86,6 +96,8 @@ const Ratecard = () => {
             calendar_to: '',
             penalty_amount: '',
         });
+        setIsCustomAY(false);
+        setCustomAYValue('');
         setIsEditing(false);
         setIsModalOpen(true);
     };
@@ -98,22 +110,51 @@ const Ratecard = () => {
             return date.toISOString().split('T')[0];
         };
 
-        setCurrentRatecard({
-            ...ratecard,
-            calendar_from: formatDate(ratecard.calendar_from),
-            calendar_to: formatDate(ratecard.calendar_to),
-        });
+        const isStandardAY = assessmentYearOptions.some(opt => opt.value === ratecard.assessment_year);
+
+        if (!isStandardAY && ratecard.assessment_year) {
+            setIsCustomAY(true);
+            setCustomAYValue(ratecard.assessment_year);
+            setCurrentRatecard({
+                ...ratecard,
+                assessment_year: 'Other',
+                calendar_from: formatDate(ratecard.calendar_from),
+                calendar_to: formatDate(ratecard.calendar_to),
+            });
+        } else {
+            setIsCustomAY(false);
+            setCustomAYValue('');
+            setCurrentRatecard({
+                ...ratecard,
+                calendar_from: formatDate(ratecard.calendar_from),
+                calendar_to: formatDate(ratecard.calendar_to),
+            });
+        }
+
         setIsEditing(true);
         setIsModalOpen(true);
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+
+        const finalAY = isCustomAY ? customAYValue : currentRatecard.assessment_year;
+
+        if (!finalAY) {
+            alert('Please specify an assessment year');
+            return;
+        }
+
+        const dataToSave = {
+            ...currentRatecard,
+            assessment_year: finalAY
+        };
+
         try {
             if (isEditing) {
-                await API.put(`/ratecard/${currentRatecard.id}`, currentRatecard);
+                await API.put(`/ratecard/${currentRatecard.id}`, dataToSave);
             } else {
-                await API.post('/ratecard', currentRatecard);
+                await API.post('/ratecard', dataToSave);
             }
             setIsModalOpen(false);
             fetchRatecards();
@@ -420,6 +461,19 @@ const Ratecard = () => {
                                                     <option key={opt.value} value={opt.value}>{opt.label}</option>
                                                 ))}
                                             </select>
+
+                                            {isCustomAY && (
+                                                <div className="mt-2 animate-in fade-in slide-in-from-top-1 duration-200">
+                                                    <input
+                                                        type="text"
+                                                        placeholder="Enter custom year (e.g. 2028-29)"
+                                                        value={customAYValue}
+                                                        onChange={(e) => setCustomAYValue(e.target.value)}
+                                                        required
+                                                        className="block w-full px-3 py-2 text-sm border-gray-300 focus:ring-indigo-500 focus:border-indigo-500 rounded-md border"
+                                                    />
+                                                </div>
+                                            )}
                                         </div>
 
                                         <div className="grid grid-cols-2 gap-4">

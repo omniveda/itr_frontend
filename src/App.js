@@ -3,6 +3,7 @@ import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { AuthContext, AuthProvider } from "./context/AuthContext";
 import Navbar from "./components/Navbar";
 import GlobalSearchOverlay from "./components/GlobalSearchOverlay";
+import LoadingScreen from "./components/common/LoadingScreen";
 
 const Home = lazy(() => import("./pages/Home"));
 const Login = lazy(() => import("./pages/Login"));
@@ -26,7 +27,7 @@ const CaReports = lazy(() => import("./pages/CaReports"));
 
 function App() {
   const location = useLocation();
-  const { user, loading, login, logout, isCollapsed } = useContext(AuthContext);
+  const { user, loading, login, logout, isCollapsed, permissions } = useContext(AuthContext);
   const [showVerificationPopup, setShowVerificationPopup] = useState(false);
 
   useEffect(() => {
@@ -45,11 +46,21 @@ function App() {
   }, [location.pathname]);
 
   if (loading) {
-    return <div className="w-full h-screen bg-[#1e1e1e] flex justify-center items-center text-white text-2xl">Loading...</div>;
+    return <LoadingScreen />;
   }
 
+  const ProtectedRoute = ({ children, permission }) => {
+    // Check permissions from context (reactive) or fallback to storage
+    const activePermissions = permissions || JSON.parse(localStorage.getItem('agentPermissions')) || [];
+
+    if (permission && !activePermissions.includes(permission)) {
+      return <Navigate to="/itr-application" replace />;
+    }
+    return children;
+  };
+
   return (
-    <Suspense fallback={<div className="w-full h-screen bg-[#1e1e1e] flex justify-center items-center text-white text-2xl">Loading...</div>}>
+    <Suspense fallback={<LoadingScreen />}>
       <div className={isCollapsed ? "sidebar-collapsed" : ""}>
         {location.pathname !== '/login' && location.pathname !== '/signup' && location.pathname !== '/landing' && <Navbar />}
         <GlobalSearchOverlay />
@@ -110,15 +121,37 @@ function App() {
             </>
           ) : (
             <>
-              <Route path="/ca" element={<Ca />} />
-              {/* <Route path="/" element={<Home />} /> */}
-              <Route path="/itr-application" element={<Home />} />
-              <Route path="/customer" element={<Home />} />
-              <Route path="/wallet" element={<Home />} />
-              <Route path="/customer-form" element={<CustomerForm />} />
-              <Route path="/itr" element={<ITRForm />} />
-              <Route path="/itr-history" element={<ITRHistory />} />
-              {/* <Route path="*" element={<Navigate to="/" replace />} /> */}
+              <Route path="/itr-application" element={
+                <ProtectedRoute permission="manage_customer">
+                  <Home />
+                </ProtectedRoute>
+              } />
+              <Route path="/customer" element={
+                <ProtectedRoute permission="manage_customer">
+                  <Home />
+                </ProtectedRoute>
+              } />
+              <Route path="/wallet" element={
+                <ProtectedRoute permission="manage_wallet">
+                  <Home />
+                </ProtectedRoute>
+              } />
+              <Route path="/customer-form" element={
+                <ProtectedRoute permission="manage_add_new_itr">
+                  <CustomerForm />
+                </ProtectedRoute>
+              } />
+              <Route path="/itr" element={
+                <ProtectedRoute permission="manage_add_new_itr">
+                  <ITRForm />
+                </ProtectedRoute>
+              } />
+              <Route path="/itr-history" element={
+                <ProtectedRoute permission="manage_itr_history">
+                  <ITRHistory />
+                </ProtectedRoute>
+              } />
+              {/* <Route path="*" element={<Navigate to="/itr-application" replace />} /> */}
             </>
           )}
         </Routes>

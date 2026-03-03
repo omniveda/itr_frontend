@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { IoMdClose } from "react-icons/io";
+import Swal from 'sweetalert2';
 
 import { LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend, PieChart, Pie, Cell } from 'recharts';
 import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { getAgents, getSubadmins, getCAs, updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, toggleSubadminRejectPermission, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions, updatefileCharge, assignCAtoITR, deleteITRDocument, uploadITRDocument, toggleAgentDownloadStatus, toggleCaRejectPermission, toggleCaHistoryPermission, rejectITR, getITRFlowHistory, getSubadminItrPermissions, toggleSubadminItrPermission, getITRHistory, undoRejectITR, updateITR, updateCustomer } from '../api/superadmin';
+import { getAgents, getSubadmins, getCAs, updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, toggleSubadminRejectPermission, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions, updatefileCharge, assignCAtoITR, deleteITRDocument, uploadITRDocument, toggleAgentDownloadStatus, toggleCaRejectPermission, toggleCaHistoryPermission, rejectITR, getITRFlowHistory, getSubadminItrPermissions, toggleSubadminItrPermission, getITRHistory, undoRejectITR, updateITR, updateCustomer, getAgentPassword, updateAgentPassword, toggleAgentCustomerTypePermission } from '../api/superadmin';
 import { getSentMessages, getRecipients, sendMessage } from '../api/messages';
 import { getAllAgentWallets, getAgentWalletTransactions } from '../api/wallet';
 import AgentWalletList from '../components/wallet/AgentWalletList';
@@ -14,9 +15,10 @@ import Ratecard from '../components/Ratecard';
 import SubadminChatSystem from './SubadminChatSystem';
 import { CiWallet } from "react-icons/ci";
 import { IoIosPerson } from "react-icons/io";
-import { register as registerAgent } from '../api/auth';
+import { register as registerAgent, checkMobileExistence, checkEmailExistence } from '../api/auth';
 import Cropper from 'react-easy-crop';
 import { getCroppedImg } from '../utils/canvasUtils';
+import { uploadImage } from '../api/upload';
 
 const DocumentDisplay = ({ label, fieldName, url, itrId, onUpdate }) => {
   const getFullUrl = (u) => {
@@ -32,6 +34,12 @@ const DocumentDisplay = ({ label, fieldName, url, itrId, onUpdate }) => {
   const isPDF = lowerUrl.endsWith('.pdf');
   const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(lowerUrl);
 
+  const [isCropping, setIsCropping] = useState(false);
+  const [crop, setCrop] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
+  const [tempImage, setTempImage] = useState(null);
+
   const handleDelete = async () => {
     if (window.confirm(`Are you sure you want to delete ${label}?`)) {
       try {
@@ -45,16 +53,51 @@ const DocumentDisplay = ({ label, fieldName, url, itrId, onUpdate }) => {
     }
   };
 
+  const onCropComplete = useCallback((_croppedArea, croppedAreaPixels) => {
+    setCroppedAreaPixels(croppedAreaPixels);
+  }, []);
+
+  const handleCropSave = async () => {
+    try {
+      const croppedImageBlob = await getCroppedImg(tempImage, croppedAreaPixels);
+      const name = `${fieldName}.jpg`;
+      const croppedFile = new File([croppedImageBlob], name, { type: 'image/jpeg' });
+
+      setIsCropping(false);
+
+      // Upload the cropped file
+      await uploadITRDocument(itrId, fieldName, croppedFile);
+      onUpdate();
+      alert(`${label} uploaded successfully`);
+      setTempImage(null);
+    } catch (e) {
+      console.error('Error cropping/uploading document:', e);
+      setIsCropping(false);
+      alert(`Failed to crop and upload ${label}`);
+    }
+  };
+
   const handleFileChange = async (e) => {
     const file = e.target.files[0];
     if (file) {
-      try {
-        await uploadITRDocument(itrId, fieldName, file);
-        onUpdate();
-        alert(`${label} uploaded successfully`);
-      } catch (error) {
-        console.error('Error uploading document:', error);
-        alert(`Failed to upload ${label}`);
+      // If it's an image, trigger the cropper instead of directly uploading
+      if (file.type.startsWith('image/')) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          setTempImage(reader.result);
+          setIsCropping(true);
+        };
+        reader.readAsDataURL(file);
+      } else {
+        // Direct upload for PDFs or non-images
+        try {
+          await uploadITRDocument(itrId, fieldName, file);
+          onUpdate();
+          alert(`${label} uploaded successfully`);
+        } catch (error) {
+          console.error('Error uploading document:', error);
+          alert(`Failed to upload ${label}`);
+        }
       }
     }
   };
@@ -73,6 +116,13 @@ const DocumentDisplay = ({ label, fieldName, url, itrId, onUpdate }) => {
                 className="text-indigo-600 hover:text-indigo-800 text-xs font-medium underline"
               >
                 View
+              </a>
+              <a
+                href={fullUrl}
+                download={url.split('/').pop()}
+                className="text-green-600 hover:text-green-800 text-xs font-medium underline"
+              >
+                Download
               </a>
               <button
                 onClick={handleDelete}
@@ -115,20 +165,77 @@ const DocumentDisplay = ({ label, fieldName, url, itrId, onUpdate }) => {
           </div>
         </div>
       ) : (
-        <div className="w-full h-40 border-2 border-dashed border-gray-300 rounded flex flex-col items-center justify-center bg-gray-50 text-gray-500 hover:bg-gray-100 transition-colors">
+        <div className="w-full h-40 border-2 border-dashed border-gray-300 rounded flex flex-col items-center justify-center bg-gray-50 text-gray-500 hover:bg-gray-100 transition-colors relative">
           <input
             type="file"
-            id={`upload-${fieldName}`}
-            className="hidden"
+            id={`upload-${itrId ? itrId : 'new'}-${fieldName}`}
+            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
             onChange={handleFileChange}
+            accept=".jpg,.jpeg,.png,.webp,.pdf"
           />
-          <label
-            htmlFor={`upload-${fieldName}`}
-            className="cursor-pointer flex flex-col items-center space-y-1 hover:text-indigo-600 transition-colors w-full h-full justify-center"
-          >
+          <div className="flex flex-col items-center pointer-events-none">
             <span className="text-3xl">+</span>
             <span className="text-sm font-medium">Upload {label}</span>
-          </label>
+          </div>
+        </div>
+      )}
+
+      {/* Embedded Image Cropper Modal */}
+      {isCropping && tempImage && (
+        <div className="fixed inset-0 bg-black/80 z-[100] flex items-center justify-center p-4 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl w-full max-w-xl overflow-hidden shadow-2xl flex flex-col">
+            <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+              <h3 className="text-lg font-bold text-gray-800">Crop {label}</h3>
+              <button
+                onClick={() => { setIsCropping(false); setTempImage(null); }}
+                className="p-1 hover:bg-gray-200 rounded-full transition-colors text-gray-500"
+              >
+                <IoMdClose size={24} />
+              </button>
+            </div>
+
+            <div className="relative h-[60vh] w-full bg-gray-900 flex-1">
+              <Cropper
+                image={tempImage}
+                crop={crop}
+                zoom={zoom}
+                aspect={4 / 3}
+                onCropChange={setCrop}
+                onCropComplete={onCropComplete}
+                onZoomChange={setZoom}
+              />
+            </div>
+
+            <div className="p-5 bg-gray-50 border-t border-gray-100">
+              <div className="flex items-center gap-4 mb-4">
+                <span className="text-sm font-medium text-gray-600">Zoom</span>
+                <input
+                  type="range"
+                  value={zoom}
+                  min={1}
+                  max={3}
+                  step={0.1}
+                  aria-labelledby="Zoom"
+                  onChange={(e) => setZoom(e.target.value)}
+                  className="flex-1 accent-indigo-600"
+                />
+              </div>
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => { setIsCropping(false); setTempImage(null); }}
+                  className="px-5 py-2.5 text-sm font-semibold text-gray-700 bg-white border border-gray-300 rounded-xl hover:bg-gray-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleCropSave}
+                  className="px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 transition-all shadow-md hover:shadow-lg active:scale-95 flex items-center gap-2"
+                >
+                  <i className="fas fa-crop-alt"></i> Crop & Upload
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>
@@ -139,12 +246,24 @@ const Superadmin = () => {
   const { user, logout, isCollapsed } = useContext(AuthContext);
   const navigate = useNavigate();
   const location = useLocation();
+  const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
   const [activeSection, setActiveSection] = useState('dashboard');
+
   const [agents, setAgents] = useState([]);
   const [currentPageAgents, setCurrentPageAgents] = useState(1);
   const [agentFilter, setAgentFilter] = useState('all');
   const [agentSortConfig, setAgentSortConfig] = useState({ key: 'register_date', direction: 'descending' });
-  const [localSearchQuery, setLocalSearchQuery] = useState('');
+  const [agentSearchQuery, setAgentSearchQuery] = useState('');
+  const [agentLocalSearchQuery, setAgentLocalSearchQuery] = useState('');
+  const [subadminSearchQuery, setSubadminSearchQuery] = useState('');
+  const [subadminLocalSearchQuery, setSubadminLocalSearchQuery] = useState('');
+  const [caSearchQuery, setCaSearchQuery] = useState('');
+  const [caLocalSearchQuery, setCaLocalSearchQuery] = useState('');
+  const [customerSearchQuery, setCustomerSearchQuery] = useState('');
+  const [customerLocalSearchQuery, setCustomerLocalSearchQuery] = useState('');
+  const [itrSearchQuery, setItrSearchQuery] = useState('');
+  const [itrLocalSearchQuery, setItrLocalSearchQuery] = useState('');
+
   const [subadmins, setSubadmins] = useState([]);
   const [currentPageSubadmins, setCurrentPageSubadmins] = useState(1);
   const [subadminSortConfig, setSubadminSortConfig] = useState({ key: '', direction: '' });
@@ -153,18 +272,21 @@ const Superadmin = () => {
   const [customers, setCustomers] = useState([]);
   const [customerSortConfig, setCustomerSortConfig] = useState({ key: '', direction: '' });
   const [currentPageCustomers, setCurrentPageCustomers] = useState(1);
+  const [customerFilter, setCustomerFilter] = useState('all');
   const [payments, setPayments] = useState([]);
   const [paymentSortConfig, setPaymentSortConfig] = useState({ key: '', direction: '' });
   const [currentPagePayments, setCurrentPagePayments] = useState(1);
   const [currentPageITR, setCurrentPageITR] = useState(1);
   const [itrSortConfig, setItrSortConfig] = useState({ key: '', direction: '' });
+  const [customerStartDate, setCustomerStartDate] = useState('');
+  const [customerEndDate, setCustomerEndDate] = useState('');
   const [loading, setLoading] = useState(false);
   const [fetchError, setFetchError] = useState(null);
   const [dashboardStats, setDashboardStats] = useState({ agents: 0, subadmins: 0, cas: 0, customers: 0, totalRevenue: 0, itrpending: 0, itrcompleted: 0 });
   const [walletAmount, setWalletAmount] = useState({});
   const [showSubadminModal, setShowSubadminModal] = useState(false);
   const [editingSubadmin, setEditingSubadmin] = useState(null);
-  const [subadminForm, setSubadminForm] = useState({ username: '', password: '' });
+  const [subadminForm, setSubadminForm] = useState({ name: '', username: '', password: '', father_name: '', mobile_no: '', alternate_mobile_no: '', address: '' });
   const [isEditingITR, setIsEditingITR] = useState(false);
   const [itrEditForm, setItrEditForm] = useState({});
   const [showPermissionsModal, setShowPermissionsModal] = useState(false);
@@ -172,7 +294,7 @@ const Superadmin = () => {
   const [permissionsForm, setPermissionsForm] = useState([]);
   const [showCAModal, setShowCAModal] = useState(false);
   const [editingCA, setEditingCA] = useState(null);
-  const [caForm, setCaForm] = useState({ name: '', username: '', email: '', password: '' });
+  const [caForm, setCaForm] = useState({ name: '', username: '', email: '', mobile_no: '', password: '' });
   const [showCustomerModal, setShowCustomerModal] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [showEditCustomerModal, setShowEditCustomerModal] = useState(false);
@@ -191,8 +313,15 @@ const Superadmin = () => {
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [showAgentCreateModal, setShowAgentCreateModal] = useState(false);
   const [agentCreateForm, setAgentCreateForm] = useState({ name: '', father_name: '', mobile_no: '', mail_id: '', address: '', password: '', alternate_mobile_no: '' });
+  const [agentCreateErrors, setAgentCreateErrors] = useState({});
   const [showCreatePassword, setShowCreatePassword] = useState(false);
+  const [tempAgentImage, setTempAgentImage] = useState(null);
+  const [showAgentCropper, setShowAgentCropper] = useState(false);
+  const [agentCrop, setAgentCrop] = useState({ x: 0, y: 0 });
+  const [agentZoom, setAgentZoom] = useState(1);
+  const [agentCroppedAreaPixels, setAgentCroppedAreaPixels] = useState(null);
   const [customerFormFields, setCustomerFormFields] = useState([]);
+  const [originalCustomerFormFields, setOriginalCustomerFormFields] = useState([]);
   const [showCustomerFormFieldsModal, setShowCustomerFormFieldsModal] = useState(false);
   const [selectedCustomerFormField, setSelectedCustomerFormField] = useState(null);
   const [customerFormFieldForm, setCustomerFormFieldForm] = useState({ label: '', type: 'text', required: false });
@@ -205,8 +334,16 @@ const Superadmin = () => {
   const [selectedWalletAgent, setSelectedWalletAgent] = useState(null);
   const [changePasswordForm, setChangePasswordForm] = useState({ password: '' });
   const [viewPasswordData, setViewPasswordData] = useState({ username: '', password: '' });
+  const [showAgentViewPasswordModal, setShowAgentViewPasswordModal] = useState(false);
+  const [agentViewPasswordData, setAgentViewPasswordData] = useState({ username: '', password: '' });
+  const [showAgentChangePasswordModal, setShowAgentChangePasswordModal] = useState(false);
+  const [agentChangePasswordForm, setAgentChangePasswordForm] = useState({ password: '' });
   const [itrs, setItrs] = useState([]);
   const [itrFilter, setItrFilter] = useState('all');
+  const [itrStartDate, setItrStartDate] = useState('');
+  const [itrEndDate, setItrEndDate] = useState('');
+  const [itrFillingTypeFilter, setItrFillingTypeFilter] = useState('all');
+  const [itrCustomerTypeFilter, setItrCustomerTypeFilter] = useState('all');
   const [showCustomerAllotModal, setShowCustomerAllotModal] = useState(false);
   const [selectedSubadminForAllot, setSelectedSubadminForAllot] = useState(null);
   const [selectedCustomers, setSelectedCustomers] = useState([]);
@@ -230,6 +367,11 @@ const Superadmin = () => {
   const [caCustomerPermissionsForm, setCaCustomerPermissionsForm] = useState({});
   const [showITRModal, setShowITRModal] = useState(false);
   const [selectedITR, setSelectedITR] = useState(null);
+
+  // ITR Edit validation states
+  const [itrEditErrors, setItrEditErrors] = useState({});
+  const [showItrValidationPopup, setShowItrValidationPopup] = useState(false);
+  const [itrValidationMessage, setItrValidationMessage] = useState('');
   const [showITRFlowModal, setShowITRFlowModal] = useState(false);
   const [selectedITRFlow, setSelectedITRFlow] = useState(null);
   const [itrFlowHistory, setItrFlowHistory] = useState(null);
@@ -246,6 +388,9 @@ const Superadmin = () => {
   const [showSubadminViewModal, setShowSubadminViewModal] = useState(false);
   const [selectedSubadminForView, setSelectedSubadminForView] = useState(null);
   const [subadminItrPermissions, setSubadminItrPermissions] = useState(null);
+  const [itrHistoryModalOpen, setItrHistoryModalOpen] = useState(false);
+  const [selectedItrHistory, setSelectedItrHistory] = useState(null);
+  const [undoStatusId, setUndoStatusId] = useState(null);
   const [isRejectOpen, setIsRejectOpen] = useState(false);
   const [selectedForReject, setSelectedForReject] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
@@ -272,6 +417,8 @@ const Superadmin = () => {
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
   const [tempImage, setTempImage] = useState(null);
+  const [fetchedSections, setFetchedSections] = useState(new Set(['dashboard']));
+
 
   const onCropComplete = useCallback((_croppedArea, croppedAreaPixels) => {
     setCroppedAreaPixels(croppedAreaPixels);
@@ -310,9 +457,33 @@ const Superadmin = () => {
       setIsCropping(false);
     }
   };
+
+  const onAgentCropComplete = useCallback((croppedArea, croppedAreaPixels) => {
+    setAgentCroppedAreaPixels(croppedAreaPixels);
+  }, []);
+
+  const handleAgentCreateCropSave = async () => {
+    try {
+      const croppedImageFile = await getCroppedImg(tempAgentImage, agentCroppedAreaPixels);
+      setAgentCreateForm((prev) => ({ ...prev, profile_photo: croppedImageFile }));
+      setShowAgentCropper(false);
+      setTempAgentImage(null);
+    } catch (e) {
+      console.error(e);
+      Swal.fire('Error', 'Failed to crop image.', 'error');
+    }
+  };
+
   // const [showAgentImportModal, setShowAgentImportModal] = useState(false);
   // const [agentImportFile, setAgentImportFile] = useState(null);
   // const [isImportingAgents, setIsImportingAgents] = useState(false);
+
+  const maxDobDate = useMemo(() => {
+    const date = new Date();
+    date.setFullYear(date.getFullYear() - 18);
+    return date.toISOString().split('T')[0];
+  }, []);
+  const minDobDate = "1920-01-01";
 
   const filteredPayments = useMemo(() => {
     let result = payments.filter(payment => {
@@ -460,6 +631,11 @@ const Superadmin = () => {
   }, [payments]);
 
   const dashboardAnalytics = useMemo(() => {
+    if (dashboardStats.analytics) {
+      return dashboardStats.analytics;
+    }
+
+    // Fallback parsing (though backend should now provide this)
     const stats = {
       verification: {
         agents: [
@@ -497,7 +673,8 @@ const Superadmin = () => {
     stats.itrAY = Object.entries(ayMap).map(([name, value]) => ({ name, value })).sort((a, b) => b.name.localeCompare(a.name));
 
     return stats;
-  }, [agents, cas, subadmins, itrs, revenueStats, customers]);
+  }, [agents, cas, subadmins, itrs, revenueStats, customers, dashboardStats.analytics]);
+
 
   const reportsAnalytics = useMemo(() => {
     return {
@@ -691,7 +868,7 @@ const Superadmin = () => {
     if (!isOpen) return null;
 
     return (
-      <div className="fixed inset-0 px-2 bg-black/60 backdrop-blur-sm transition-opacity duration-300 flex items-center justify-center z-[60]">
+      <div className="fixed inset-0 px-2 bg-black/60 backdrop-blur-sm transition-opacity duration-300 flex items-center justify-center z-[80]">
         <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden">
           <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
             <div>
@@ -738,7 +915,7 @@ const Superadmin = () => {
                             {item.type === 'payment' ? (item.amount > 0 ? 'Payment Received' : 'Payment Status') : 'Rejection Recorded'}
                           </span>
                           <span className="text-xs text-gray-500">
-                            {new Date(item.created_at).toLocaleDateString('en-GB')}
+                            {new Date(item.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}
                           </span>
                         </div>
 
@@ -804,84 +981,150 @@ const Superadmin = () => {
     );
   };
 
-  useEffect(() => {
-    const path = location.pathname;
-    if (path === '/superadmin') setActiveSection('dashboard');
-    else if (path === '/superadmin/agents') setActiveSection('agents');
-    else if (path === '/superadmin/subadmins') setActiveSection('subadmins');
-    else if (path === '/superadmin/cas') setActiveSection('cas');
-    else if (path === '/superadmin/customers') setActiveSection('customers');
-    else if (path === '/superadmin/payments') setActiveSection('payments');
-    else if (path === '/superadmin/reports') setActiveSection('reports');
-    else if (path === '/superadmin/messages') setActiveSection('messages');
-    else if (path === '/superadmin/customer-form-fields') setActiveSection('customer-form-fields');
-    else if (path === '/superadmin/wallets') setActiveSection('wallets');
-    else if (path === '/superadmin/ITR') setActiveSection('itr');
-    else if (path === '/superadmin/chat-rooms') setActiveSection('chat-rooms');
-    else if (path === '/superadmin/ratecard') setActiveSection('ratecard');
-  }, [location.pathname]);
-
-  const fetchData = useCallback(async () => {
+  const fetchDashboardData = useCallback(async () => {
     if (!user) return;
-
     setLoading(true);
-    setFetchError(null);
     try {
-      const [agentsData, subadminsData, casData, customersData, paymentsData, statsData, customerFormFieldsData, itrsData] = await Promise.all([
-        getAgents(),
-        getSubadmins(),
-        getCAs(),
-        getCustomers(),
-        getPayments(),
-        getDashboardStats(),
-        getCustomerFormFields(),
-        getITRs()
-      ]);
-      setAgents(agentsData);
-      setSubadmins(subadminsData || []);
-      setCas(casData || []);
-      setCustomers(customersData || []);
-      setPayments(paymentsData || []);
+      const statsData = await getDashboardStats();
       setDashboardStats(statsData || { agents: 0, subadmins: 0, cas: 0, customers: 0, totalRevenue: 0, itrpending: 0, itrcompleted: 0 });
-
-      // Convert boolean fields from numbers to actual booleans
-      const convertedCustomerFormFields = (customerFormFieldsData || []).map(field => ({
-        ...field,
-        is_required: Boolean(field.is_required),
-        is_recommended: Boolean(field.is_recommended)
-      }));
-      setCustomerFormFields(convertedCustomerFormFields);
-      setItrs(itrsData || []);
     } catch (error) {
-      console.error('Error fetching data:', error);
-      if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
-        setFetchError('Connection timeout. Please check your internet or retry.');
-      } else if (error.response?.status === 401) {
-        setFetchError('Session expired. Please log in again.');
-      } else {
-        setFetchError('Failed to fetch dashboard data. Please refresh.');
-      }
+      console.error('Error fetching dashboard stats:', error);
+      setFetchError('Failed to fetch dashboard statistics.');
     } finally {
       setLoading(false);
     }
   }, [user]);
 
+  const fetchSectionData = useCallback(async (section) => {
+    if (!user || fetchedSections.has(section)) return;
+
+    setLoading(true);
+    try {
+      switch (section) {
+        case 'agents':
+          const agentsData = await getAgents();
+          setAgents(agentsData);
+          break;
+        case 'subadmins':
+          const subadminsData = await getSubadmins();
+          setSubadmins(subadminsData || []);
+          break;
+        case 'cas':
+          const casData = await getCAs();
+          setCas(casData || []);
+          break;
+        case 'customers':
+          const customersData = await getCustomers();
+          setCustomers(customersData || []);
+          break;
+        case 'payments':
+          const paymentsData = await getPayments();
+          setPayments(paymentsData || []);
+          break;
+        case 'itr':
+          const [itrsData, allCas] = await Promise.all([
+            getITRs(),
+            getCAs()
+          ]);
+          setItrs(itrsData || []);
+          setCas(allCas || []);
+          break;
+        case 'reports':
+          const [aData, sData, cData, custData, pData, iData] = await Promise.all([
+            getAgents(),
+            getSubadmins(),
+            getCAs(),
+            getCustomers(),
+            getPayments(),
+            getITRs()
+          ]);
+          setAgents(aData);
+          setSubadmins(sData || []);
+          setCas(cData || []);
+          setCustomers(custData || []);
+          setPayments(pData || []);
+          setItrs(iData || []);
+          break;
+        case 'customer-form-fields':
+
+          const fieldData = await getCustomerFormFields();
+          const convertedFields = (fieldData || []).map(field => ({
+            ...field,
+            is_required: Boolean(field.is_required),
+            is_recommended: Boolean(field.is_recommended)
+          }));
+          setCustomerFormFields(convertedFields);
+          setOriginalCustomerFormFields(JSON.parse(JSON.stringify(convertedFields)));
+          break;
+        default:
+          break;
+      }
+      setFetchedSections(prev => new Set([...prev, section]));
+    } catch (error) {
+      console.error(`Error fetching ${section} data:`, error);
+      setFetchError(`Failed to fetch ${section} data.`);
+    } finally {
+      setLoading(false);
+    }
+  }, [user, fetchedSections]);
+
+  const fetchData = useCallback(async () => {
+    if (!user) return;
+    await fetchDashboardData();
+  }, [user, fetchDashboardData]);
+
   const fetchMessagesData = useCallback(async () => {
     if (!user) return;
-
+    setLoading(true);
     try {
-      const [sentMsgs, recips] = await Promise.all([
+      const [messages, recipients] = await Promise.all([
         getSentMessages(),
         getRecipients()
       ]);
-      setSentMessages(sentMsgs || []);
-      setRecipients(recips || { subadmins: [], agents: [], cas: [] });
+      setSentMessages(messages);
+      setRecipients(recipients);
     } catch (error) {
-      console.error('Error fetching messages data:', error);
-      // We don't set a hard error state for messages to avoid blocking the whole dashboard
+      console.error('Error fetching messages:', error);
+      setFetchError('Failed to fetch messages.');
+    } finally {
+      setLoading(false);
     }
   }, [user]);
 
+  useEffect(() => {
+    const path = location.pathname;
+    let section = 'dashboard';
+
+    if (path === '/superadmin') section = 'dashboard';
+    else if (path === '/superadmin/agents') section = 'agents';
+    else if (path === '/superadmin/subadmins') section = 'subadmins';
+    else if (path === '/superadmin/cas') section = 'cas';
+    else if (path === '/superadmin/customers') section = 'customers';
+    else if (path === '/superadmin/payments') section = 'payments';
+    else if (path === '/superadmin/reports') section = 'reports';
+    else if (path === '/superadmin/messages') section = 'messages';
+    else if (path === '/superadmin/customer-form-fields') section = 'customer-form-fields';
+    else if (path === '/superadmin/wallets') section = 'wallets';
+    else if (path === '/superadmin/ITR') section = 'itr';
+    else if (path === '/superadmin/chat-rooms') section = 'chat-rooms';
+    else if (path === '/superadmin/ratecard') section = 'ratecard';
+
+    setActiveSection(section);
+    if (section !== 'dashboard') {
+      fetchSectionData(section);
+    }
+  }, [location.pathname, fetchSectionData]);
+
+
+  // console.log("subadmins", subadmins);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  useEffect(() => {
+    fetchMessagesData();
+  }, [fetchMessagesData]);
 
   useEffect(() => {
     if (location.state) {
@@ -899,17 +1142,8 @@ const Superadmin = () => {
     }
   }, [location.state]);
 
-  // console.log("subadmins", subadmins);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
-  useEffect(() => {
-    fetchMessagesData();
-  }, [fetchMessagesData]);
-
   const getPaginationRange = (currentPage, totalPages) => {
+
     const delta = window.innerWidth < 640 ? 1 : 2;
     const range = [];
     const rangeWithDots = [];
@@ -951,8 +1185,10 @@ const Superadmin = () => {
     setCurrentPagePayments(1);
     setCurrentPageITR(1);
     setWalletAgentHistoryId(null);
+    fetchSectionData(section);
     navigate(`/superadmin${section === 'dashboard' ? '' : `/${section}`}`);
   };
+
 
   const handleLogout = () => {
     logout();
@@ -992,6 +1228,24 @@ const Superadmin = () => {
     } catch (error) {
       console.error('Error toggling download status:', error);
       alert('Failed to toggle download status');
+    }
+  };
+
+  const handleToggleCustomerTypePermission = async (agentId) => {
+    try {
+      await toggleAgentCustomerTypePermission(agentId);
+      // Refresh agents list
+      const agentsData = await getAgents();
+      setAgents(agentsData);
+      // Update the selected agent in the modal
+      const updatedAgent = agentsData.find(a => a.id === agentId);
+      if (updatedAgent) {
+        setSelectedAgent(updatedAgent);
+      }
+      window.alert("Customer type permission of Agent is updated.");
+    } catch (error) {
+      console.error('Error toggling customer type permission:', error);
+      alert('Failed to toggle customer type permission');
     }
   };
 
@@ -1061,7 +1315,23 @@ const Superadmin = () => {
     }
 
     try {
-      await updateAgent(editingAgent.id, agentForm);
+      let finalData = { ...agentForm };
+
+      // If there's a new file to upload, do it first
+      if (agentForm.profile_photo && (agentForm.profile_photo instanceof File || agentForm.profile_photo instanceof Blob)) {
+        Swal.fire({
+          title: 'Updating Photo...',
+          allowOutsideClick: false,
+          didOpen: () => {
+            Swal.showLoading();
+          }
+        });
+        const uploadResult = await uploadImage(agentForm.profile_photo);
+        finalData.profile_photo = uploadResult.url;
+        Swal.close();
+      }
+
+      await updateAgent(editingAgent.id, finalData);
       // Refresh agents list
       const agentsData = await getAgents();
       setAgents(agentsData);
@@ -1157,7 +1427,23 @@ const Superadmin = () => {
     }
 
     try {
-      await registerAgent(agentCreateForm);
+      let finalData = { ...agentCreateForm };
+
+      // If there's a file to upload, do it first
+      if (agentCreateForm.profile_photo && (agentCreateForm.profile_photo instanceof File || agentCreateForm.profile_photo instanceof Blob)) {
+        Swal.fire({
+          title: 'Uploading Photo...',
+          allowOutsideClick: false,
+          didOpen: () => {
+            Swal.showLoading();
+          }
+        });
+        const uploadResult = await uploadImage(agentCreateForm.profile_photo);
+        finalData.profile_photo = uploadResult.url;
+        Swal.close();
+      }
+
+      await registerAgent(finalData);
       // Refresh agents list
       const agentsData = await getAgents();
       setAgents(agentsData);
@@ -1207,7 +1493,7 @@ const Superadmin = () => {
       return;
     }
     try {
-      await createSubadmin(subadminForm.username, subadminForm.password);
+      await createSubadmin(subadminForm);
       // Refresh subadmins list
       const subadminsData = await getSubadmins();
       setSubadmins(subadminsData);
@@ -1222,7 +1508,15 @@ const Superadmin = () => {
 
   const handleEditSubadmin = (subadmin) => {
     setEditingSubadmin(subadmin);
-    setSubadminForm({ username: subadmin.username, password: '' });
+    setSubadminForm({
+      name: subadmin.name || '',
+      username: subadmin.username,
+      password: '',
+      father_name: subadmin.father_name || '',
+      mobile_no: subadmin.mobile_no || '',
+      alternate_mobile_no: subadmin.alternate_mobile_no || '',
+      address: subadmin.address || ''
+    });
     setShowSubadminModal(true);
   };
 
@@ -1232,7 +1526,7 @@ const Superadmin = () => {
       return;
     }
     try {
-      await updateSubadmin(editingSubadmin.id, subadminForm.username, subadminForm.password || undefined);
+      await updateSubadmin(editingSubadmin.id, subadminForm);
       // Refresh subadmins list
       const subadminsData = await getSubadmins();
       setSubadmins(subadminsData);
@@ -1400,12 +1694,25 @@ const Superadmin = () => {
 
   const handleManageAgentPermissions = async (agent) => {
     setSelectedAgentForPermissions(agent);
+    Swal.fire({
+      title: 'Consulting Permissions...',
+      allowOutsideClick: false,
+      didOpen: () => {
+        Swal.showLoading();
+      }
+    });
     try {
       const permissions = await getAgentPermissions(agent.id);
       setAgentPermissionsForm(permissions);
+      Swal.close();
     } catch (error) {
       console.error('Error fetching agent permissions:', error);
       setAgentPermissionsForm([]);
+      Swal.fire({
+        icon: 'error',
+        title: 'Error',
+        text: 'Failed to fetch agent permissions'
+      });
     }
     setShowAgentPermissionsModal(true);
   };
@@ -1467,6 +1774,33 @@ const Superadmin = () => {
     }
   };
 
+  const handleAgentViewPassword = async (agent) => {
+    try {
+      const data = await getAgentPassword(agent.id);
+      setAgentViewPasswordData(data);
+      setShowAgentViewPasswordModal(true);
+    } catch (error) {
+      console.error('Error fetching agent password:', error);
+      alert('Failed to fetch agent password');
+    }
+  };
+
+  const handleAgentChangePassword = async () => {
+    if (!selectedAgent || !agentChangePasswordForm.password) {
+      alert('Please enter a new password');
+      return;
+    }
+    try {
+      await updateAgentPassword(selectedAgent.id, agentChangePasswordForm.password);
+      setShowAgentChangePasswordModal(false);
+      setAgentChangePasswordForm({ password: '' });
+      alert('Agent password updated successfully');
+    } catch (error) {
+      console.error('Error changing agent password:', error);
+      alert('Failed to change agent password');
+    }
+  };
+
   const openCreateModal = () => {
     setEditingSubadmin(null);
     setSubadminForm({ username: '', password: '' });
@@ -1474,17 +1808,17 @@ const Superadmin = () => {
   };
 
   const handleCreateCA = async () => {
-    if (!caForm.name || !caForm.username || !caForm.email || !caForm.password) {
+    if (!caForm.name || !caForm.username || !caForm.email || !caForm.mobile_no || !caForm.password) {
       alert('Please fill in all fields');
       return;
     }
     try {
-      await createCA(caForm.name, caForm.username, caForm.email, caForm.password);
+      await createCA(caForm.name, caForm.username, caForm.email, caForm.mobile_no, caForm.password);
       // Refresh CAs list
       const casData = await getCAs();
       setCas(casData);
       setShowCAModal(false);
-      setCaForm({ name: '', username: '', email: '', password: '' });
+      setCaForm({ name: '', username: '', email: '', mobile_no: '', password: '' });
       alert('CA created successfully');
     } catch (error) {
       console.error('Error creating CA:', error);
@@ -1494,23 +1828,23 @@ const Superadmin = () => {
 
   const handleEditCA = (ca) => {
     setEditingCA(ca);
-    setCaForm({ name: ca.name, username: ca.username, email: ca.email, password: '' });
+    setCaForm({ name: ca.name, username: ca.username, email: ca.email, mobile_no: ca.mobile_no || '', password: '' });
     setShowCAModal(true);
   };
 
   const handleUpdateCA = async () => {
-    if (!caForm.name || !caForm.username || !caForm.email) {
+    if (!caForm.name || !caForm.username || !caForm.email || !caForm.mobile_no) {
       alert('Please fill in all required fields');
       return;
     }
     try {
-      await updateCA(editingCA.id, caForm.name, caForm.username, caForm.email, caForm.password || undefined);
+      await updateCA(editingCA.id, caForm.name, caForm.username, caForm.email, caForm.mobile_no, caForm.password || undefined);
       // Refresh CAs list
       const casData = await getCAs();
       setCas(casData);
       setShowCAModal(false);
       setEditingCA(null);
-      setCaForm({ name: '', username: '', email: '', password: '' });
+      setCaForm({ name: '', username: '', email: '', mobile_no: '', password: '' });
       alert('CA updated successfully');
     } catch (error) {
       console.error('Error updating CA:', error);
@@ -1548,7 +1882,7 @@ const Superadmin = () => {
 
   const openCreateCAModal = () => {
     setEditingCA(null);
-    setCaForm({ name: '', username: '', email: '', password: '' });
+    setCaForm({ name: '', username: '', email: '', mobile_no: '', password: '' });
     setShowCAModal(true);
   };
 
@@ -1571,33 +1905,34 @@ const Superadmin = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <DashboardCard
             title="Total Agents"
-            value={agents.length}
+            value={dashboardStats.agents || 0}
             icon={<i className="fas fa-users"></i>}
             color="bg-gradient-to-br from-blue-500 to-indigo-600"
             onClick={() => setActiveSection('agents')}
           />
           <DashboardCard
             title="Active Subadmins"
-            value={subadmins.filter(s => s.issubadmin).length}
+            value={dashboardStats.subadmins || 0}
             icon={<i className="fas fa-user-shield"></i>}
             color="bg-gradient-to-br from-green-500 to-emerald-600"
             onClick={() => setActiveSection('subadmins')}
           />
           <DashboardCard
             title="Chartered Accountants"
-            value={cas.length}
+            value={dashboardStats.cas || 0}
             icon={<i className="fas fa-user-tie"></i>}
             color="bg-gradient-to-br from-purple-500 to-violet-600"
             onClick={() => setActiveSection('cas')}
           />
           <DashboardCard
             title="Total ITR Cases"
-            value={itrs.length}
+            value={dashboardStats.itrs || 0}
             icon={<i className="fas fa-file-invoice-dollar"></i>}
             color="bg-gradient-to-br from-amber-500 to-orange-600"
             onClick={() => setActiveSection('itr')}
           />
         </div>
+
 
         {/* Analytics Section */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -1657,7 +1992,7 @@ const Superadmin = () => {
                 <div className="h-80 md:h-full bg-indigo-50/30 rounded-2xl p-4 border border-indigo-50 overflow-hidden relative">
                   <h4 className="text-sm font-bold text-gray-500 uppercase mb-4">Weekly Application Trends</h4>
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={weeklyTrends}>
+                    <AreaChart data={dashboardAnalytics.weeklyTrends || []}>
                       <defs>
                         <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
@@ -1671,24 +2006,26 @@ const Superadmin = () => {
                       <Area type="monotone" dataKey="value" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorValue)" />
                     </AreaChart>
                   </ResponsiveContainer>
+
                 </div>
 
                 {/* Top Agents */}
                 <div className="h-80 md:h-full bg-emerald-50/30 rounded-2xl p-4 border border-emerald-50 overflow-hidden relative">
                   <h4 className="text-sm font-bold text-gray-500 uppercase mb-4">Top Performing Agents</h4>
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={topAgents} layout="vertical" margin={{ left: 0 }}>
+                    <BarChart data={dashboardAnalytics.topAgents || []} layout="vertical" margin={{ left: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#d1fae5" />
                       <XAxis type="number" hide />
                       <YAxis dataKey="name" type="category" width={100} tick={{ fontSize: 11, fontWeight: 600, fill: '#374151' }} axisLine={false} tickLine={false} />
                       <Tooltip cursor={{ fill: '#ecfdf5' }} contentStyle={{ borderRadius: '12px', border: 'none' }} />
                       <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={20}>
-                        {topAgents.map((entry, index) => (
+                        {(dashboardAnalytics.topAgents || []).map((entry, index) => (
                           <Cell key={`cell-${index}`} fill={['#10b981', '#34d399', '#6ee7b7', '#a7f3d0', '#d1fae5'][index % 5]} />
                         ))}
                       </Bar>
                     </BarChart>
                   </ResponsiveContainer>
+
                 </div>
               </div>
             </div>
@@ -1771,7 +2108,7 @@ const Superadmin = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50">
-                  {itrs.slice(0, 6).map((itr) => (
+                  {(dashboardStats.recentItrs || []).map((itr) => (
                     <tr key={itr.id} className="hover:bg-indigo-50/30 transition-colors group">
                       <td className="px-4 md:px-8 py-4 whitespace-nowrap text-sm font-bold text-gray-800">#{itr.id}</td>
                       <td className="px-4 md:px-8 py-4 whitespace-nowrap">
@@ -1791,6 +2128,7 @@ const Superadmin = () => {
                       </td>
                     </tr>
                   ))}
+
                 </tbody>
               </table>
             </div>
@@ -1803,9 +2141,9 @@ const Superadmin = () => {
             </div>
             <div className="p-8 flex flex-col gap-6">
               {[
-                { label: 'Verified Agents', count: dashboardAnalytics.verification.agents[0].value, total: agents.length, color: 'bg-indigo-600' },
-                { label: 'Active Subadmins', count: dashboardAnalytics.verification.subadmins[0].value, total: subadmins.length, color: 'bg-green-600' },
-                { label: 'Active CAs', count: dashboardAnalytics.verification.cas[0].value, total: cas.length, color: 'bg-purple-600' },
+                { label: 'Verified Agents', count: (dashboardAnalytics.verification?.agents?.[0]?.value || 0), total: (dashboardStats.agents || 0), color: 'bg-indigo-600' },
+                { label: 'Active Subadmins', count: (dashboardAnalytics.verification?.subadmins?.[0]?.value || 0), total: (dashboardStats.subadmins || 0), color: 'bg-green-600' },
+                { label: 'Active CAs', count: (dashboardAnalytics.verification?.cas?.[0]?.value || 0), total: (dashboardStats.cas || 0), color: 'bg-purple-600' },
               ].map((stat, i) => (
                 <div key={i} className="space-y-2">
                   <div className="flex justify-between text-xs font-black uppercase tracking-widest">
@@ -1815,11 +2153,12 @@ const Superadmin = () => {
                   <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
                     <div
                       className={`${stat.color} h-full transition-all duration-1000`}
-                      style={{ width: `${(stat.count / stat.total) * 100 || 0}%` }}
+                      style={{ width: `${(stat.count / (stat.total || 1)) * 100}%` }}
                     ></div>
                   </div>
                 </div>
               ))}
+
             </div>
             <div className="mt-auto p-8 border-t border-gray-50">
               <div className="flex items-center gap-4 text-xs font-black text-gray-400 uppercase tracking-widest mb-4">
@@ -1829,8 +2168,9 @@ const Superadmin = () => {
               <div className="grid grid-cols-2 gap-4">
                 <div className="bg-blue-50 p-4 rounded-2xl">
                   <div className="text-[10px] font-bold text-blue-400 uppercase tracking-widest mb-1">Success Rate</div>
-                  <div className="text-xl font-black text-blue-900">{(itrs.filter(i => i.status === 'completed').length / (itrs.length || 1) * 100).toFixed(1)}%</div>
+                  <div className="text-xl font-black text-blue-900">{((dashboardStats.itrcompleted / (dashboardStats.itrs || 1)) * 100).toFixed(1)}%</div>
                 </div>
+
                 <div className="bg-amber-50 p-4 rounded-2xl">
                   <div className="text-[10px] font-bold text-amber-400 uppercase tracking-widest mb-1">Avg Load</div>
                   <div className="text-xl font-black text-amber-900">High</div>
@@ -1868,9 +2208,10 @@ const Superadmin = () => {
                   <label className="block text-sm font-medium text-gray-700">Name *</label>
                   <input
                     type="text"
+                    maxLength={20}
                     className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border"
                     value={agentCreateForm.name}
-                    onChange={(e) => setAgentCreateForm({ ...agentCreateForm, name: e.target.value.replace(/[^a-zA-Z\s]/g, '') })}
+                    onChange={(e) => setAgentCreateForm({ ...agentCreateForm, name: e.target.value.replace(/[^a-zA-Z\s]/g, '').slice(0, 20) })}
                   />
                 </div>
                 <div>
@@ -1878,12 +2219,81 @@ const Superadmin = () => {
                   <input
                     type="text"
                     maxLength={10}
-                    className={`mt-1 block w-full rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border ${agentCreateForm.mobile_no && agentCreateForm.mobile_no.length !== 10 ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                    className={`mt-1 block w-full rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border ${(agentCreateForm.mobile_no && agentCreateForm.mobile_no.length !== 10) || agentCreateErrors.mobile_no ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
                     value={agentCreateForm.mobile_no}
-                    onChange={(e) => setAgentCreateForm({ ...agentCreateForm, mobile_no: e.target.value.replace(/\D/g, '') })}
+                    onChange={async (e) => {
+                      const val = e.target.value.replace(/\D/g, '');
+                      setAgentCreateForm({ ...agentCreateForm, mobile_no: val });
+                      if (val.length === 10) {
+                        const exists = await checkMobileExistence(val);
+                        setAgentCreateErrors(prev => ({ ...prev, mobile_no: exists ? 'Mobile number already taken' : '' }));
+                      } else {
+                        setAgentCreateErrors(prev => ({ ...prev, mobile_no: '' }));
+                      }
+                    }}
                   />
                   {agentCreateForm.mobile_no && agentCreateForm.mobile_no.length !== 10 && (
                     <p className="mt-1 text-[10px] text-red-500 italic font-medium uppercase tracking-widest">Mobile number must be 10 digits</p>
+                  )}
+                  {agentCreateErrors.mobile_no && (
+                    <p className="mt-1 text-[10px] text-red-500 italic font-medium uppercase tracking-widest">{agentCreateErrors.mobile_no}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Alternate Mobile No</label>
+                  <input
+                    type="text"
+                    maxLength={10}
+                    className={`mt-1 block w-full rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border ${agentCreateForm.alternate_mobile_no && agentCreateForm.alternate_mobile_no.length !== 10 ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                    value={agentCreateForm.alternate_mobile_no || ''}
+                    onChange={(e) => setAgentCreateForm({ ...agentCreateForm, alternate_mobile_no: e.target.value.replace(/\D/g, '') })}
+                  />
+                  {agentCreateForm.alternate_mobile_no && agentCreateForm.alternate_mobile_no.length !== 10 && (
+                    <p className="mt-1 text-[10px] text-red-500 italic font-medium uppercase tracking-widest">Mobile number must be 10 digits</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Profile Photo</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 border border-gray-300 rounded-md shadow-sm"
+                    onChange={(e) => {
+                      if (e.target.files && e.target.files[0]) {
+                        const file = e.target.files[0];
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          setTempAgentImage(reader.result);
+                          setShowAgentCropper(true);
+                        };
+                        reader.readAsDataURL(file);
+                      }
+                    }}
+                  />
+                  {agentCreateForm.profile_photo && (
+                    <div className="mt-2 flex items-center gap-3 p-2 bg-indigo-50/50 rounded-lg border border-indigo-100 animate-in fade-in slide-in-from-top-2 duration-200">
+                      <div className="relative group">
+                        <img
+                          src={URL.createObjectURL(agentCreateForm.profile_photo)}
+                          alt="Profile Preview"
+                          className="h-12 w-12 rounded-xl object-cover border-2 border-white shadow-sm transition-transform group-hover:scale-105"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setAgentCreateForm({ ...agentCreateForm, profile_photo: null })}
+                          className="absolute -top-1.5 -right-1.5 bg-red-500 text-white rounded-full p-0.5 shadow-md hover:bg-red-600 transition-colors border border-white"
+                          title="Remove photo"
+                        >
+                          <IoMdClose size={12} />
+                        </button>
+                      </div>
+                      <div className="flex flex-col">
+                        <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider line-clamp-1">
+                          {agentCreateForm.profile_photo.name}
+                        </span>
+                        <span className="text-[10px] text-green-600 font-medium">Ready for upload ✓</span>
+                      </div>
+                    </div>
                   )}
                 </div>
                 <div>
@@ -1908,29 +2318,44 @@ const Superadmin = () => {
                   <label className="block text-sm font-medium text-gray-700">Email</label>
                   <input
                     type="email"
-                    className={`mt-1 block w-full rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border ${agentCreateForm.mail_id && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(agentCreateForm.mail_id) ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                    maxLength={20}
+                    className={`mt-1 block w-full rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border ${(agentCreateForm.mail_id && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(agentCreateForm.mail_id)) || agentCreateErrors.mail_id ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
                     value={agentCreateForm.mail_id}
-                    onChange={(e) => setAgentCreateForm({ ...agentCreateForm, mail_id: e.target.value.replace(/\s/g, '') })}
+                    onChange={async (e) => {
+                      const val = e.target.value.replace(/\s/g, '').slice(0, 20);
+                      setAgentCreateForm({ ...agentCreateForm, mail_id: val });
+                      if (val && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+                        const exists = await checkEmailExistence(val);
+                        setAgentCreateErrors(prev => ({ ...prev, mail_id: exists ? 'Email ID already taken' : '' }));
+                      } else {
+                        setAgentCreateErrors(prev => ({ ...prev, mail_id: '' }));
+                      }
+                    }}
                   />
                   {agentCreateForm.mail_id && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(agentCreateForm.mail_id) && (
                     <p className="mt-1 text-[10px] text-red-500 italic font-medium uppercase tracking-widest">Invalid email format (mandatory @ and .)</p>
+                  )}
+                  {agentCreateErrors.mail_id && (
+                    <p className="mt-1 text-[10px] text-red-500 italic font-medium uppercase tracking-widest">{agentCreateErrors.mail_id}</p>
                   )}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Father's Name</label>
                   <input
                     type="text"
+                    maxLength={20}
                     className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border"
                     value={agentCreateForm.father_name}
-                    onChange={(e) => setAgentCreateForm({ ...agentCreateForm, father_name: e.target.value.replace(/[^a-zA-Z\s]/g, '') })}
+                    onChange={(e) => setAgentCreateForm({ ...agentCreateForm, father_name: e.target.value.replace(/[^a-zA-Z\s]/g, '').slice(0, 20) })}
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Address</label>
                   <textarea
+                    maxLength={60}
                     className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border"
                     value={agentCreateForm.address}
-                    onChange={(e) => setAgentCreateForm({ ...agentCreateForm, address: e.target.value })}
+                    onChange={(e) => setAgentCreateForm({ ...agentCreateForm, address: e.target.value.slice(0, 60) })}
                   />
                 </div>
               </div>
@@ -1938,7 +2363,8 @@ const Superadmin = () => {
             <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
               <button
                 type="button"
-                className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-indigo-600 text-base font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:ml-3 sm:w-auto sm:text-sm"
+                disabled={Object.values(agentCreateErrors).some(err => err) || (agentCreateForm.mobile_no && agentCreateForm.mobile_no.length !== 10)}
+                className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-indigo-600 text-base font-medium text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:ml-3 sm:w-auto sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 onClick={handleCreateAgent}
               >
                 Create
@@ -2063,9 +2489,9 @@ const Superadmin = () => {
         (agentFilter === 'verified' && a.isagent === 'verified' || a.isagent === true || a.isagent === 'true') ||
         (agentFilter === 'unverified' && a.isagent !== 'verified' && a.isagent !== true && a.isagent !== 'true');
 
-      const l = localSearchQuery.toLowerCase();
+      const l = agentSearchQuery.toLowerCase();
 
-      const matchesLocal = !localSearchQuery ||
+      const matchesLocal = !agentSearchQuery ||
         (a.name && a.name.toLowerCase().includes(l)) ||
         (a.mobile_no && a.mobile_no.includes(l)) ||
         (a.mail_id && a.mail_id.toLowerCase().includes(l));
@@ -2172,25 +2598,46 @@ const Superadmin = () => {
                 </button>
               </div>
               <div className="flex-grow sm:flex-grow-0 mb-2 min-w-full">
-                <div className="relative">
-                  <input
-                    type="text"
-                    className="w-full px-4 py-2 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all pl-10 text-sm font-medium"
-                    placeholder="Search agents..."
-                    value={localSearchQuery}
-                    onChange={(e) => setLocalSearchQuery(e.target.value)}
-                  />
-                  <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-                    <i className="fas fa-search"></i>
+                <div className="relative flex gap-2">
+                  <div className="relative flex-1">
+                    <input
+                      type="text"
+                      className="w-full px-4 py-2 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all pl-10 text-sm font-medium"
+                      placeholder="Search agents..."
+                      value={agentLocalSearchQuery}
+                      onChange={(e) => setAgentLocalSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          setAgentSearchQuery(agentLocalSearchQuery);
+                          setCurrentPageAgents(1);
+                        }
+                      }}
+                    />
+                    <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                      <i className="fas fa-search"></i>
+                    </div>
+                    {agentLocalSearchQuery && (
+                      <button
+                        onClick={() => {
+                          setAgentLocalSearchQuery('');
+                          setAgentSearchQuery('');
+                          setCurrentPageAgents(1);
+                        }}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      >
+                        <i className="fas fa-times-circle"></i>
+                      </button>
+                    )}
                   </div>
-                  {localSearchQuery && (
-                    <button
-                      onClick={() => setLocalSearchQuery('')}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                    >
-                      <i className="fas fa-times-circle"></i>
-                    </button>
-                  )}
+                  <button
+                    onClick={() => {
+                      setAgentSearchQuery(agentLocalSearchQuery);
+                      setCurrentPageAgents(1);
+                    }}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-xl text-sm font-bold shadow-md transition-all active:scale-95"
+                  >
+                    SEARCH
+                  </button>
                 </div>
               </div>
 
@@ -2212,6 +2659,9 @@ const Superadmin = () => {
                           onClick={() => requestSort('register_date')}
                         >
                           Register Date {getSortIcon('register_date')}
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-bold text-black uppercase tracking-wider">
+                          Photo
                         </th>
                         <th
                           className="px-6 py-3 text-left text-xs font-bold text-black uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors select-none"
@@ -2254,7 +2704,23 @@ const Superadmin = () => {
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                               {agent.register_date ? new Date(agent.register_date).toLocaleDateString('en-GB') : 'N/A'}
                             </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 hover:text-indigo-600">{agent.name}</td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className="h-10 w-10 flex-shrink-0">
+                                {agent.profile_photo ? (
+                                  <img
+                                    className="h-10 w-10 rounded-full object-cover border border-gray-200 shadow-sm"
+                                    src={agent.profile_photo.startsWith('http') || agent.profile_photo.startsWith('blob:') ? agent.profile_photo : `/api/uploads/${agent.profile_photo.startsWith('/') ? agent.profile_photo.slice(1) : agent.profile_photo}`}
+                                    alt=""
+                                    onError={(e) => { e.target.src = 'https://via.placeholder.com/40?text=Agent'; }}
+                                  />
+                                ) : (
+                                  <div className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-400 border border-gray-200">
+                                    <i className="fas fa-user text-lg"></i>
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 hover:text-indigo-600">{(agent.name).slice(0, 10)}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 font-medium">{agent.mobile_no}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 font-medium">{agent.mail_id}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 font-medium">
@@ -2276,13 +2742,6 @@ const Superadmin = () => {
                                 className="bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white px-4 py-2 rounded-xl font-bold border-indigo-600 border transition-all active:scale-95 text-xs shadow-sm shadow-indigo-100/50 mr-4"
                               >
                                 Action
-                              </button>
-
-                              <button
-                                onClick={() => handleManageAgentPermissions(agent)}
-                                className="bg-green-50 text-green-600 hover:bg-green-600 hover:text-white px-4 py-2 rounded-xl font-bold border-green-600 border transition-all active:scale-95 text-xs shadow-sm shadow-green-100/50"
-                              >
-                                Permissions
                               </button>
                             </td>
                           </tr>
@@ -2387,8 +2846,19 @@ const Superadmin = () => {
                     Subadmin Details: {selectedSubadminForView.username}
                   </h3>
                   <div className="mt-4 px-4 pt-5 pb-4 sm:p-6 sm:pb-4 space-y-4">
-                    <p><strong>Username:</strong> {selectedSubadminForView.username}</p>
-                    <p><strong>Status:</strong> <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedSubadminForView.issubadmin ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>{selectedSubadminForView.issubadmin ? 'Active' : 'Inactive'}</span></p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <p><strong>Username:</strong> {selectedSubadminForView.username}</p>
+                      <p><strong>Status:</strong> <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedSubadminForView.issubadmin ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>{selectedSubadminForView.issubadmin ? 'Active' : 'Inactive'}</span></p>
+                      <p><strong>Name:</strong> {selectedSubadminForView.name || 'N/A'}</p>
+                      <p><strong>Father's Name:</strong> {selectedSubadminForView.father_name || 'N/A'}</p>
+                      <p><strong>Mobile No:</strong> {selectedSubadminForView.mobile_no || 'N/A'}</p>
+                      <p><strong>Alternate Mobile:</strong> {selectedSubadminForView.alternate_mobile_no || 'N/A'}</p>
+                      <p><strong>Created At:</strong> {selectedSubadminForView.created_at ? new Date(selectedSubadminForView.created_at).toLocaleString('en-GB') : 'N/A'}</p>
+                    </div>
+                    <div>
+                      <strong>Address:</strong>
+                      <p className="mt-1 text-sm text-gray-600 bg-gray-50 p-3 rounded-lg border border-gray-100">{selectedSubadminForView.address || 'N/A'}</p>
+                    </div>
 
                     <div>
                       <strong>Permissions:</strong>
@@ -2445,7 +2915,7 @@ const Superadmin = () => {
                             }}
                             className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 md:text-md text-sm"
                           >
-                            Edit Profile
+                            Edit
                           </button>
                           <button
                             onClick={async () => {
@@ -2480,7 +2950,7 @@ const Superadmin = () => {
                           >
                             Duplicate
                           </button>
-                          <button
+                          {/* <button
                             onClick={async () => {
                               try {
                                 const passwordData = await getSubadminPassword(selectedSubadminForView.id);
@@ -2497,7 +2967,7 @@ const Superadmin = () => {
                             className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-blue-50 text-base font-medium text-blue-700 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 md:text-md text-sm"
                           >
                             View Password
-                          </button>
+                          </button> */}
                           <button
                             onClick={() => {
                               setSelectedSubadmin(selectedSubadminForView);
@@ -2651,26 +3121,47 @@ const Superadmin = () => {
           <div className="px-4 py-5 sm:p-6">
             <div className="sticky top-16 bg-white z-20 py-4 -mx-4 px-4 sm:-mx-6 sm:px-6 shadow-sm flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
               <h3 className="text-lg leading-6 font-medium text-gray-900">All Subadmins</h3>
-              <div className="flex-1 max-w-sm">
-                <div className="relative">
-                  <input
-                    type="text"
-                    className="w-full px-4 py-2 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all pl-10 text-sm font-medium"
-                    placeholder="Search subadmins..."
-                    value={localSearchQuery}
-                    onChange={(e) => setLocalSearchQuery(e.target.value)}
-                  />
-                  <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-                    <i className="fas fa-search"></i>
+              <div className="flex-1 max-w-md">
+                <div className="relative flex gap-2">
+                  <div className="relative flex-1">
+                    <input
+                      type="text"
+                      className="w-full px-4 py-2 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all pl-10 text-sm font-medium"
+                      placeholder="Search subadmins..."
+                      value={subadminLocalSearchQuery}
+                      onChange={(e) => setSubadminLocalSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          setSubadminSearchQuery(subadminLocalSearchQuery);
+                          setCurrentPageSubadmins(1);
+                        }
+                      }}
+                    />
+                    <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                      <i className="fas fa-search"></i>
+                    </div>
+                    {subadminLocalSearchQuery && (
+                      <button
+                        onClick={() => {
+                          setSubadminLocalSearchQuery('');
+                          setSubadminSearchQuery('');
+                          setCurrentPageSubadmins(1);
+                        }}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      >
+                        <i className="fas fa-times-circle"></i>
+                      </button>
+                    )}
                   </div>
-                  {localSearchQuery && (
-                    <button
-                      onClick={() => setLocalSearchQuery('')}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                    >
-                      <i className="fas fa-times-circle"></i>
-                    </button>
-                  )}
+                  <button
+                    onClick={() => {
+                      setSubadminSearchQuery(subadminLocalSearchQuery);
+                      setCurrentPageSubadmins(1);
+                    }}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-xl text-sm font-bold shadow-md transition-all active:scale-95"
+                  >
+                    SEARCH
+                  </button>
                 </div>
               </div>
               <div className='flex'>
@@ -2695,6 +3186,7 @@ const Superadmin = () => {
                 <table className="min-w-full divide-y divide-gray-100">
                   <thead className="bg-gray-50 sticky top-0 z-10 shadow-sm">
                     <tr>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Created At</th>
                       <th
                         className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
                         onClick={() => {
@@ -2707,6 +3199,8 @@ const Superadmin = () => {
                       >
                         Username {subadminSortConfig.key === 'username' ? (subadminSortConfig.direction === 'ascending' ? '▲' : '▼') : '⇅'}
                       </th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Name</th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Mobile</th>
                       <th
                         className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
                         onClick={() => {
@@ -2725,8 +3219,8 @@ const Superadmin = () => {
                   <tbody className="bg-white divide-y divide-gray-100">
                     {subadmins
                       .filter(s => {
-                        const lowL = localSearchQuery.toLowerCase();
-                        const matchesLocal = !localSearchQuery || (s.username && s.username.toLowerCase().includes(lowL));
+                        const lowL = subadminSearchQuery.toLowerCase();
+                        const matchesLocal = !subadminSearchQuery || (s.username && s.username.toLowerCase().includes(lowL));
                         return matchesLocal;
                       })
                       .sort((a, b) => {
@@ -2747,8 +3241,11 @@ const Superadmin = () => {
                       })
                       .slice((currentPageSubadmins - 1) * 10, currentPageSubadmins * 10)
                       .map((subadmin) => (
-                        <tr key={subadmin.id} className='hover:bg-gray-100 transition-all  cursor-pointer ease-in-out duration-300'>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{subadmin.username}</td>
+                        <tr key={subadmin.id} className='hover:bg-gray-100 transition-all cursor-pointer ease-in-out duration-300'>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">{subadmin.created_at ? new Date(subadmin.created_at).toLocaleDateString('en-GB') : 'N/A'}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">{subadmin.username}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{subadmin.name || 'N/A'}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">{subadmin.mobile_no || 'N/A'}</td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${subadmin.issubadmin ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
                               {subadmin.issubadmin ? 'Active' : 'Inactive'}
@@ -2781,10 +3278,10 @@ const Superadmin = () => {
                   </button>
                   <button
                     onClick={() => {
-                      const filtered = subadmins.filter(s => !localSearchQuery || (s.username && s.username.toLowerCase().includes(localSearchQuery.toLowerCase())));
+                      const filtered = subadmins.filter(s => !subadminSearchQuery || (s.username && s.username.toLowerCase().includes(subadminSearchQuery.toLowerCase())));
                       setCurrentPageSubadmins(prev => Math.min(prev + 1, Math.ceil(filtered.length / 10)));
                     }}
-                    disabled={currentPageSubadmins === Math.ceil(subadmins.filter(s => !localSearchQuery || (s.username && s.username.toLowerCase().includes(localSearchQuery.toLowerCase()))).length / 10)}
+                    disabled={currentPageSubadmins === Math.ceil(subadmins.filter(s => !subadminSearchQuery || (s.username && s.username.toLowerCase().includes(subadminSearchQuery.toLowerCase()))).length / 10)}
                     className="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-200 text-sm font-bold rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all active:scale-95 shadow-sm"
                   >
                     Next
@@ -2794,8 +3291,8 @@ const Superadmin = () => {
                 <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
                   <div>
                     <p className="text-sm text-gray-500 font-medium">
-                      Showing <span className="font-bold text-gray-900">{(currentPageSubadmins - 1) * 10 + 1}</span> to <span className="font-bold text-gray-900">{Math.min(currentPageSubadmins * 10, subadmins.filter(s => !localSearchQuery || (s.username && s.username.toLowerCase().includes(localSearchQuery.toLowerCase()))).length)}</span> of{' '}
-                      <span className="font-bold text-gray-900">{subadmins.filter(s => !localSearchQuery || (s.username && s.username.toLowerCase().includes(localSearchQuery.toLowerCase()))).length}</span> results
+                      Showing <span className="font-bold text-gray-900">{(currentPageSubadmins - 1) * 10 + 1}</span> to <span className="font-bold text-gray-900">{Math.min(currentPageSubadmins * 10, subadmins.filter(s => !subadminSearchQuery || (s.username && s.username.toLowerCase().includes(subadminSearchQuery.toLowerCase()))).length)}</span> of{' '}
+                      <span className="font-bold text-gray-900">{subadmins.filter(s => !subadminSearchQuery || (s.username && s.username.toLowerCase().includes(subadminSearchQuery.toLowerCase()))).length}</span> results
                     </p>
                   </div>
                   <div>
@@ -2809,7 +3306,7 @@ const Superadmin = () => {
                         <i className="fas fa-chevron-left"></i>
                       </button>
 
-                      {getPaginationRange(currentPageSubadmins, Math.ceil(subadmins.filter(s => !localSearchQuery || (s.username && s.username.toLowerCase().includes(localSearchQuery.toLowerCase()))).length / 10)).map((page, index) => (
+                      {getPaginationRange(currentPageSubadmins, Math.ceil(subadmins.filter(s => !subadminSearchQuery || (s.username && s.username.toLowerCase().includes(subadminSearchQuery.toLowerCase()))).length / 10)).map((page, index) => (
                         <button
                           key={index}
                           onClick={() => typeof page === 'number' && setCurrentPageSubadmins(page)}
@@ -2826,10 +3323,10 @@ const Superadmin = () => {
 
                       <button
                         onClick={() => {
-                          const filtered = subadmins.filter(s => !localSearchQuery || (s.username && s.username.toLowerCase().includes(localSearchQuery.toLowerCase())));
+                          const filtered = subadmins.filter(s => !subadminSearchQuery || (s.username && s.username.toLowerCase().includes(subadminSearchQuery.toLowerCase())));
                           setCurrentPageSubadmins(prev => Math.min(prev + 1, Math.ceil(filtered.length / 10)));
                         }}
-                        disabled={currentPageSubadmins === Math.ceil(subadmins.filter(s => !localSearchQuery || (s.username && s.username.toLowerCase().includes(localSearchQuery.toLowerCase()))).length / 10)}
+                        disabled={currentPageSubadmins === Math.ceil(subadmins.filter(s => !subadminSearchQuery || (s.username && s.username.toLowerCase().includes(subadminSearchQuery.toLowerCase()))).length / 10)}
                         className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 hover:border-indigo-300 hover:text-indigo-600 disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
                       >
                         <span className="sr-only">Next</span>
@@ -2925,7 +3422,7 @@ const Superadmin = () => {
                           }}
                           className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:text-sm"
                         >
-                          Edit Profile
+                          Edit
                         </button>
                         <button
                           onClick={() => {
@@ -3036,27 +3533,41 @@ const Superadmin = () => {
           <div className="px-4 py-5 sm:p-6">
             <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
               <h3 className="text-lg leading-6 font-medium text-gray-900">All Charted Accountants</h3>
-              <div className="flex-1 max-w-sm">
-                <div className="relative">
+              <div className="flex-1 max-w-sm flex gap-2">
+                <div className="relative flex-1">
                   <input
                     type="text"
                     className="w-full px-4 py-2 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-purple-500 outline-none transition-all pl-10 text-sm font-medium"
                     placeholder="Search CAs..."
-                    value={localSearchQuery}
-                    onChange={(e) => setLocalSearchQuery(e.target.value)}
+                    value={caLocalSearchQuery}
+                    onChange={(e) => setCaLocalSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        setCaSearchQuery(caLocalSearchQuery);
+                      }
+                    }}
                   />
                   <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
                     <i className="fas fa-search"></i>
                   </div>
-                  {localSearchQuery && (
+                  {caLocalSearchQuery && (
                     <button
-                      onClick={() => setLocalSearchQuery('')}
+                      onClick={() => {
+                        setCaLocalSearchQuery('');
+                        setCaSearchQuery('');
+                      }}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                     >
                       <i className="fas fa-times-circle"></i>
                     </button>
                   )}
                 </div>
+                <button
+                  onClick={() => setCaSearchQuery(caLocalSearchQuery)}
+                  className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-md transition-all active:scale-95"
+                >
+                  SEARCH
+                </button>
               </div>
               <button
                 onClick={openCreateCAModal}
@@ -3078,6 +3589,18 @@ const Superadmin = () => {
                 <table className="min-w-full divide-y divide-gray-100">
                   <thead className="bg-gray-50 sticky top-0 z-10 shadow-sm">
                     <tr>
+                      <th
+                        className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
+                        onClick={() => {
+                          let direction = 'ascending';
+                          if (caSortConfig.key === 'created_at' && caSortConfig.direction === 'ascending') {
+                            direction = 'descending';
+                          }
+                          setCaSortConfig({ key: 'created_at', direction });
+                        }}
+                      >
+                        Created At {caSortConfig.key === 'created_at' ? (caSortConfig.direction === 'ascending' ? '▲' : '▼') : '⇅'}
+                      </th>
                       <th
                         className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
                         onClick={() => {
@@ -3106,6 +3629,30 @@ const Superadmin = () => {
                         className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
                         onClick={() => {
                           let direction = 'ascending';
+                          if (caSortConfig.key === 'email' && caSortConfig.direction === 'ascending') {
+                            direction = 'descending';
+                          }
+                          setCaSortConfig({ key: 'email', direction });
+                        }}
+                      >
+                        Email {caSortConfig.key === 'email' ? (caSortConfig.direction === 'ascending' ? '▲' : '▼') : '⇅'}
+                      </th>
+                      <th
+                        className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
+                        onClick={() => {
+                          let direction = 'ascending';
+                          if (caSortConfig.key === 'mobile_no' && caSortConfig.direction === 'ascending') {
+                            direction = 'descending';
+                          }
+                          setCaSortConfig({ key: 'mobile_no', direction });
+                        }}
+                      >
+                        Mobile {caSortConfig.key === 'mobile_no' ? (caSortConfig.direction === 'ascending' ? '▲' : '▼') : '⇅'}
+                      </th>
+                      <th
+                        className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100 select-none"
+                        onClick={() => {
+                          let direction = 'ascending';
                           if (caSortConfig.key === 'isca' && caSortConfig.direction === 'ascending') {
                             direction = 'descending';
                           }
@@ -3120,10 +3667,12 @@ const Superadmin = () => {
                   <tbody className="bg-white divide-y divide-gray-50">
                     {cas
                       .filter(ca => {
-                        const lowL = localSearchQuery.toLowerCase();
-                        const matchesLocal = !localSearchQuery ||
+                        const lowL = caSearchQuery.toLowerCase();
+                        const matchesLocal = !caSearchQuery ||
                           (ca.name && ca.name.toLowerCase().includes(lowL)) ||
-                          (ca.username && ca.username.toLowerCase().includes(lowL));
+                          (ca.username && ca.username.toLowerCase().includes(lowL)) ||
+                          (ca.email && ca.email.toLowerCase().includes(lowL)) ||
+                          (ca.mobile_no && ca.mobile_no.toLowerCase().includes(lowL));
                         return matchesLocal;
                       })
                       .sort((a, b) => {
@@ -3144,20 +3693,45 @@ const Superadmin = () => {
                       })
                       .map((ca) => (
                         <tr key={ca.id} className='hover:bg-gray-100 transition-all cursor-pointer ease-in-out duration-300'>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{ca.name}</td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{ca.username}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 italic">
+                            {ca.created_at ? new Date(ca.created_at).toLocaleDateString() : 'N/A'}</td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <div className="flex flex-col">
+                              <span className="text-sm font-bold text-gray-900">{ca.name}</span>
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 font-medium">{ca.username}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 font-medium">{ca.email}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600 font-medium">{ca.mobile_no || 'N/A'}</td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${ca.isca ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
                               {ca.isca ? 'Active' : 'Inactive'}
                             </span>
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                            <button
-                              onClick={() => handleViewCA(ca)}
-                              className="bg-indigo-50 text-indigo-600 border border-indigo-600 hover:bg-indigo-600 hover:text-white px-3 py-1 rounded-md text-sm"
-                            >
-                              View
-                            </button>
+                          <td className="px-6 py-4 whitespace-nowrap text-center text-sm font-medium">
+                            <div className="flex justify-center gap-2">
+                              <button
+                                onClick={() => handleViewCA(ca)}
+                                className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors group"
+                                title="View Details"
+                              >
+                                <i className="fas fa-eye group-hover:scale-110"></i>
+                              </button>
+                              <button
+                                onClick={() => handleEditCA(ca)}
+                                className="p-2 text-amber-600 hover:bg-amber-50 rounded-lg transition-colors group"
+                                title="Edit CA"
+                              >
+                                <i className="fas fa-edit group-hover:scale-110"></i>
+                              </button>
+                              <button
+                                onClick={() => handleToggleCAStatus(ca.id)}
+                                className={`p-2 rounded-lg transition-colors group ${ca.isca ? 'text-red-600 hover:bg-red-50' : 'text-green-600 hover:bg-green-50'}`}
+                                title={ca.isca ? "Deactivate CA" : "Activate CA"}
+                              >
+                                <i className={`fas ${ca.isca ? 'fa-user-slash' : 'fa-user-check'} group-hover:scale-110`}></i>
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -3182,16 +3756,43 @@ const Superadmin = () => {
   };
 
   const renderCustomers = () => {
-    const filteredCustomers = customers.filter(c => {
-      const l = localSearchQuery.toLowerCase();
+    const primeCount = customers.filter(c => c.customer_type === 'PRIME').length;
+    const nonPrimeCount = customers.filter(c => c.customer_type === 'NON PRIME' || c.customer_type === "").length;
 
-      const matchesLocal = !localSearchQuery ||
+    const filteredCustomers = customers.filter(c => {
+      const matchesFilter = customerFilter === 'all' ||
+        (customerFilter === 'PRIME' && c.customer_type === 'PRIME') ||
+        (customerFilter === 'NON PRIME' && (c.customer_type === 'NON PRIME' || c.customer_type === '' || !c.customer_type));
+      const l = customerSearchQuery.toLowerCase();
+
+      const matchesDate = (() => {
+        if (!customerStartDate && !customerEndDate) return true;
+        if (!c.apply_date) return false;
+        const applyDate = new Date(c.apply_date);
+        applyDate.setHours(0, 0, 0, 0);
+
+        if (customerStartDate) {
+          const start = new Date(customerStartDate);
+          start.setHours(0, 0, 0, 0);
+          if (applyDate < start) return false;
+        }
+
+        if (customerEndDate) {
+          const end = new Date(customerEndDate);
+          end.setHours(23, 59, 59, 999);
+          if (applyDate > end) return false;
+        }
+
+        return true;
+      })();
+
+      const matchesLocal = !customerSearchQuery ||
         (c.name && c.name.toLowerCase().includes(l)) ||
         (c.mail_id && c.mail_id.toLowerCase().includes(l)) ||
         (c.mobile_no && c.mobile_no.toString().includes(l)) ||
         (c.pan_number && c.pan_number.toLowerCase().includes(l));
 
-      return matchesLocal;
+      return matchesFilter && matchesLocal && matchesDate;
     });
 
     const sortedCustomers = [...filteredCustomers].sort((a, b) => {
@@ -3221,9 +3822,9 @@ const Superadmin = () => {
 
     const getSortIcon = (name) => {
       if (customerSortConfig.key === name) {
-        return customerSortConfig.direction === 'ascending' ? <span className="ml-1 text-blue-600">▲</span> : <span className="ml-1 text-blue-600">▼</span>;
+        return customerSortConfig.direction === 'ascending' ? <span className="ml-1">▲</span> : <span className="ml-1">▼</span>;
       }
-      return <span className="ml-1 text-gray-300 group-hover:text-gray-400">⇅</span>;
+      return <span className="ml-1 text-gray-300">⇅</span>;
     };
 
     return (
@@ -3231,28 +3832,141 @@ const Superadmin = () => {
         <div className="px-4 sm:px-0">
           <div className="bg-white shadow rounded-lg">
             <div className="px-4 py-5 sm:p-6">
-              <div className="sticky top-16 bg-white z-20 py-4 -mx-4 px-4 sm:-mx-6 sm:px-6 shadow-sm flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
-                <h3 className="text-lg leading-6 font-medium text-gray-900">All Customers</h3>
-                <div className="flex-1 max-w-sm">
-                  <div className="relative">
-                    <input
-                      type="text"
-                      className="w-full px-4 py-2 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500 outline-none transition-all pl-10 text-sm font-medium"
-                      placeholder="Search customers..."
-                      value={localSearchQuery}
-                      onChange={(e) => setLocalSearchQuery(e.target.value)}
-                    />
-                    <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-                      <i className="fas fa-search"></i>
-                    </div>
-                    {localSearchQuery && (
+              <div className="sticky top-16 bg-white z-20 py-4 -mx-4 px-4 sm:-mx-6 sm:px-6 shadow-sm flex flex-col mb-6 gap-4">
+                <div className="flex flex-col md:flex-row justify-between items-center gap-4">
+                  <h3 className="text-lg leading-6 font-medium text-gray-900 border-l-4 border-blue-600 pl-3">All Customers</h3>
+                  <div className="flex-1 max-w-md">
+                    <div className="relative flex gap-2">
+                      <div className="relative flex-1">
+                        <input
+                          type="text"
+                          className="w-full px-4 py-2 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-blue-500 outline-none transition-all pl-10 text-sm font-medium"
+                          placeholder="Search customers..."
+                          value={customerLocalSearchQuery}
+                          onChange={(e) => setCustomerLocalSearchQuery(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              setCustomerSearchQuery(customerLocalSearchQuery);
+                              setCurrentPageCustomers(1);
+                            }
+                          }}
+                        />
+                        <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                          <i className="fas fa-search"></i>
+                        </div>
+                        {customerLocalSearchQuery && (
+                          <button
+                            onClick={() => {
+                              setCustomerLocalSearchQuery('');
+                              setCustomerSearchQuery('');
+                              setCurrentPageCustomers(1);
+                            }}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                          >
+                            <i className="fas fa-times-circle"></i>
+                          </button>
+                        )}
+                      </div>
                       <button
-                        onClick={() => setLocalSearchQuery('')}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                        onClick={() => {
+                          setCustomerSearchQuery(customerLocalSearchQuery);
+                          setCurrentPageCustomers(1);
+                        }}
+                        className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-xl text-sm font-bold shadow-md transition-all active:scale-95"
                       >
-                        <i className="fas fa-times-circle"></i>
+                        SEARCH
                       </button>
-                    )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col md:flex-row items-end gap-4 p-4 bg-gray-50 rounded-xl border border-gray-100">
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">From Date</label>
+                    <input
+                      type="date"
+                      className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                      value={customerStartDate}
+                      onChange={(e) => {
+                        setCustomerStartDate(e.target.value);
+                        setCurrentPageCustomers(1);
+                      }}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[10px] font-black text-gray-400 uppercase tracking-widest">To Date</label>
+                    <input
+                      type="date"
+                      className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                      value={customerEndDate}
+                      onChange={(e) => {
+                        setCustomerEndDate(e.target.value);
+                        setCurrentPageCustomers(1);
+                      }}
+                    />
+                  </div>
+                  <button
+                    onClick={() => {
+                      setCustomerStartDate('');
+                      setCustomerEndDate('');
+                      setCurrentPageCustomers(1);
+                    }}
+                    className="px-4 py-2 bg-white border border-gray-200 text-gray-500 rounded-lg text-xs font-bold hover:bg-gray-100 hover:text-gray-700 transition-all active:scale-95 shadow-sm mb-0.5"
+                  >
+                    Clear Dates
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-3">
+                  <div
+                    role="button"
+                    onClick={() => {
+                      setCustomerFilter('all');
+                      setCurrentPageCustomers(1);
+                    }}
+                    className={`flex items-center px-4 py-2 gap-3 rounded-xl shadow-sm cursor-pointer transition-all duration-300 hover:-translate-y-1 ${customerFilter === 'all'
+                      ? 'bg-blue-600 text-white ring-2 ring-offset-2 ring-blue-400 shadow-blue-200'
+                      : 'bg-gray-50 text-gray-700 hover:bg-gray-100'
+                      }`}
+                  >
+                    <div className="text-xs font-bold uppercase tracking-wider opacity-80 text-nowrap">Total Customers</div>
+                    <div className="text-xl font-black">{customers.length}</div>
+                  </div>
+
+                  <div
+                    role="button"
+                    onClick={() => {
+                      setCustomerFilter('PRIME');
+                      setCurrentPageCustomers(1);
+                    }}
+                    className={`flex items-center px-4 py-2 gap-3 rounded-xl shadow-sm cursor-pointer transition-all duration-300 hover:-translate-y-1 ${customerFilter === 'PRIME'
+                      ? 'bg-amber-500 text-white ring-2 ring-offset-2 ring-amber-300 shadow-amber-200'
+                      : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                      }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <i className="fas fa-crown text-xs"></i>
+                      <div className="text-xs font-bold uppercase tracking-wider opacity-80 text-nowrap">Prime</div>
+                    </div>
+                    <div className="text-xl font-black">{primeCount}</div>
+                  </div>
+
+                  <div
+                    role="button"
+                    onClick={() => {
+                      setCustomerFilter('NON PRIME');
+                      setCurrentPageCustomers(1);
+                    }}
+                    className={`flex items-center px-4 py-2 gap-3 rounded-xl shadow-sm cursor-pointer transition-all duration-300 hover:-translate-y-1 ${customerFilter === 'NON PRIME'
+                      ? 'bg-purple-600 text-white ring-2 ring-offset-2 ring-purple-400 shadow-purple-200'
+                      : 'bg-purple-50 text-purple-700 hover:bg-purple-100'
+                      }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <i className="fas fa-user text-xs"></i>
+                      <div className="text-xs font-bold uppercase tracking-wider opacity-80 text-nowrap">Non-Prime</div>
+                    </div>
+                    <div className="text-xl font-black">{nonPrimeCount}</div>
                   </div>
                 </div>
               </div>
@@ -3271,6 +3985,14 @@ const Superadmin = () => {
                         <tr>
                           <th
                             className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer group hover:bg-gray-100 select-none transition-colors"
+                            onClick={() => requestSort('apply_date')}
+                          >
+                            <div className="flex items-center">
+                              Created At {getSortIcon('apply_date')}
+                            </div>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer group hover:bg-gray-100 select-none transition-colors"
                             onClick={() => requestSort('name')}
                           >
                             <div className="flex items-center">
@@ -3283,6 +4005,14 @@ const Superadmin = () => {
                           >
                             <div className="flex items-center">
                               Mobile {getSortIcon('mobile_no')}
+                            </div>
+                          </th>
+                          <th
+                            className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider cursor-pointer group hover:bg-gray-100 select-none transition-colors"
+                            onClick={() => requestSort('pan_number')}
+                          >
+                            <div className="flex items-center">
+                              Pan Number {getSortIcon('pan_number')}
                             </div>
                           </th>
                           <th
@@ -3309,8 +4039,12 @@ const Superadmin = () => {
                           .slice((currentPageCustomers - 1) * 10, currentPageCustomers * 10)
                           .map((customer) => (
                             <tr key={customer.id} className='hover:bg-gray-50 transition-all  cursor-pointer ease-in-out duration-300'>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                                {customer.apply_date ? new Date(customer.apply_date).toLocaleDateString('en-GB') : 'N/A'}
+                              </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{customer.name?.length > 10 ? customer.name.substring(0, 10) + '...' : customer.name}</td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mobile_no}</td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.pan_number}</td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{customer.mail_id}</td>
                               <td className="px-6 py-4 whitespace-nowrap">
                                 <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
@@ -3422,9 +4156,9 @@ const Superadmin = () => {
     <Ratecard />
   );
 
-  const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8'];
 
   const renderPayments = () => {
+
     const requestSort = (key) => {
       let direction = 'ascending';
       if (paymentSortConfig.key === key && paymentSortConfig.direction === 'ascending') {
@@ -3998,21 +4732,65 @@ const Superadmin = () => {
     }
   };
 
-  const handleUpdateCustomerFormField = async (fieldId, settings) => {
+  const handleUpdateCustomerFormField = (fieldId, settings) => {
+    setCustomerFormFields(prev => prev.map(field =>
+      field.id === fieldId ? { ...field, ...settings } : field
+    ));
+  };
+
+  const handleBulkUpdateCustomerFormFields = (type, checked) => {
+    const hiddenFields = ['profile_photo', 'password'];
+    setCustomerFormFields(prev => prev.map(field => {
+      // Only update fields NOT in the hidden list
+      if (!hiddenFields.includes(field.field_name)) {
+        return { ...field, [type]: checked };
+      }
+      return field;
+    }));
+  };
+
+  const handleCancelCustomerFormFields = () => {
+    setCustomerFormFields(JSON.parse(JSON.stringify(originalCustomerFormFields)));
+  };
+
+  const handleSaveCustomerFormFields = async () => {
     try {
-      // Ensure boolean values are sent as booleans
-      const booleanSettings = {
-        is_required: Boolean(settings.is_required),
-        is_recommended: Boolean(settings.is_recommended)
-      };
-      await updateCustomerFormField(fieldId, booleanSettings);
-      // Refresh customer form fields
-      const customerFormFieldsData = await getCustomerFormFields();
-      setCustomerFormFields(customerFormFieldsData);
-      alert('Field settings updated successfully');
+      setLoading(true);
+      // Find what changed
+      const changedFields = customerFormFields.filter(field => {
+        const original = originalCustomerFormFields.find(o => o.id === field.id);
+        return original && (original.is_required !== field.is_required || original.is_recommended !== field.is_recommended);
+      });
+
+      if (changedFields.length === 0) {
+        Swal.fire('No changes detected', '', 'info');
+        return;
+      }
+
+      const updates = changedFields.map(field =>
+        updateCustomerFormField(field.id, {
+          is_required: field.is_required,
+          is_recommended: field.is_recommended
+        })
+      );
+
+      await Promise.all(updates);
+
+      // Update original state after successful save
+      setOriginalCustomerFormFields(JSON.parse(JSON.stringify(customerFormFields)));
+
+      Swal.fire({
+        icon: 'success',
+        title: 'Saved!',
+        text: 'Customer form fields updated successfully.',
+        timer: 2000,
+        showConfirmButton: false
+      });
     } catch (error) {
-      console.error('Error updating customer form field:', error);
-      alert('Failed to update field settings');
+      console.error('Error saving customer form fields:', error);
+      Swal.fire('Error', 'Failed to save changes. Please try again.', 'error');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -4021,7 +4799,25 @@ const Superadmin = () => {
       <div className="px-4 sm:px-0">
         <div className="bg-white shadow rounded-lg">
           <div className="px-4 py-5 sm:p-6">
-            <h3 className="text-lg leading-6 font-medium text-gray-900 mb-4">Customer Form Fields</h3>
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-lg leading-6 font-medium text-gray-900">Customer Form Fields</h3>
+              {JSON.stringify(customerFormFields) !== JSON.stringify(originalCustomerFormFields) && (
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleCancelCustomerFormFields}
+                    className="px-4 py-2 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 transition-colors font-medium text-sm"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSaveCustomerFormFields}
+                    className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition-all font-medium text-sm shadow-sm active:scale-95"
+                  >
+                    Submit Changes
+                  </button>
+                </div>
+              )}
+            </div>
             {loading ? (
               <p>Loading customer form fields...</p>
             ) : customerFormFields.length === 0 ? (
@@ -4033,37 +4829,67 @@ const Superadmin = () => {
                     <tr>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Label</th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Required</th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Recommended</th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={
+                              customerFormFields.filter(f => !['profile_photo', 'password'].includes(f.field_name)).length > 0 &&
+                              customerFormFields.filter(f => !['profile_photo', 'password'].includes(f.field_name)).every(f => f.is_required)
+                            }
+                            onChange={(e) => handleBulkUpdateCustomerFormFields('is_required', e.target.checked)}
+                            className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded cursor-pointer"
+                            title="Select All Required"
+                          />
+                          <span>Show</span>
+                        </div>
+                      </th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={
+                              customerFormFields.filter(f => !['profile_photo', 'password'].includes(f.field_name)).length > 0 &&
+                              customerFormFields.filter(f => !['profile_photo', 'password'].includes(f.field_name)).every(f => f.is_recommended)
+                            }
+                            onChange={(e) => handleBulkUpdateCustomerFormFields('is_recommended', e.target.checked)}
+                            className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded cursor-pointer"
+                            title="Select All Recommended"
+                          />
+                          <span>Mandatory</span>
+                        </div>
+                      </th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
-                    {customerFormFields.map((field) => (
-                      <tr key={field.id}>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{field.field_label}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{field.field_type}</td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <input
-                            type="checkbox"
-                            checked={field.is_required}
-                            onChange={(e) => handleUpdateCustomerFormField(field.id, { is_required: e.target.checked, is_recommended: field.is_recommended })}
-                            className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
-                          />
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <input
-                            type="checkbox"
-                            checked={field.is_recommended}
-                            onChange={(e) => handleUpdateCustomerFormField(field.id, { is_required: field.is_required, is_recommended: e.target.checked })}
-                            className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
-                          />
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                          <span className="text-gray-500">Order: {field.display_order}</span>
-                        </td>
-                      </tr>
-                    ))}
+                    {customerFormFields
+                      .filter(field => !['profile_photo', 'password'].includes(field.field_name))
+                      .map((field) => (
+                        <tr key={field.id}>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{field.field_label}</td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{field.field_type}</td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <input
+                              type="checkbox"
+                              checked={field.is_required}
+                              onChange={(e) => handleUpdateCustomerFormField(field.id, { is_required: e.target.checked, is_recommended: field.is_recommended })}
+                              className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                            />
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <input
+                              type="checkbox"
+                              checked={field.is_recommended}
+                              onChange={(e) => handleUpdateCustomerFormField(field.id, { is_required: field.is_required, is_recommended: e.target.checked })}
+                              className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                            />
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                            <span className="text-gray-500">Order: {field.display_order}</span>
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
@@ -4082,6 +4908,9 @@ const Superadmin = () => {
       // Refresh ITRs list
       const itrsData = await getITRs();
       setItrs(itrsData);
+      if (selectedITR && selectedITR.id === itrId) {
+        refreshSelectedITR();
+      }
     } catch (error) {
       console.error('Error assigning CA:', error);
       alert('Failed to assign CA');
@@ -4186,28 +5015,212 @@ const Superadmin = () => {
       account_number: itr.account_number || '',
       bank_name: itr.bank_name || '',
       ifsc_code: itr.ifsc_code || '',
-      tds_details: itr.tds_details || '',
+      tds_amount: itr.tds_amount || '',
       itr_password: itr.itr_password || '',
       asst_year: itr.asst_year || '',
       mobile_no_adhar_registered: itr.mobile_no_adhar_registered || '',
+      income_slab: itr.income_slab || '',
+      income_type: itr.income_type || '',
+      filling_type: itr.filling_type || '',
+      last_ay_income: itr.last_ay_income || '',
+      customer_type: itr.customer_type || '',
       // Add other fields as necessary
     });
   };
 
+  // Variables already declared at the top component level
+
   const handleCancelEditITR = () => {
     setIsEditingITR(false);
-    setItrEditForm({});
+    setItrEditForm({ ...selectedITR });
+    setItrEditErrors({});
+  };
+
+  const isEighteenOrOlder = (dobString) => {
+    if (!dobString) return false;
+    const today = new Date();
+    const birthDate = new Date(dobString);
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const monthDiff = today.getMonth() - birthDate.getMonth();
+    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+      age--;
+    }
+    return age >= 18;
+  };
+
+  const triggerItrValidationPopup = (message) => {
+    setItrValidationMessage(message);
+    setShowItrValidationPopup(true);
+    setTimeout(() => {
+      setShowItrValidationPopup(false);
+    }, 4000);
+  };
+
+  const validateItrField = (name, value) => {
+    let error = '';
+    const valStr = typeof value === 'string' ? value : String(value || '');
+
+    switch (name) {
+      case 'name':
+        if (!valStr.trim()) error = 'Name is required';
+        else if (valStr.trim().length < 3 || valStr.trim().length > 50) error = 'Name must be between 3 and 50 characters';
+        else if (!/^[A-Za-z\s]+$/.test(valStr)) error = 'Name can only contain alphabets and spaces';
+        break;
+      case 'father_name':
+        if (!valStr.trim()) error = "Father's name is required";
+        else if (valStr.trim().length < 3 || valStr.trim().length > 50) error = "Father's name must be between 3 and 50 characters";
+        else if (!/^[A-Za-z\s]+$/.test(valStr)) error = "Father's name can only contain alphabets and spaces";
+        break;
+      case 'mobile_no':
+        if (!valStr.trim()) error = 'Mobile number is required';
+        else if (!/^\d{10}$/.test(valStr)) error = 'Mobile number must be exactly 10 digits';
+        break;
+      case 'mail_id':
+        if (!valStr.trim()) error = 'Email ID is required';
+        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(valStr)) error = 'Invalid email format (must include @ and .)';
+        break;
+      case 'itr_password':
+        if (!valStr) error = 'Password is required';
+        else if (valStr.length < 6) error = 'Password must be at least 6 characters';
+        break;
+      case 'pan_number':
+        if (!valStr) error = 'PAN Number is required';
+        else if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(valStr)) error = 'Invalid PAN format (e.g., ABCDE1234F)';
+        break;
+      case 'adhar_number':
+        if (!valStr) error = 'Aadhaar Number is required';
+        else if (!/^\d{12}$/.test(valStr)) error = 'Aadhaar Number must be exactly 12 digits';
+        break;
+      case 'account_number':
+        if (!valStr) error = 'Account Number is required';
+        else if (!/^\d{8, 25}$/.test(valStr)) error = 'Account Number must be between 8 and 25 digits';
+        break;
+      case 'ifsc_code':
+        if (!valStr) error = 'IFSC Code is required';
+        else if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(valStr)) error = 'Invalid IFSC Code format';
+        break;
+      case 'bank_name':
+        if (!valStr) error = 'Bank name is required';
+        else if (!/^[A-Z\s]{3, 30}$/.test(valStr)) error = 'Bank name must be 3-30 uppercase letters';
+        break;
+      case 'dob':
+        if (!valStr) error = 'Date of birth is required';
+        else if (!isEighteenOrOlder(valStr)) error = 'Age must be 18 years or older';
+        else if (new Date(valStr).getFullYear() < 1920) error = 'Year of birth must be 1920 or later';
+        break;
+      case 'asst_year':
+        if (!valStr) error = 'Assessment Year is required';
+        break;
+      case 'tds_amount':
+        if (valStr && (parseFloat(valStr) < 0 || parseFloat(valStr) > 1000)) error = 'TDS amount must be between 0 and 1000';
+        break;
+      case 'last_ay_income':
+        if (valStr && parseFloat(valStr) < 0) error = 'Last A.Y income cannot be negative';
+        else if (valStr && valStr.length > 10) error = 'Last A.Y income cannot exceed 10 digits';
+        break;
+      case 'income_slab':
+        if (!valStr) error = 'Income slab is required';
+        break;
+      default:
+        break;
+    }
+    return error;
+  };
+
+  const handleItrInputChange = (field, originalValue) => {
+    let value = String(originalValue || '');
+
+    // Input Masking
+    if (field === 'father_name' || field === 'name') {
+      value = value.replace(/[^a-zA-Z\s]/g, '').slice(0, 50);
+    } else if (field === 'pan_number') {
+      value = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    } else if (field === 'ifsc_code') {
+      value = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11);
+    } else if (field === 'adhar_number') {
+      value = value.replace(/[^0-9]/g, '').slice(0, 12);
+    } else if (field === 'mobile_no') {
+      value = value.replace(/[^0-9]/g, '').slice(0, 10);
+    } else if (field === 'account_number') {
+      value = value.replace(/[^0-9]/g, '').slice(0, 25);
+    } else if (field === 'bank_name') {
+      value = value.toUpperCase().replace(/[^A-Z\s]/g, '').slice(0, 30);
+    } else if (field === 'tds_amount') {
+      value = value.replace(/\D/g, '');
+      if (value !== '' && parseInt(value, 10) > 1000) value = '1000';
+    } else if (field === 'last_ay_income') {
+      value = value.replace(/\D/g, '').slice(0, 10);
+    } else if (field === 'tds_details') {
+      // Allow only initial digits and optionally a single decimal followed by digits
+      const match = value.match(/^\d*\.?\d*/);
+      value = match ? match[0] : '';
+    }
+
+    // Real-time PAN format warning
+    if (field === 'pan_number' && value.length === 10) {
+      const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+      if (!panRegex.test(value)) {
+        triggerItrValidationPopup('Invalid PAN format! Must be alphanumeric (e.g., ABCDE1234F).');
+      }
+    }
+
+    if (field === 'dob') {
+      const parts = value.split('-');
+      if (parts[0] && parts[0].length > 4) {
+        parts[0] = parts[0].slice(0, 4);
+        value = parts.join('-');
+      }
+    }
+
+    setItrEditForm({ ...itrEditForm, [field]: value });
+
+    // Real-time validation
+    const error = validateItrField(field, value);
+    setItrEditErrors(prev => ({ ...prev, [field]: error }));
   };
 
   const handleSaveITR = async () => {
     try {
       if (!selectedITR) return;
 
+      const fieldsToValidate = [
+        'father_name', 'dob', 'pan_number', 'adhar_number', 'account_number',
+        'bank_name', 'ifsc_code', 'tds_amount', 'itr_password', 'asst_year',
+        'mobile_no', 'mail_id', 'income_slab', 'income_type', 'filling_type',
+        'last_ay_income', 'customer_type'
+      ];
+
+      const newErrors = {};
+      let firstInvalidField = null;
+
+      fieldsToValidate.forEach(fieldName => {
+        const value = itrEditForm[fieldName];
+        const error = validateItrField(fieldName, value);
+
+        if (error) {
+          newErrors[fieldName] = error;
+          if (!firstInvalidField) firstInvalidField = fieldName;
+        }
+      });
+
+      if (Object.keys(newErrors).length > 0) {
+        setItrEditErrors(prev => ({ ...prev, ...newErrors }));
+        triggerItrValidationPopup('Please fix the highlighted errors before saving.');
+
+        // Scroll to first invalid field
+        if (firstInvalidField) {
+          const el = document.getElementById(`itr-edit-${firstInvalidField}`);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return;
+      }
+
       const updatedITR = await updateITR(selectedITR.id, itrEditForm);
 
       setItrs(itrs.map(i => i.id === selectedITR.id ? { ...i, ...updatedITR } : i));
       setSelectedITR({ ...selectedITR, ...updatedITR });
       setIsEditingITR(false);
+      setItrEditErrors({});
       alert('ITR details updated successfully');
     } catch (error) {
       console.error('Error updating ITR:', error);
@@ -4221,7 +5234,8 @@ const Superadmin = () => {
     const inProgressCount = itrs.filter(i => normalize(i.status).includes('progress')).length;
     const eVerificationCount = itrs.filter(i => normalize(i.status) === 'e-verification').length;
     const rejectedCount = itrs.filter(i => normalize(i.status) === 'rejected').length;
-    const pendingCount = itrs.length - completedCount - inProgressCount - eVerificationCount - rejectedCount;
+    const pendingCount = itrs.filter(i => normalize(i.status) === 'pending').length;
+    // itrs.length - completedCount - inProgressCount - eVerificationCount - rejectedCount;
     const FilledCount = itrs.filter(i => normalize(i.status) === 'filled').length;
 
     const filteredItrs = itrs.filter(itr => {
@@ -4237,16 +5251,22 @@ const Superadmin = () => {
         (itrFilter === 'rejected' && statusLow === 'rejected')
       );
 
-      const l = localSearchQuery.toLowerCase();
+      const l = itrSearchQuery.toLowerCase();
 
-      const matchesLocal = !localSearchQuery || (
+      const matchesLocal = !itrSearchQuery || (
         itr.customer_name?.toLowerCase().includes(l) ||
         itr.pan_number?.toLowerCase().includes(l) ||
         itr.mobile_no?.toString().includes(l) ||
         itr.id?.toString().includes(l)
       );
 
-      return matchesFilter && matchesLocal;
+      const matchesDate = (!itrStartDate || new Date(itr.created_at) >= new Date(itrStartDate)) &&
+        (!itrEndDate || new Date(itr.created_at) <= new Date(itrEndDate).setHours(23, 59, 59, 999));
+
+      const matchesFillingType = itrFillingTypeFilter === 'all' || itr.filling_type?.toLowerCase() === itrFillingTypeFilter.toLowerCase();
+      const matchesCustomerType = itrCustomerTypeFilter === 'all' || itr.customer_type?.toLowerCase() === itrCustomerTypeFilter.toLowerCase();
+
+      return matchesFilter && matchesLocal && matchesDate && matchesFillingType && matchesCustomerType;
     });
 
     const sortedItrs = [...filteredItrs].sort((a, b) => {
@@ -4323,26 +5343,116 @@ const Superadmin = () => {
                   </div>
                 </div>
 
-                <div className="w-full">
-                  <div className="relative">
-                    <input
-                      type="text"
-                      className="w-full px-4 py-2 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-[#7A306D] outline-none transition-all pl-10 text-sm font-medium"
-                      placeholder="Search ITRs by Name, PAN, Mobile or ID..."
-                      value={localSearchQuery}
-                      onChange={(e) => setLocalSearchQuery(e.target.value)}
-                    />
-                    <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-                      <i className="fas fa-search"></i>
+                <div className="w-full bg-gray-50/50 p-4 rounded-2xl border border-gray-100 shadow-sm">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+                    {/* Date From */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">From Date</label>
+                      <input
+                        type="date"
+                        value={itrStartDate}
+                        onChange={(e) => setItrStartDate(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-[#7A306D] outline-none transition-all shadow-sm"
+                      />
                     </div>
-                    {localSearchQuery && (
-                      <button
-                        onClick={() => setLocalSearchQuery('')}
-                        class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+
+                    {/* Date To */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">To Date</label>
+                      <input
+                        type="date"
+                        value={itrEndDate}
+                        onChange={(e) => setItrEndDate(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-[#7A306D] outline-none transition-all shadow-sm"
+                      />
+                    </div>
+
+                    {/* Filling Type */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Filling Type</label>
+                      <select
+                        value={itrFillingTypeFilter}
+                        onChange={(e) => setItrFillingTypeFilter(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-[#7A306D] outline-none transition-all shadow-sm cursor-pointer"
                       >
-                        <i className="fas fa-times-circle"></i>
+                        <option value="all">All Types</option>
+                        <option value="New">New</option>
+                        <option value="Renew">Renew</option>
+                      </select>
+                    </div>
+
+                    {/* Customer Type */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Customer Type</label>
+                      <select
+                        value={itrCustomerTypeFilter}
+                        onChange={(e) => setItrCustomerTypeFilter(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-[#7A306D] outline-none transition-all shadow-sm cursor-pointer"
+                      >
+                        <option value="all">All Customers</option>
+                        <option value="Prime">Prime</option>
+                        <option value="Non-Prime">Non-Prime</option>
+                      </select>
+                    </div>
+
+                    {/* Clear Button */}
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => {
+                          setItrStartDate('');
+                          setItrEndDate('');
+                          setItrFillingTypeFilter('all');
+                          setItrCustomerTypeFilter('all');
+                        }}
+                        className="flex-1 px-4 py-2 bg-white border border-gray-200 text-gray-500 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-gray-50 hover:text-red-500 hover:border-red-100 transition-all shadow-sm active:scale-95"
+                      >
+                        Clear All
                       </button>
-                    )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="w-full">
+                  <div className="relative flex gap-2">
+                    <div className="relative flex-1">
+                      <input
+                        type="text"
+                        className="w-full px-4 py-2 bg-white border border-gray-300 rounded-xl shadow-sm focus:ring-2 focus:ring-[#7A306D] outline-none transition-all pl-10 text-sm font-medium"
+                        placeholder="Search ITRs by Name, PAN, Mobile or ID..."
+                        value={itrLocalSearchQuery}
+                        onChange={(e) => setItrLocalSearchQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            setItrSearchQuery(itrLocalSearchQuery);
+                            setCurrentPageITR(1);
+                          }
+                        }}
+                      />
+                      <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                        <i className="fas fa-search"></i>
+                      </div>
+                      {itrLocalSearchQuery && (
+                        <button
+                          onClick={() => {
+                            setItrLocalSearchQuery('');
+                            setItrSearchQuery('');
+                            setCurrentPageITR(1);
+                          }}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                        >
+                          <i className="fas fa-times-circle"></i>
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => {
+                        setItrSearchQuery(itrLocalSearchQuery);
+                        setCurrentPageITR(1);
+                      }}
+                      className="bg-[#7A306D] hover:bg-[#5a2350] text-white px-6 py-2 rounded-xl text-sm font-bold shadow-md transition-all active:scale-95"
+                    >
+                      SEARCH
+                    </button>
                   </div>
                 </div>
               </div>
@@ -4387,22 +5497,22 @@ const Superadmin = () => {
                           </th>
                           <th
                             className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest cursor-pointer hover:bg-gray-100 select-none group transition-colors"
-                            onClick={() => requestSort('status')}
-                          >
-                            <div className="flex items-center">
-                              Status {getSortIcon('status')}
-                            </div>
-                          </th>
-                          <th
-                            className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest cursor-pointer hover:bg-gray-100 select-none group transition-colors"
                             onClick={() => requestSort('agent_id')}
                           >
                             <div className="flex items-center">
                               Agent {getSortIcon('agent_id')}
                             </div>
                           </th>
-
+                          <th className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">Assigned Subadmin</th>
                           <th className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">Assigned CA</th>
+                          <th
+                            className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest cursor-pointer hover:bg-gray-100 select-none group transition-colors"
+                            onClick={() => requestSort('status')}
+                          >
+                            <div className="flex items-center">
+                              Status {getSortIcon('status')}
+                            </div>
+                          </th>
                           <th className="px-6 py-4 text-left text-[10px] font-black text-gray-400 uppercase tracking-widest">Actions</th>
                         </tr>
                       </thead>
@@ -4418,9 +5528,39 @@ const Superadmin = () => {
                                 {new Date(itr.created_at).toLocaleDateString('en-GB')}
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap">
-                                <span className="text-sm font-bold text-gray-800 group-hover:text-indigo-600 transition-colors uppercase tracking-tight">
-                                  {itr.customer_name || 'N/A'}
+                                <span
+                                  className="text-sm font-bold text-gray-800 group-hover:text-indigo-600 transition-colors uppercase tracking-tight cursor-help"
+                                  title={itr.customer_name}
+                                >
+                                  {itr.customer_name?.length > 6 ? `${itr.customer_name.substring(0, 6)}...` : (itr.customer_name || 'N/A')}
                                 </span>
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-[10px] font-black tracking-tighter text-gray-400 uppercase">
+                                {itr.agent_name.slice(0, 6) || 'N/A'}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <span className='bg-blue-50 text-blue-600 border border-blue-100 text-[10px] py-1.5 px-4 font-black uppercase tracking-widest rounded-full shadow-sm'>
+                                  {itr.subadmin_username || 'N/A'}
+                                </span>
+                              </td>
+
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                {itr.status === 'Filled' ? (
+                                  <select
+                                    className="bg-white border border-gray-200 rounded-xl px-3 py-1.5 text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none hover:border-indigo-300 transition-all cursor-pointer shadow-sm text-indigo-600"
+                                    value={itr.ca_id || ''}
+                                    onChange={(e) => handleUpdateAssignCA(itr.id, e.target.value)}
+                                  >
+                                    <option value="">Select CA</option>
+                                    {cas.map(ca => (
+                                      <option key={ca.id} value={ca.id}>{ca.name}</option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <span className='bg-indigo-50 text-indigo-600 border border-indigo-100 text-[10px] py-1.5 px-4 font-black uppercase tracking-widest rounded-full shadow-sm'>
+                                    {itr.ca_name || cas.find(ca => ca.id === itr.ca_id)?.name || 'N/A'}
+                                  </span>
+                                )}
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap">
                                 {(() => {
@@ -4480,85 +5620,16 @@ const Superadmin = () => {
                                   );
                                 })()}
                               </td>
-                              <td className="px-6 py-4 whitespace-nowrap text-[10px] font-black tracking-tighter text-gray-400 uppercase">
-                                ID: {itr.agent_id || 'N/A'}
-                              </td>
-
-                              <td className="px-6 py-4 whitespace-nowrap">
-                                {itr.status === 'Filled' ? (
-                                  <select
-                                    className="bg-white border border-gray-200 rounded-xl px-3 py-1.5 text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none hover:border-indigo-300 transition-all cursor-pointer shadow-sm text-indigo-600"
-                                    value={itr.ca_id || ''}
-                                    onChange={(e) => handleUpdateAssignCA(itr.id, e.target.value)}
-                                  >
-                                    <option value="">Select CA</option>
-                                    {cas.map(ca => (
-                                      <option key={ca.id} value={ca.id}>{ca.name}</option>
-                                    ))}
-                                  </select>
-                                ) : (
-                                  <span className='bg-indigo-50 text-indigo-600 border border-indigo-100 text-[10px] py-1.5 px-4 font-black uppercase tracking-widest rounded-full shadow-sm'>
-                                    {cas.find(ca => ca.id === itr.ca_id)?.name || 'N/A'}
-                                  </span>
-                                )}
-                              </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                <div className="flex flex-wrap gap-1">
-                                  <button
-                                    onClick={() => {
-                                      setSelectedITR(itr);
-                                      setShowITRModal(true);
-                                    }}
-                                    className="px-3 py-1.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest shadow-sm shadow-indigo-100"
-                                  >
-                                    View
-                                  </button>
-                                  <button
-                                    onClick={() => handleViewITRFlow(itr)}
-                                    className="px-3 py-1.5 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-600 hover:text-white transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest border border-indigo-100"
-                                  >
-                                    Flow
-                                  </button>
-                                  {(itr.status === "E-verification") && (
-                                    <button
-                                      onClick={() => {
-                                        setSelectedITRForOtp(itr);
-                                        setShowOtpCheckModal(true);
-                                      }}
-                                      className={`px-3 py-1.5 rounded-xl transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest shadow-sm ${itr.Superadmin_doc1 ? 'bg-green-50 text-green-600 border border-green-100' : 'bg-orange-50 text-orange-600 border border-orange-100'}`}
-                                    >
-                                      OTP
-                                    </button>
-                                  )}
-                                  <button
-                                    onClick={() => handleViewHistory(itr)}
-                                    className="px-3 py-1.5 bg-gray-50 text-gray-600 rounded-xl hover:bg-gray-700 hover:text-white transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest border border-gray-100"
-                                  >
-                                    Payment
-                                  </button>
-                                  {(itr.status === "Completed") && (
-                                    <button
-                                      onClick={() => {
-                                        setSelectedFilledDocument(itr.Superadmin_doc1);
-                                        setShowFilledDocumentModal(true);
-                                      }}
-                                      className={`px-3 py-1.5 rounded-xl transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest shadow-sm ${itr.Superadmin_doc1 ? 'bg-green-600 text-white' : 'bg-indigo-50 text-indigo-600 border border-indigo-100'}`}
-                                    >
-                                      Doc
-                                    </button>
-                                  )}
-                                  {!itr.Superadmin_doc1 && (
-                                    <button
-                                      onClick={() => {
-                                        setSelectedForReject(itr);
-                                        setIsRejectOpen(true);
-                                      }}
-                                      className="px-3 py-1.5 bg-red-50 text-red-600 rounded-xl hover:bg-red-600 hover:text-white transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest border border-red-100"
-                                    >
-                                      Reject
-                                    </button>
-                                  )}
-                                </div>
+                                <button
+                                  onClick={() => {
+                                    setSelectedITR(itr);
+                                    setShowITRModal(true);
+                                  }}
+                                  className="px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest shadow-md shadow-indigo-100 flex items-center gap-2"
+                                >
+                                  <i className="fas fa-eye"></i> View Action
+                                </button>
                               </td>
                             </tr>
                           ))}
@@ -4724,57 +5795,141 @@ const Superadmin = () => {
 
       {/* Subadmin Modal */}
       {showSubadminModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full px-2 z-50">
-          <div className="relative top-20 mx-auto border w-full md:w-[50%] shadow-lg rounded-xl bg-white">
-            <div className="">
-              <h3 className="text-lg rounded-xl font-medium p-5 text-white bg-[#7A306D] mb-4">
-                {editingSubadmin ? 'Edit Subadmin' : 'Create Subadmin'}
-              </h3>
-              <button
-                onClick={() => setShowSubadminModal(false)}
-                className="absolute top-4 right-4 text-gray-300 hover:text-gray-500"
-              >
-                <i className="fas fa-times text-xl"></i>
-              </button>
-              <div className="space-y-4 p-5">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Username</label>
-                  <input
-                    type="text"
-                    value={subadminForm.username}
-                    onChange={(e) => setSubadminForm({ ...subadminForm, username: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter username"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Password</label>
-                  <input
-                    type="password"
-                    value={subadminForm.password}
-                    onChange={(e) => setSubadminForm({ ...subadminForm, password: e.target.value })}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter password"
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end pb-5 px-5 space-x-3 mt-6">
+        <div className="fixed z-[100] inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+          <div className="flex items-center justify-center min-h-screen pt-4 px-2 md:px-4 pb-20 text-center sm:block sm:p-0">
+            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm duration-300 bg-opacity-75 transition-opacity" aria-hidden="true" onClick={() => setShowSubadminModal(false)}></div>
+            <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            <div className="inline-block align-bottom border border-white bg-white rounded-xl text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
+              <div className="bg-white relative">
+                <h3 className="text-2xl pt-1 pb-4 sm:p-6 sm:pb-4 leading-6 font-medium text-white bg-[#7A306D] mb-4 text-center md:text-left" id="modal-title">
+                  {editingSubadmin ? 'Edit Subadmin' : 'Create New Subadmin'}
+                </h3>
                 <button
-                  onClick={() => {
-                    setShowSubadminModal(false);
-                    setEditingSubadmin(null);
-                    setSubadminForm({ username: '', password: '' });
-                  }}
-                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                  type="button"
+                  onClick={() => setShowSubadminModal(false)}
+                  className="absolute top-4 right-4 text-white hover:text-gray-200"
                 >
-                  Cancel
+                  <IoMdClose size={24} />
                 </button>
-                <button
-                  onClick={editingSubadmin ? handleUpdateSubadmin : handleCreateSubadmin}
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
-                >
-                  {editingSubadmin ? 'Update' : 'Create'}
-                </button>
+                <div className="space-y-4 px-4 pt-5 pb-4 sm:p-6 sm:pb-4 max-h-[70vh] overflow-y-auto">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700">Username *</label>
+                    <input
+                      type="text"
+                      className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border"
+                      value={subadminForm.username}
+                      onChange={(e) => setSubadminForm({ ...subadminForm, username: e.target.value })}
+                      maxLength={15}
+                      minLength={3}
+                      placeholder="Enter username"
+                    />
+                  </div>
+                  {!editingSubadmin && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700">Password *</label>
+                      <input
+                        type="password"
+                        className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border"
+                        value={subadminForm.password}
+                        onChange={(e) => setSubadminForm({ ...subadminForm, password: e.target.value })}
+                        maxLength={15}
+                        minLength={8}
+                        placeholder="Enter password"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700">Name</label>
+                    <input
+                      type="text"
+                      maxLength={20}
+                      className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border"
+                      value={subadminForm.name || ''}
+                      onChange={(e) => setSubadminForm({ ...subadminForm, name: e.target.value.replace(/[^a-zA-Z\s]/g, '').slice(0, 20) })}
+                      minLength={3}
+                      maxLength={20}
+                      placeholder="Enter full name"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700">Father's Name</label>
+                    <input
+                      type="text"
+                      maxLength={20}
+                      className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border"
+                      value={subadminForm.father_name || ''}
+                      onChange={(e) => setSubadminForm({ ...subadminForm, father_name: e.target.value.replace(/[^a-zA-Z\s]/g, '').slice(0, 20) })}
+                      minLength={3}
+                      maxLength={20}
+                      placeholder="Enter father's name"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700">Mobile No</label>
+                    <input
+                      type="text"
+                      maxLength={10}
+                      className={`mt-1 block w-full rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border ${subadminForm.mobile_no && subadminForm.mobile_no.length !== 10 ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                      value={subadminForm.mobile_no || ''}
+                      onChange={(e) => setSubadminForm({ ...subadminForm, mobile_no: e.target.value.replace(/\D/g, '') })}
+                      minLength={10}
+                      maxLength={10}
+                      placeholder="Enter 10 digit mobile number"
+                    />
+                    {subadminForm.mobile_no && subadminForm.mobile_no.length !== 10 && (
+                      <p className="mt-1 text-[10px] text-red-500 italic font-medium uppercase tracking-widest">Mobile number must be 10 digits</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700">Alternate Mobile No</label>
+                    <input
+                      type="text"
+                      maxLength={10}
+                      className={`mt-1 block w-full rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border ${subadminForm.alternate_mobile_no && subadminForm.alternate_mobile_no.length !== 10 ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                      value={subadminForm.alternate_mobile_no || ''}
+                      onChange={(e) => setSubadminForm({ ...subadminForm, alternate_mobile_no: e.target.value.replace(/\D/g, '') })}
+                      minLength={10}
+                      maxLength={10}
+                      placeholder="Enter alternate mobile number"
+                    />
+                    {subadminForm.alternate_mobile_no && subadminForm.alternate_mobile_no.length !== 10 && (
+                      <p className="mt-1 text-[10px] text-red-500 italic font-medium uppercase tracking-widest">Mobile number must be 10 digits</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700">Address</label>
+                    <textarea
+                      maxLength={60}
+                      rows={3}
+                      className="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border"
+                      value={subadminForm.address || ''}
+                      onChange={(e) => setSubadminForm({ ...subadminForm, address: e.target.value.slice(0, 60) })}
+                      minLength={3}
+                      maxLength={60}
+                      placeholder="Enter address (max 60 characters)"
+                    />
+                  </div>
+                </div>
+                <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse gap-3 rounded-b-xl">
+                  <button
+                    type="button"
+                    onClick={editingSubadmin ? handleUpdateSubadmin : handleCreateSubadmin}
+                    className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-[#7A306D] text-base font-medium text-white hover:bg-[#6a295e] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#7A306D] sm:ml-3 sm:w-auto sm:text-sm transition-all active:scale-95"
+                  >
+                    {editingSubadmin ? 'Update Subadmin' : 'Create Subadmin'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSubadminModal(false);
+                      setEditingSubadmin(null);
+                      setSubadminForm({ username: '', password: '', name: '', father_name: '', mobile_no: '', alternate_mobile_no: '', address: '' });
+                    }}
+                    className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm transition-all"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -4872,7 +6027,7 @@ const Superadmin = () => {
                 onClick={() => {
                   setShowCAModal(false);
                   setEditingCA(null);
-                  setCaForm({ name: '', username: '', email: '', password: '' });
+                  setCaForm({ name: '', username: '', email: '', mobile_no: '', password: '' });
                 }}
                 className="absolute top-4 right-4 z-10 text-white hover:text-gray-200"
               >
@@ -4886,40 +6041,58 @@ const Superadmin = () => {
                   <label className="block text-sm font-medium text-gray-700">Name</label>
                   <input
                     type="text"
+                    maxLength={20}
                     value={caForm.name}
-                    onChange={(e) => setCaForm({ ...caForm, name: e.target.value })}
+                    onChange={(e) => setCaForm({ ...caForm, name: e.target.value.slice(0, 20) })}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter name"
+                    placeholder="Enter name (max 20)"
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Username</label>
                   <input
                     type="text"
+                    maxLength={15}
                     value={caForm.username}
-                    onChange={(e) => setCaForm({ ...caForm, username: e.target.value })}
+                    onChange={(e) => setCaForm({ ...caForm, username: e.target.value.slice(0, 15) })}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter username"
+                    placeholder="Enter username (max 15)"
                   />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Email</label>
                   <input
                     type="email"
+                    maxLength={25}
                     value={caForm.email}
-                    onChange={(e) => setCaForm({ ...caForm, email: e.target.value })}
+                    onChange={(e) => setCaForm({ ...caForm, email: e.target.value.slice(0, 25) })}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter email"
+                    placeholder="Enter email (max 25)"
                   />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Mobile No</label>
+                  <input
+                    type="text"
+                    maxLength={10}
+                    className={`mt-1 block w-full rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm p-2 border ${caForm.mobile_no && caForm.mobile_no.length !== 10 ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                    value={caForm.mobile_no || ''}
+                    onChange={(e) => setCaForm({ ...caForm, mobile_no: e.target.value.replace(/\D/g, '') })}
+                    placeholder="Enter 10 digit mobile number"
+                  />
+                  {caForm.mobile_no && caForm.mobile_no.length !== 10 && (
+                    <p className="mt-1 text-[10px] text-red-500 italic font-medium uppercase tracking-widest">Mobile number must be 10 digits</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Password</label>
                   <input
                     type="password"
+                    maxLength={15}
                     value={caForm.password}
-                    onChange={(e) => setCaForm({ ...caForm, password: e.target.value })}
+                    onChange={(e) => setCaForm({ ...caForm, password: e.target.value.slice(0, 15) })}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Enter password"
+                    placeholder="Enter password (max 15)"
                   />
                 </div>
               </div>
@@ -4928,7 +6101,7 @@ const Superadmin = () => {
                   onClick={() => {
                     setShowCAModal(false);
                     setEditingCA(null);
-                    setCaForm({ name: '', username: '', email: '', password: '' });
+                    setCaForm({ name: '', username: '', email: '', mobile_no: '', password: '' });
                   }}
                   className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
                 >
@@ -5220,7 +6393,10 @@ const Superadmin = () => {
                     <input
                       type="text"
                       value={customerEditForm.name || ''}
-                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, name: e.target.value })}
+                      onChange={(e) => {
+                        let val = e.target.value.replace(/[^a-zA-Z\s]/g, '').slice(0, 50);
+                        setCustomerEditForm({ ...customerEditForm, name: val });
+                      }}
                       className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
                     />
                   </div>
@@ -5229,7 +6405,10 @@ const Superadmin = () => {
                     <input
                       type="text"
                       value={customerEditForm.father_name || ''}
-                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, father_name: e.target.value })}
+                      onChange={(e) => {
+                        let val = e.target.value.replace(/[^a-zA-Z\s]/g, '').slice(0, 50);
+                        setCustomerEditForm({ ...customerEditForm, father_name: val });
+                      }}
                       className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
                     />
                   </div>
@@ -5239,6 +6418,8 @@ const Superadmin = () => {
                       type="date"
                       value={customerEditForm.dob || ''}
                       onChange={(e) => setCustomerEditForm({ ...customerEditForm, dob: e.target.value })}
+                      max={maxDobDate}
+                      min={minDobDate}
                       className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
                     />
                   </div>
@@ -5299,7 +6480,10 @@ const Superadmin = () => {
                     <input
                       type="text"
                       value={customerEditForm.bank_name || ''}
-                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, bank_name: e.target.value })}
+                      onChange={(e) => {
+                        let val = e.target.value.toUpperCase().replace(/[^A-Z\s]/g, '').slice(0, 30);
+                        setCustomerEditForm({ ...customerEditForm, bank_name: val });
+                      }}
                       className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
                     />
                   </div>
@@ -5308,7 +6492,10 @@ const Superadmin = () => {
                     <input
                       type="text"
                       value={customerEditForm.account_number || ''}
-                      onChange={(e) => setCustomerEditForm({ ...customerEditForm, account_number: e.target.value })}
+                      onChange={(e) => {
+                        let val = e.target.value.replace(/[^0-9]/g, '').slice(0, 25);
+                        setCustomerEditForm({ ...customerEditForm, account_number: val });
+                      }}
                       className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
                     />
                   </div>
@@ -5379,9 +6566,13 @@ const Superadmin = () => {
                     <div>
                       <label className="block text-xs font-semibold text-gray-500 mb-1">TDS Amount</label>
                       <input
-                        type="number"
-                        value={customerEditForm.tds_amount || 0}
-                        onChange={(e) => setCustomerEditForm({ ...customerEditForm, tds_amount: e.target.value })}
+                        type="text"
+                        value={customerEditForm.tds_amount || ''}
+                        onChange={(e) => {
+                          let val = e.target.value.replace(/\D/g, '');
+                          if (val !== '' && parseInt(val, 10) > 1000) val = '1000';
+                          setCustomerEditForm({ ...customerEditForm, tds_amount: val });
+                        }}
                         className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
                       />
                     </div>
@@ -5776,6 +6967,22 @@ const Superadmin = () => {
                     Change Status
                   </button>
                 </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Customer Type Permission</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
+                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedAgent.customer_type === 1 ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                      }`}>
+                      {selectedAgent.customer_type === 1 ? 'Enabled' : 'Disabled'}
+                    </span>
+                  </p>
+                  <button
+                    onClick={() => handleToggleCustomerTypePermission(selectedAgent.id)}
+                    className={`px-2 py-1 mt-[4px] text-xs items-right leading-5 font-semibold rounded-[10px] ${selectedAgent.customer_type === 1 ? 'bg-green-600 text-white hover:bg-green-200' : 'bg-red-700 text-white hover:bg-red-200'
+                      }`}
+                  >
+                    {selectedAgent.customer_type === 1 ? 'Disable' : 'Enable'}
+                  </button>
+                </div>
               </div>
               <div className="flex flex-wrap justify-end gap-2 mt-6">
                 <button
@@ -5787,6 +6994,13 @@ const Superadmin = () => {
                 >
                   <CiWallet className="text-xl" />
                   Wallets History
+                </button>
+                <button
+                  onClick={() => handleManageAgentPermissions(selectedAgent)}
+                  className="px-4 py-2 bg-green-50 text-green-600 border-green-600 border rounded-md hover:bg-green-600 hover:text-white font-bold transition-all active:scale-95 flex items-center gap-2"
+                >
+                  <i className="fas fa-key"></i>
+                  Permissions
                 </button>
                 <button
                   onClick={() => {
@@ -5814,6 +7028,23 @@ const Superadmin = () => {
                   className="text-white bg-[#7A306D] rounded-md py-2 px-5 hover:bg-purple-800"
                 >
                   Edit
+                </button>
+                {/* <button
+                  onClick={() => handleAgentViewPassword(selectedAgent)}
+                  className="px-4 py-2 bg-yellow-600 text-white rounded-md hover:bg-yellow-700 transition-colors flex items-center gap-2"
+                >
+                  <i className="fas fa-eye"></i>
+                  View Password
+                </button> */}
+                <button
+                  onClick={() => {
+                    setSelectedAgent(selectedAgent);
+                    setShowAgentChangePasswordModal(true);
+                  }}
+                  className="px-4 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 transition-colors flex items-center gap-2"
+                >
+                  <i className="fas fa-key"></i>
+                  Change Password
                 </button>
                 <button
                   onClick={() => {
@@ -5854,8 +7085,9 @@ const Superadmin = () => {
                   <label className="block text-sm font-medium text-gray-700">Name</label>
                   <input
                     type="text"
+                    maxLength={20}
                     value={agentForm.name}
-                    onChange={(e) => setAgentForm({ ...agentForm, name: e.target.value.replace(/[^a-zA-Z\s]/g, '') })}
+                    onChange={(e) => setAgentForm({ ...agentForm, name: e.target.value.replace(/[^a-zA-Z\s]/g, '').slice(0, 20) })}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
                     placeholder="Enter name"
                   />
@@ -5864,8 +7096,9 @@ const Superadmin = () => {
                   <label className="block text-sm font-medium text-gray-700">Father's Name</label>
                   <input
                     type="text"
+                    maxLength={20}
                     value={agentForm.father_name}
-                    onChange={(e) => setAgentForm({ ...agentForm, father_name: e.target.value.replace(/[^a-zA-Z\s]/g, '') })}
+                    onChange={(e) => setAgentForm({ ...agentForm, father_name: e.target.value.replace(/[^a-zA-Z\s]/g, '').slice(0, 20) })}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
                     placeholder="Enter father's name"
                   />
@@ -5876,7 +7109,7 @@ const Superadmin = () => {
                     type="text"
                     value={agentForm.mobile_no}
                     maxLength={10}
-                    onChange={(e) => setAgentForm({ ...agentForm, mobile_no: e.target.value.replace(/\D/g, '') })}
+                    onChange={(e) => setAgentForm({ ...agentForm, mobile_no: e.target.value.replace(/\D/g, '').slice(0, 10) })}
                     className={`mt-1 block w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 ${agentForm.mobile_no && agentForm.mobile_no.length !== 10 ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
                     placeholder="Enter mobile"
                   />
@@ -5890,7 +7123,7 @@ const Superadmin = () => {
                     type="text"
                     value={agentForm.alternate_mobile_no}
                     maxLength={10}
-                    onChange={(e) => setAgentForm({ ...agentForm, alternate_mobile_no: e.target.value.replace(/\D/g, '') })}
+                    onChange={(e) => setAgentForm({ ...agentForm, alternate_mobile_no: e.target.value.replace(/\D/g, '').slice(0, 10) })}
                     className={`mt-1 block w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 ${agentForm.alternate_mobile_no && agentForm.alternate_mobile_no.length !== 10 ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
                     placeholder="Enter alternate mobile"
                   />
@@ -5902,8 +7135,9 @@ const Superadmin = () => {
                   <label className="block text-sm font-medium text-gray-700">Email</label>
                   <input
                     type="email"
+                    maxLength={20}
                     value={agentForm.mail_id}
-                    onChange={(e) => setAgentForm({ ...agentForm, mail_id: e.target.value.replace(/\s/g, '') })}
+                    onChange={(e) => setAgentForm({ ...agentForm, mail_id: e.target.value.replace(/\s/g, '').slice(0, 20) })}
                     className={`mt-1 block w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 ${agentForm.mail_id && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(agentForm.mail_id) ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
                     placeholder="Enter email"
                   />
@@ -5915,8 +7149,9 @@ const Superadmin = () => {
                   <label className="block text-sm font-medium text-gray-700">Address</label>
                   <input
                     type="text"
+                    maxLength={60}
                     value={agentForm.address}
-                    onChange={(e) => setAgentForm({ ...agentForm, address: e.target.value })}
+                    onChange={(e) => setAgentForm({ ...agentForm, address: e.target.value.slice(0, 60) })}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
                     placeholder="Enter address"
                   />
@@ -7166,238 +8401,9 @@ const Superadmin = () => {
         </div>
       )}
 
-      {/* ITR Modal */}
-      {showITRModal && selectedITR && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full px-2 w-full z-[70]">
-          <div className="relative top-10 md:top-20 mx-auto  border w-full max-w-4xl shadow-lg rounded-xl bg-white max-h-screen overflow-y-auto">
-            <div className="">
-              <div className="flex justify-between items-center p-5 bg-[#7A306D] mb-4 rounded-t-xl">
-                <h3 className="text-lg font-medium text-white">ITR Details</h3>
-                <div className="flex space-x-2">
-                  {!isEditingITR ? (
-                    <button
-                      onClick={() => handleEditITR(selectedITR)}
-                      className="px-3 py-1 bg-white text-[#7A306D] rounded-md text-sm font-bold hover:bg-gray-100"
-                    >
-                      Edit
-                    </button>
-                  ) : (
-                    <>
-                      <button
-                        onClick={handleSaveITR}
-                        className="px-3 py-1 bg-green-500 text-white rounded-md text-sm font-bold hover:bg-green-600"
-                      >
-                        Save
-                      </button>
-                      <button
-                        onClick={handleCancelEditITR}
-                        className="px-3 py-1 bg-red-500 text-white rounded-md text-sm font-bold hover:bg-red-600"
-                      >
-                        Cancel
-                      </button>
-                    </>
-                  )}
-                  <div className="text-white items-center flex hover:bg-purple-900 bg-purple-800 cursor-pointer rounded-full p-2"><IoMdClose onClick={() => setShowITRModal(false)} /></div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 p-5 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">ID</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.id}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Customer Name</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.customer_name || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Status</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
-                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedITR.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                      }`}>
-                      {selectedITR.status || 'Pending'}
-                    </span>
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Agent ID</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.agent_id || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Created At</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{new Date(selectedITR.created_at).toLocaleDateString('en-GB')}</p>
-                </div>
-
-                {['father_name', 'dob', 'pan_number', 'adhar_number', 'account_number', 'bank_name', 'ifsc_code', 'tds_details', 'itr_password', 'asst_year', 'mobile_no', 'mail_id', 'income_slab'].map(field => (
-                  <div key={field}>
-                    <label className="block text-sm font-medium text-gray-700 capitalize">{field.replaceAll('_', ' ')}</label>
-                    {isEditingITR ? (
-                      field === 'income_slab' ? (
-                        <select
-                          value={itrEditForm[field] || ''}
-                          onChange={(e) => setItrEditForm({ ...itrEditForm, [field]: e.target.value })}
-                          className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500"
-                        >
-                          <option value="">Select</option>
-                          <option value="0 TO 3 LAC">0 TO 3 LAC</option>
-                          <option value="3 TO 5 LAC">3 TO 5 LAC</option>
-                          <option value="5 TO 7 LAC">5 TO 7 LAC</option>
-                          <option value="7 TO 12 LAC">7 TO 12 LAC</option>
-                          <option value="12 LAC ABOVE">12 LAC ABOVE</option>
-                        </select>
-                      ) : (
-                        <input
-                          type={field.includes('date') || field === 'dob' ? 'date' : 'text'}
-                          value={field === 'dob' && itrEditForm[field] && !isNaN(new Date(itrEditForm[field]).getTime())
-                            ? new Date(itrEditForm[field]).toISOString().split('T')[0]
-                            : (itrEditForm[field] || '')}
-                          onChange={(e) => setItrEditForm({ ...itrEditForm, [field]: e.target.value })}
-                          className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500"
-                        />
-                      )
-                    ) : (
-                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
-                        {field === 'dob' && selectedITR[field] && !isNaN(new Date(selectedITR[field]).getTime())
-                          ? new Date(selectedITR[field]).toLocaleDateString('en-GB')
-                          : (selectedITR[field] || 'N/A')}
-                      </p>
-                    )}
-                  </div>
-                ))}
-
-                <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-gray-700">Comment Box</label>
-                  {isEditingITR ? (
-                    <textarea
-                      value={itrEditForm.comment_box || ''}
-                      onChange={(e) => setItrEditForm({ ...itrEditForm, comment_box: e.target.value })}
-                      className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-indigo-500 focus:border-indigo-500"
-                      rows="3"
-                    />
-                  ) : (
-                    <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.comment_box || 'N/A'}</p>
-                  )}
-                </div>
-
-                {/* <div>
-                  <label className="block text-sm font-medium text-gray-700">Updated At</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.updated_at ? new Date(selectedITR.updated_at).toLocaleDateString('en-GB') : 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Attachments</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.attachments || 'N/A'}</p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">CA ID</label>
-                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.ca_id || 'N/A'}</p>
-                </div> */}
-
-              </div>
-
-              {/* Uploads Section */}
-              <div className="mt-6 p-5">
-                <h4 className="text-xl font-bold text-gray-900 border-b pb-2 mb-4">Document Management</h4>
-
-                {/* Customer Uploads */}
-                <div className="mb-8">
-                  <h5 className="text-md font-semibold text-indigo-700 mb-3 flex items-center">
-                    <span className="w-2 h-2 bg-indigo-700 rounded-full mr-2"></span>
-                    Customer Documents
-                  </h5>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {['attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5'].map((field, idx) => (
-                      <DocumentDisplay
-                        key={field}
-                        label={`Customer Doc ${idx + 1}`}
-                        fieldName={field}
-                        url={selectedITR[field]}
-                        itrId={selectedITR.id}
-                        onUpdate={refreshSelectedITR}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                {/* Subadmin Uploads */}
-                <div className="mb-8">
-                  <h5 className="text-md font-semibold text-green-700 mb-3 flex items-center">
-                    <span className="w-2 h-2 bg-green-700 rounded-full mr-2"></span>
-                    Subadmin Documents
-                  </h5>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {['Subadmin_doc1', 'Subadmin_doc2'].map((field, idx) => (
-                      <DocumentDisplay
-                        key={field}
-                        label={`Subadmin Doc ${idx + 1}`}
-                        fieldName={field}
-                        url={selectedITR[field]}
-                        itrId={selectedITR.id}
-                        onUpdate={refreshSelectedITR}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                {/* CA Uploads */}
-                <div className="mb-8">
-                  <h5 className="text-md font-semibold text-blue-700 mb-3 flex items-center">
-                    <span className="w-2 h-2 bg-blue-700 rounded-full mr-2"></span>
-                    CA Documents
-                  </h5>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {['Ca_doc1', 'Ca_doc2', 'Ca_doc3'].map((field, idx) => (
-                      <DocumentDisplay
-                        key={field}
-                        label={`CA Doc ${idx + 1}`}
-                        fieldName={field}
-                        url={selectedITR[field]}
-                        itrId={selectedITR.id}
-                        onUpdate={refreshSelectedITR}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                {/* Superadmin Uploads */}
-                <div className="mb-6">
-                  <h5 className="text-md font-semibold text-purple-700 mb-3 flex items-center">
-                    <span className="w-2 h-2 bg-purple-700 rounded-full mr-2"></span>
-                    Superadmin Documents
-                  </h5>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {['Superadmin_doc1'].map((field, idx) => (
-                      <DocumentDisplay
-                        key={field}
-                        label="Superadmin Doc"
-                        fieldName={field}
-                        url={selectedITR[field]}
-                        itrId={selectedITR.id}
-                        onUpdate={refreshSelectedITR}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex justify-end space-x-3 mt-6 p-5">
-                <button
-                  onClick={() => {
-                    setShowITRModal(false);
-                    setSelectedITR(null);
-                  }}
-                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ITR Flow Modal */}
       {showITRFlowModal && selectedITRFlow && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-opacity duration-300">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-opacity duration-300">
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-hidden transform transition-all duration-300 scale-100 border border-gray-100 flex flex-col">
             {/* Header */}
             <div className="bg-[#7A306D] px-8 py-6 text-white shrink-0">
@@ -7408,7 +8414,24 @@ const Superadmin = () => {
                   </div>
                   <div>
                     <h3 className="text-2xl font-bold">ITR Processing Workflow</h3>
-                    <p className="text-blue-100 text-sm opacity-90">Tracking ID: #{selectedITRFlow.id} | Customer: {selectedITRFlow.customer_name}</p>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <p className="text-blue-100 text-sm opacity-90">Tracking ID: #{selectedITRFlow.id} | Customer: {selectedITRFlow.customer_name}</p>
+                      <div className="h-4 w-px bg-white/20 hidden md:block"></div>
+                      <p className="text-blue-100 text-sm font-bold flex items-center gap-2">
+                        <i className="fas fa-user-tie text-[10px] opacity-70"></i>
+                        Agent: <span className="text-white bg-white/10 px-2 py-0.5 rounded-lg border border-white/10">{selectedITRFlow.agent_name || 'N/A'}</span>
+                      </p>
+                      <p className="text-blue-100 text-sm font-bold flex items-center gap-2">
+                        <i className="fas fa-mobile-alt text-[10px] opacity-70"></i>
+                        Mob: <span className="text-white bg-white/10 px-2 py-0.5 rounded-lg border border-white/10">{selectedITRFlow.agent_mobile || 'N/A'}</span>
+                      </p>
+                      <div className="h-4 w-px bg-white/20 hidden md:block"></div>
+                      <p className="text-blue-100 text-sm font-bold flex items-center gap-2">
+                        <i className="fas fa-user-shield text-[10px] opacity-70"></i>
+                        Assigned CA: <span className="text-white bg-white/10 px-2 py-0.5 rounded-lg border border-white/10">{selectedITRFlow.ca_name || 'Not Assigned'}</span>
+                        {selectedITRFlow.ca_id && <span className="text-[10px] opacity-50">(ID: {selectedITRFlow.ca_id})</span>}
+                      </p>
+                    </div>
                   </div>
                 </div>
                 <button
@@ -7447,7 +8470,7 @@ const Superadmin = () => {
                         </div>
                         <p className="text-xs text-gray-500 flex items-center gap-2">
                           <i className="far fa-calendar-alt"></i>
-                          {itrFlowHistory?.flow?.itr_date ? new Date(itrFlowHistory.flow.itr_date).toLocaleDateString('en-GB') : 'Pending'}
+                          {itrFlowHistory?.flow?.itr_date ? new Date(itrFlowHistory.flow.itr_date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) : 'Pending'}
                         </p>
                       </div>
                     </div>
@@ -7472,7 +8495,7 @@ const Superadmin = () => {
                             </p>
                             <p className="text-xs text-blue-600/70 flex items-center gap-2">
                               <i className="far fa-clock"></i>
-                              {new Date(itrFlowHistory.flow.subadmin_take_date).toLocaleDateString('en-GB')}
+                              {new Date(itrFlowHistory.flow.subadmin_take_date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}
                             </p>
                           </div>
                         ) : (
@@ -7502,7 +8525,7 @@ const Superadmin = () => {
                               </div>
                               <div>
                                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter mb-1">Assignment Date</p>
-                                <p className="text-xs text-gray-600">{new Date(itrFlowHistory.flow.ca_assign_date).toLocaleDateString('en-GB')}</p>
+                                <p className="text-xs text-gray-600">{new Date(itrFlowHistory.flow.ca_assign_date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}</p>
                               </div>
                             </div>
                             {itrFlowHistory.flow.ca_filled_date && (
@@ -7665,345 +8688,982 @@ const Superadmin = () => {
         </div>
       )}
 
-      {/* Document Modal */}
-      {showDocumentModal && selectedDocument && (
-        <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-full max-w-5xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Document Preview</h3>
-              <div className="w-full h-96 border border-gray-200 rounded overflow-hidden">
-                <iframe
-                  src={selectedDocument}
-                  className="w-full h-full"
-                  title="Document Preview"
-                />
-              </div>
-              <div className="flex justify-end space-x-3 mt-6">
-                <button
-                  onClick={() => {
-                    setShowDocumentModal(false);
-                    setSelectedDocument(null);
-                  }}
-                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* OTP Check Modal */}
-      {showOtpCheckModal && selectedITRForOtp && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 px-2 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-full max-w-lg max-h-xl shadow-lg rounded-md bg-white">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">OTP Check for ITR #{selectedITRForOtp.id}</h3>
-              <div className="space-y-4">
-                <div className="flex items-center">
-                  <input
-                    type="checkbox"
-                    id="otpChecked"
-                    checked={otpCheckForm.otpChecked}
-                    onChange={(e) => setOtpCheckForm({ ...otpCheckForm, otpChecked: e.target.checked })}
-                    className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
-                  />
-                  <label htmlFor="otpChecked" className="ml-2 block text-sm text-gray-900">
-                    OTP check is done
-                  </label>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Upload Document (Optional)</label>
-                  <input
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                    onChange={(e) => {
-                      const file = e.target.files[0];
-                      setOtpCheckForm({
-                        ...otpCheckForm,
-                        document: file,
-                        documentUrl: file ? URL.createObjectURL(file) : null
-                      });
-                    }}
-                    className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
-                  />
-                  {otpCheckForm.documentUrl && (
-                    <iframe src={otpCheckForm.documentUrl} className="mt-2 w-[50%] h-64 border border-gray-300 rounded"></iframe>
-                  )}
-                </div>
-              </div>
-              <div className="flex justify-end space-x-3 mt-6">
-                <button
-                  onClick={() => {
-                    setShowOtpCheckModal(false);
-                    setSelectedITRForOtp(null);
-                    setOtpCheckForm({ otpChecked: false, document: null });
-                  }}
-                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={async () => {
-                    if (!otpCheckForm.otpChecked) {
-                      alert('Please confirm that OTP check is done');
-                      return;
-                    }
-
-                    if (window.confirm('Does the ITR is completed?')) {
-                      try {
-                        await updateITRstatusAndOtp(selectedITRForOtp.id, otpCheckForm.document);
-                        // Refresh ITRs list
-                        const itrsData = await getITRs();
-                        setItrs(itrsData);
-                        setShowOtpCheckModal(false);
-                        setSelectedITRForOtp(null);
-                        setOtpCheckForm({ otpChecked: false, document: null });
-                        alert('OTP check completed successfully');
-                      } catch (error) {
-                        console.error('Error updating OTP check:', error);
-                        alert('Failed to complete OTP check');
-                      }
-                    }
-                  }}
-                  className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700"
-                >
-                  Send
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Filled Document Modal */}
-      {showFilledDocumentModal && selectedFilledDocument && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-full max-w-5xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
-            <div className="mt-3">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Filled Document Preview</h3>
-              <div className="w-full h-96 border border-gray-200 rounded overflow-hidden">
-                <iframe
-                  src={selectedFilledDocument}
-                  className="w-full h-full"
-                  title="Filled Document Preview"
-                />
-              </div>
-              <div className="flex justify-end space-x-3 mt-6">
-                <button
-                  onClick={() => {
-                    setShowFilledDocumentModal(false);
-                    setSelectedFilledDocument(null);
-                  }}
-                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Recharge Modal */}
-      {rechargeModalOpen && selectedWalletAgent && (
-        <RechargeModal
-          isOpen={rechargeModalOpen}
-          onClose={() => {
-            setRechargeModalOpen(false);
-            setSelectedWalletAgent(null);
-          }}
-          agent={selectedWalletAgent}
-          onRechargeSuccess={async () => {
-            setRechargeModalOpen(false);
-            setSelectedWalletAgent(null);
-            try {
-              const agentsData = await getAgents();
-              setAgents(agentsData);
-              if (selectedAgent) {
-                const updated = agentsData.find(a => a.id === selectedAgent.id);
-                if (updated) setSelectedAgent(updated);
-              }
-            } catch (error) {
-              console.error('Error refreshing agents after recharge:', error);
-            }
-          }}
-        />
-      )}
-
-      {/* Rejection Modal */}
-      {isRejectOpen && selectedForReject && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-opacity duration-300">
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden transform transition-all duration-300 scale-100 border border-gray-100">
-            {/* Header */}
-            <div className="bg-gradient-to-r from-red-500 to-red-600 px-6 py-6 text-white relative">
-              <div className="flex items-center gap-3">
-                <div className="bg-white/20 p-2 rounded-xl backdrop-blur-md">
-                  <i className="fas fa-exclamation-circle text-2xl"></i>
-                </div>
-                <div>
-                  <h3 className="text-xl font-bold">Reject Application</h3>
-                  <p className="text-red-100 text-sm opacity-90">ITR: {selectedForReject.id}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsRejectOpen(false)}
-                className="absolute top-6 right-6 text-white hover:text-red-100 transition-colors"
-              >
-                <i className="fas fa-times text-xl"></i>
-              </button>
-            </div>
-
-            {/* Body */}
-            <div className="p-8 space-y-6">
-              {/* Reject Type Selector */}
-              <div className="grid grid-cols-2 gap-4 p-1 bg-gray-100 rounded-2xl">
-                <button
-                  onClick={() => {
-                    setRejectType('reason_only');
-                    setExtraCharge('');
-                  }}
-                  className={`py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-300 ${rejectType === 'reason_only'
-                    ? 'bg-white text-red-600 shadow-md transform scale-[1.02]'
-                    : 'text-gray-500 hover:text-gray-700'
-                    }`}
-                >
-                  Reason Only
-                </button>
-                <button
-                  onClick={() => setRejectType('reason_extra')}
-                  className={`py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-300 ${rejectType === 'reason_extra'
-                    ? 'bg-white text-red-600 shadow-md transform scale-[1.02]'
-                    : 'text-gray-500 hover:text-gray-700'
-                    }`}
-                >
-                  Reason + Extra Payment
-                </button>
-              </div>
-
-              {/* Reason Field */}
-              <div className="space-y-2">
-                <label className="text-sm font-bold text-gray-700 ml-1">Rejection Reason</label>
-                <textarea
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  placeholder="Explain why this application is being rejected..."
-                  className="w-full h-32 px-4 py-3 bg-gray-50 border-2 border-gray-100 rounded-2xl focus:border-red-500 focus:ring-0 transition-all duration-300 resize-none placeholder:text-gray-400"
-                />
-              </div>
-
-              {/* Extra Payment Field */}
-              {rejectType === 'reason_extra' && (
-                <div className="space-y-2 animate-in fade-in slide-in-from-top-4 duration-300">
-                  <label className="text-sm font-bold text-gray-700 ml-1">Extra Payment (₹)</label>
-                  <div className="relative">
-                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold">₹</div>
-                    <input
-                      type="number"
-                      value={extraCharge}
-                      onChange={(e) => setExtraCharge(e.target.value)}
-                      placeholder="Enter amount"
-                      className="w-full pl-10 pr-4 py-3 bg-gray-50 border-2 border-gray-100 rounded-2xl focus:border-red-500 focus:ring-0 transition-all duration-300 placeholder:text-gray-400 font-semibold"
-                    />
+      {/* ITR Modal */}
+      {showITRModal && selectedITR && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full px-2 w-full z-[70]">
+          <div className="relative top-10 md:top-20 mx-auto  border w-full max-w-4xl shadow-lg rounded-xl bg-white max-h-screen overflow-y-auto">
+            <div className="">
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-center p-5 bg-[#7A306D] mb-4 rounded-t-xl gap-4">
+                <div className="flex flex-col gap-1 text-white">
+                  <h3 className="text-2xl font-bold">ITR Details</h3>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <p className="text-blue-100 text-sm opacity-90">Tracking ID: #{selectedITR.id} | Customer: {selectedITR.customer_name}</p>
+                    <div className="h-4 w-px bg-white/20 hidden md:block"></div>
+                    <p className="text-blue-100 text-sm font-bold flex items-center gap-2">
+                      <i className="fas fa-user-tie text-[10px] opacity-70"></i>
+                      Agent: <span className="text-white bg-white/10 px-2 py-0.5 rounded-lg border border-white/10">{selectedITR.agent_name || 'N/A'}</span>
+                    </p>
+                    <p className="text-blue-100 text-sm font-bold flex items-center gap-2">
+                      <i className="fas fa-mobile-alt text-[10px] opacity-70"></i>
+                      Mob: <span className="text-white bg-white/10 px-2 py-0.5 rounded-lg border border-white/10">{selectedITR.agent_mobile || 'N/A'}</span>
+                    </p>
+                    <div className="h-4 w-px bg-white/20 hidden md:block"></div>
+                    <p className="text-blue-100 text-sm font-bold flex items-center gap-2">
+                      <i className="fas fa-user-shield text-[10px] opacity-70"></i>
+                      Assigned CA: <span className="text-white bg-white/10 px-2 py-0.5 rounded-lg border border-white/10">{selectedITR.ca_name || 'Not Assigned'}</span>
+                      {selectedITR.ca_id && <span className="text-[10px] opacity-50">(ID: {selectedITR.ca_id})</span>}
+                    </p>
                   </div>
+                </div>
+                <div className="flex space-x-2 shrink-0">
+                  {!isEditingITR ? (
+                    <button
+                      onClick={() => handleEditITR(selectedITR)}
+                      className="px-3 py-1 bg-white text-[#7A306D] rounded-md text-sm font-bold hover:bg-gray-100"
+                    >
+                      Edit
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        onClick={handleSaveITR}
+                        className="px-3 py-1 bg-green-500 text-white rounded-md text-sm font-bold hover:bg-green-600"
+                      >
+                        Save
+                      </button>
+                      <button
+                        onClick={handleCancelEditITR}
+                        className="px-3 py-1 bg-red-500 text-white rounded-md text-sm font-bold hover:bg-red-600"
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  )}
+                  <div className="text-white items-center flex hover:bg-purple-900 bg-purple-800 cursor-pointer rounded-full p-2"><IoMdClose onClick={() => {
+                    setShowITRModal(false);
+                    setIsEditingITR(false);
+                  }
+                  } /></div>
+                </div>
+              </div>
+
+              {/* Validation Popup */}
+              <div className={`fixed top-4 left-1/2 transform -translate-x-1/2 z-[100] transition-all duration-500 ease-in-out ${showItrValidationPopup ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-10 pointer-events-none'}`}>
+                <div className="bg-red-500 text-white px-6 py-3 rounded-xl shadow-2xl flex items-center gap-3">
+                  <i className="fas fa-exclamation-triangle text-xl"></i>
+                  <p className="font-bold text-sm tracking-wide">{itrValidationMessage}</p>
+                </div>
+              </div>
+
+              {!isEditingITR && (
+                <div className="px-5 pb-4 border-b border-gray-100 flex flex-wrap gap-2">
+                  <button
+                    onClick={() => handleViewITRFlow(selectedITR)}
+                    className="px-3 py-1.5 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-600 hover:text-white transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest border border-indigo-100 flex items-center gap-1.5"
+                  >
+                    <i className="fas fa-project-diagram"></i> Flow
+                  </button>
+                  {selectedITR.status === "E-verification" && (
+                    <button
+                      onClick={() => {
+                        setSelectedITRForOtp(selectedITR);
+                        setShowOtpCheckModal(true);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest shadow-sm flex items-center gap-1.5 ${selectedITR.Superadmin_doc1 ? 'bg-green-50 text-green-600 border border-green-100' : 'bg-orange-50 text-orange-600 border border-orange-100'
+                        }`}
+                    >
+                      <i className="fas fa-key"></i> OTP
+                    </button>
+                  )}
+                  <button
+                    onClick={() => handleViewHistory(selectedITR)}
+                    className="px-3 py-1.5 bg-gray-50 text-gray-600 rounded-xl hover:bg-gray-700 hover:text-white transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest border border-gray-100 flex items-center gap-1.5"
+                  >
+                    <i className="fas fa-history"></i> Payment
+                  </button>
+                  {selectedITR.status === "Completed" && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => {
+                          setSelectedFilledDocument(selectedITR.Superadmin_doc1);
+                          setShowFilledDocumentModal(true);
+                        }}
+                        className={`px-3 py-1.5 rounded-xl transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest shadow-sm flex items-center gap-1.5 ${selectedITR.Superadmin_doc1 ? 'bg-green-600 text-white' : 'bg-indigo-50 text-indigo-600 border border-indigo-100'
+                          }`}
+                      >
+                        <i className="fas fa-file-pdf"></i> Doc
+                      </button>
+                      {selectedITR.Superadmin_doc1 && (
+                        <a
+                          href={selectedITR.Superadmin_doc1}
+                          download={`Filled_Document_${selectedITR.id}.pdf`}
+                          className="px-3 py-1.5 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest shadow-sm flex items-center gap-1.5"
+                        >
+                          <i className="fas fa-download"></i> Download
+                        </a>
+                      )}
+                    </div>
+                  )}
+                  {(selectedITR.status !== "Completed" && selectedITR.status !== "E-verification") && (
+                    <button
+                      onClick={() => {
+                        setSelectedForReject(selectedITR);
+                        setIsRejectOpen(true);
+                      }}
+                      className="px-3 py-1.5 bg-red-50 text-red-600 rounded-xl hover:bg-red-600 hover:text-white transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest border border-red-100 flex items-center gap-1.5"
+                    >
+                      <i className="fas fa-ban"></i> Reject
+                    </button>
+                  )}
                 </div>
               )}
 
-              {/* Confirmation Checkbox */}
-              <label className="flex items-center gap-3 p-4 bg-red-50 rounded-2xl cursor-pointer hover:bg-red-100/80 transition-colors group">
-                <div className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${rejectChecked ? 'bg-red-500 border-red-500' : 'bg-white border-red-200 group-hover:border-red-400'}`}>
-                  {rejectChecked && <i className="fas fa-check text-white text-xs"></i>}
-                  <input
-                    type="checkbox"
-                    className="hidden"
-                    checked={rejectChecked}
-                    onChange={(e) => setRejectChecked(e.target.checked)}
-                  />
+              <div className="grid grid-cols-1 md:grid-cols-2 p-5 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">ID</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.id}</p>
                 </div>
-                <span className="text-sm font-semibold text-red-900">
-                  I confirm that I want to reject this application
-                </span>
-              </label>
-            </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Customer Name</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.customer_name || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Status</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
+                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${selectedITR.status === 'completed' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+                      }`}>
+                      {selectedITR.status || 'Pending'}
+                    </span>
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Agent ID</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.agent_id || 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Created At</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{new Date(selectedITR.created_at).toLocaleDateString('en-GB')}</p>
+                </div>
 
-            {/* Footer */}
-            <div className="px-8 py-6 bg-gray-50 flex gap-4">
-              <button
-                onClick={() => setIsRejectOpen(false)}
-                className="flex-1 py-3 px-6 bg-white border-2 border-gray-200 text-gray-600 font-bold rounded-2xl hover:bg-gray-100 hover:border-gray-300 transition-all duration-300"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleRejectITR}
-                className={`flex-[1.5] py-3 px-6 font-bold rounded-2xl shadow-lg transition-all duration-300 flex items-center justify-center gap-2 ${rejectChecked && rejectReason && (rejectType === 'reason_only' || extraCharge)
-                  ? 'bg-red-500 text-white hover:bg-red-600 hover:shadow-red-200 transform hover:-translate-y-1'
-                  : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                  }`}
-              >
-                <i className="fas fa-ban"></i>
-                Reject Now
-              </button>
+                {['father_name', 'dob', 'pan_number', 'adhar_number', 'account_number', 'bank_name', 'ifsc_code', 'tds_amount', 'itr_password', 'asst_year', 'mobile_no', 'mail_id', 'income_slab', 'income_type', 'filling_type', 'last_ay_income', 'customer_type'].map(field => (
+                  <div key={field}>
+                    <label className="block text-sm font-medium text-gray-700 capitalize">
+                      {field.replaceAll('_', ' ')}
+                      <span className="text-red-500 ml-1">*</span>
+                    </label>
+                    {isEditingITR ? (
+                      <>
+                        {field === 'income_slab' ? (
+                          <select
+                            id={`itr-edit-${field}`}
+                            name={field}
+                            value={itrEditForm[field] || ''}
+                            onChange={(e) => handleItrInputChange(field, e.target.value)}
+                            className={`mt-1 block w-full px-3 py-2 border rounded-md focus:ring-indigo-500 focus:border-indigo-500 ${itrEditErrors[field] ? 'border-red-500 bg-red-50' : 'border-gray-300'}`}
+                          >
+                            <option value="">Select</option>
+                            <option value="0 TO 3 LAC">0 TO 3 LAC</option>
+                            <option value="3 TO 5 LAC">3 TO 5 LAC</option>
+                            <option value="5 TO 7 LAC">5 TO 7 LAC</option>
+                            <option value="7 TO 12 LAC">7 TO 12 LAC</option>
+                            <option value="12 LAC ABOVE">12 LAC ABOVE</option>
+                          </select>
+                        ) : field === 'asst_year' ? (
+                          <select
+                            id={`itr-edit-${field}`}
+                            name={field}
+                            value={itrEditForm[field] || ''}
+                            onChange={(e) => handleItrInputChange(field, e.target.value)}
+                            className={`mt-1 block w-full px-3 py-2 border rounded-md focus:ring-indigo-500 focus:border-indigo-500 ${itrEditErrors[field] ? 'border-red-500 bg-red-50' : 'border-gray-300'}`}
+                          >
+                            <option value="">Select Assessment Year</option>
+                            <option value="2023-24">2023-24</option>
+                            <option value="2024-25">2024-25</option>
+                            <option value="2025-26">2025-26</option>
+                            <option value="2026-27">2026-27</option>
+                            <option value="2027-28">2027-28</option>
+                          </select>
+                        ) : field === 'customer_type' ? (
+                          <select
+                            id={`itr-edit-${field}`}
+                            name={field}
+                            value={itrEditForm[field] || ''}
+                            onChange={(e) => handleItrInputChange(field, e.target.value)}
+                            className={`mt-1 block w-full px-3 py-2 border rounded-md focus:ring-indigo-500 focus:border-indigo-500 ${itrEditErrors[field] ? 'border-red-500 bg-red-50' : 'border-gray-300'}`}
+                          >
+                            <option value="">Select Customer Type</option>
+                            <option value="PRIME">PRIME</option>
+                            <option value="NON PRIME">NON PRIME</option>
+                          </select>
+                        ) : field === 'income_type' ? (
+                          <select
+                            id={`itr-edit-${field}`}
+                            name={field}
+                            value={itrEditForm[field] || ''}
+                            onChange={(e) => handleItrInputChange(field, e.target.value)}
+                            className={`mt-1 block w-full px-3 py-2 border rounded-md focus:ring-indigo-500 focus:border-indigo-500 ${itrEditErrors[field] ? 'border-red-500 bg-red-50' : 'border-gray-300'}`}
+                          >
+                            <option value="">Select Income Type</option>
+                            <option value="Salary">Salary</option>
+                            <option value="Business">Business</option>
+                          </select>
+                        ) : field === 'filling_type' ? (
+                          <select
+                            id={`itr-edit-${field}`}
+                            name={field}
+                            value={itrEditForm[field] || ''}
+                            onChange={(e) => handleItrInputChange(field, e.target.value)}
+                            className={`mt-1 block w-full px-3 py-2 border rounded-md focus:ring-indigo-500 focus:border-indigo-500 ${itrEditErrors[field] ? 'border-red-500 bg-red-50' : 'border-gray-300'}`}
+                          >
+                            <option value="">Select Filling Type</option>
+                            <option value="NEW">NEW</option>
+                            <option value="RENEW">RENEW</option>
+                          </select>
+                        ) : (
+                          <input
+                            id={`itr-edit-${field}`}
+                            name={field}
+                            type={field.includes('date') || field === 'dob' ? 'date' : 'text'}
+                            value={field === 'dob' && itrEditForm[field] && !isNaN(new Date(itrEditForm[field]).getTime())
+                              ? new Date(itrEditForm[field]).toISOString().split('T')[0]
+                              : (itrEditForm[field] || '')}
+                            onChange={(e) => handleItrInputChange(field, e.target.value)}
+                            max={field === 'dob' ? maxDobDate : undefined}
+                            min={field === 'dob' ? minDobDate : undefined}
+                            className={`mt-1 block w-full px-3 py-2 border rounded-md focus:ring-indigo-500 focus:border-indigo-500 ${itrEditErrors[field] ? 'border-red-500 bg-red-50' : 'border-gray-300'}`}
+                          />
+                        )}
+                        {itrEditErrors[field] && <p className="text-red-500 text-xs mt-1 font-semibold">{itrEditErrors[field]}</p>}
+                      </>
+                    ) : (
+                      <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">
+                        {field === 'dob' && selectedITR[field] && !isNaN(new Date(selectedITR[field]).getTime())
+                          ? new Date(selectedITR[field]).toLocaleDateString('en-GB')
+                          : (selectedITR[field] || 'N/A')}
+                      </p>
+                    )}
+                  </div>
+                ))}
+
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-gray-700">Comment Box</label>
+                  {isEditingITR ? (
+                    <>
+                      <textarea
+                        id="itr-edit-comment_box"
+                        name="comment_box"
+                        value={itrEditForm.comment_box || ''}
+                        onChange={(e) => handleItrInputChange('comment_box', e.target.value)}
+                        className={`mt-1 block w-full px-3 py-2 border rounded-md focus:ring-indigo-500 focus:border-indigo-500 ${itrEditErrors.comment_box ? 'border-red-500 bg-red-50' : 'border-gray-300'}`}
+                        rows="3"
+                      />
+                      {itrEditErrors.comment_box && <p className="text-red-500 text-xs mt-1 font-semibold">{itrEditErrors.comment_box}</p>}
+                    </>
+                  ) : (
+                    <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.comment_box || 'N/A'}</p>
+                  )}
+                </div>
+
+                {/* <div>
+                  <label className="block text-sm font-medium text-gray-700">Updated At</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.updated_at ? new Date(selectedITR.updated_at).toLocaleDateString('en-GB') : 'N/A'}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">Attachments</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.attachments || 'N/A'}</p>
+                  </div>
+                  <div>
+                  <label className="block text-sm font-medium text-gray-700">CA ID</label>
+                  <p className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50">{selectedITR.ca_id || 'N/A'}</p>
+                </div> */}
+
+                <div>
+                  <label className="block text-sm font-medium text-indigo-700 font-bold tracking-tight">Assigned CA</label>
+                  <select
+                    value={selectedITR.ca_id || ''}
+                    onChange={(e) => handleUpdateAssignCA(selectedITR.id, e.target.value)}
+                    className="mt-1 block w-full px-3 py-2 border border-indigo-100 rounded-md bg-indigo-50/30 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-bold text-indigo-600 outline-none cursor-pointer hover:bg-indigo-50 transition-all shadow-sm"
+                  >
+                    <option value="">Select CA</option>
+                    {cas.map(ca => (
+                      <option key={ca.id} value={ca.id}>{ca.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Uploads Section */}
+              <div className="mt-6 p-5">
+                <h4 className="text-xl font-bold text-gray-900 border-b pb-2 mb-4">Document Management</h4>
+
+                {/* Customer Uploads */}
+                <div className="mb-8">
+                  <h5 className="text-md font-semibold text-indigo-700 mb-3 flex items-center">
+                    <span className="w-2 h-2 bg-indigo-700 rounded-full mr-2"></span>
+                    Customer Documents
+                  </h5>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {['attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5'].map((field, idx) => {
+                      const labels = {
+                        1: 'PAN card',
+                        2: 'Aadhar card',
+                        3: 'Passbook',
+                      };
+                      return (
+                        <DocumentDisplay
+                          key={field}
+                          label={labels[idx + 1] || `Customer Doc ${idx + 1}`}
+                          fieldName={field}
+                          url={selectedITR[field]}
+                          itrId={selectedITR.id}
+                          onUpdate={refreshSelectedITR}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Subadmin Uploads */}
+                <div className="mb-8">
+                  <h5 className="text-md font-semibold text-green-700 mb-3 flex items-center">
+                    <span className="w-2 h-2 bg-green-700 rounded-full mr-2"></span>
+                    Subadmin Documents
+                  </h5>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {['Subadmin_doc1', 'Subadmin_doc2'].map((field, idx) => (
+                      <DocumentDisplay
+                        key={field}
+                        label={`Subadmin Doc ${idx + 1}`}
+                        fieldName={field}
+                        url={selectedITR[field]}
+                        itrId={selectedITR.id}
+                        onUpdate={refreshSelectedITR}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* CA Uploads */}
+                <div className="mb-8">
+                  <h5 className="text-md font-semibold text-blue-700 mb-3 flex items-center">
+                    <span className="w-2 h-2 bg-blue-700 rounded-full mr-2"></span>
+                    CA Documents
+                  </h5>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {['Ca_doc1', 'Ca_doc2', 'Ca_doc3'].map((field, idx) => {
+                      const labels = {
+                        1: 'Acknowledgement',
+                        2: 'Balance Sheet',
+                        3: 'Computation',
+                      };
+                      return (
+                        <DocumentDisplay
+                          key={field}
+                          label={labels[idx + 1] || `CA Doc ${idx + 1}`}
+                          fieldName={field}
+                          url={selectedITR[field]}
+                          itrId={selectedITR.id}
+                          onUpdate={refreshSelectedITR}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Superadmin Uploads */}
+                <div className="mb-6">
+                  <h5 className="text-md font-semibold text-purple-700 mb-3 flex items-center">
+                    <span className="w-2 h-2 bg-purple-700 rounded-full mr-2"></span>
+                    Superadmin Documents
+                  </h5>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {['Superadmin_doc1'].map((field, idx) => (
+                      <DocumentDisplay
+                        key={field}
+                        label="Verified Acknowledgment"
+                        fieldName={field}
+                        url={selectedITR[field]}
+                        itrId={selectedITR.id}
+                        onUpdate={refreshSelectedITR}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end space-x-3 mt-6 p-5">
+                <button
+                  onClick={() => {
+                    setShowITRModal(false);
+                    setSelectedITR(null);
+                  }}
+                  className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                >
+                  Close
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      )}
+      )
+      }
 
-      {isCropping && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black bg-opacity-75 p-4">
-          <div className="bg-white rounded-2xl overflow-hidden w-full max-w-lg">
-            <div className="p-4 border-b border-gray-100 flex justify-between items-center">
-              <h3 className="text-lg font-bold text-gray-800">Crop Profile Photo</h3>
-              <button onClick={() => setIsCropping(false)} className="text-gray-400 hover:text-red-500">
-                <i className="fas fa-times"></i>
-              </button>
-            </div>
-            <div className="relative h-80 w-full bg-gray-900">
-              <Cropper
-                image={tempImage}
-                crop={crop}
-                zoom={zoom}
-                aspect={1}
-                onCropChange={setCrop}
-                onCropComplete={onCropComplete}
-                onZoomChange={setZoom}
-              />
-            </div>
-            <div className="p-4 space-y-4">
-              <div className="flex items-center gap-4">
-                <span className="text-xs font-bold text-gray-500 uppercase">Zoom</span>
-                <input
-                  type="range"
-                  value={zoom}
-                  min={1}
-                  max={3}
-                  step={0.1}
-                  aria-labelledby="Zoom"
-                  onChange={(e) => setZoom(e.target.value)}
-                  className="flex-1 accent-purple-600"
-                />
+
+
+      {/* Document Modal */}
+      {
+        showDocumentModal && selectedDocument && (
+          <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-[80]">
+            <div className="relative top-20 mx-auto p-5 border w-full max-w-5xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
+              <div className="mt-3">
+                <h3 className="text-lg font-medium text-gray-900 mb-4">Document Preview</h3>
+                <div className="w-full h-96 border border-gray-200 rounded overflow-hidden">
+                  <iframe
+                    src={selectedDocument}
+                    className="w-full h-full"
+                    title="Document Preview"
+                  />
+                </div>
+                <div className="flex justify-end space-x-3 mt-6">
+                  <button
+                    onClick={() => {
+                      setShowDocumentModal(false);
+                      setSelectedDocument(null);
+                    }}
+                    className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
-              <div className="flex gap-3">
+            </div>
+          </div>
+        )
+      }
+
+      {/* OTP Check Modal */}
+      {
+        showOtpCheckModal && selectedITRForOtp && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 px-2 bg-opacity-50 overflow-y-auto h-full w-full z-[80]">
+            <div className="relative top-20 mx-auto p-5 border w-full max-w-lg max-h-xl shadow-lg rounded-md bg-white">
+              <div className="mt-3">
+                <h3 className="text-lg font-medium text-gray-900 mb-4">OTP Check for ITR #{selectedITRForOtp.id}</h3>
+                <div className="space-y-4">
+                  <div className="flex items-center">
+                    <input
+                      type="checkbox"
+                      id="otpChecked"
+                      checked={otpCheckForm.otpChecked}
+                      onChange={(e) => setOtpCheckForm({ ...otpCheckForm, otpChecked: e.target.checked })}
+                      className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+                    />
+                    <label htmlFor="otpChecked" className="ml-2 block text-sm text-gray-900">
+                      OTP check is done
+                    </label>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Upload Document (Optional)</label>
+                    <input
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                      onChange={(e) => {
+                        const file = e.target.files[0];
+                        setOtpCheckForm({
+                          ...otpCheckForm,
+                          document: file,
+                          documentUrl: file ? URL.createObjectURL(file) : null
+                        });
+                      }}
+                      className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                    />
+                    {otpCheckForm.documentUrl && (
+                      <iframe src={otpCheckForm.documentUrl} className="mt-2 w-[50%] h-64 border border-gray-300 rounded"></iframe>
+                    )}
+                  </div>
+                </div>
+                <div className="flex justify-end space-x-3 mt-6">
+                  <button
+                    onClick={() => {
+                      setShowOtpCheckModal(false);
+                      setSelectedITRForOtp(null);
+                      setOtpCheckForm({ otpChecked: false, document: null });
+                    }}
+                    className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={async () => {
+                      if (!otpCheckForm.otpChecked) {
+                        alert('Please confirm that OTP check is done');
+                        return;
+                      }
+
+                      if (window.confirm('Does the ITR is completed?')) {
+                        try {
+                          await updateITRstatusAndOtp(selectedITRForOtp.id, otpCheckForm.document);
+                          // Refresh ITRs list
+                          const itrsData = await getITRs();
+                          setItrs(itrsData);
+                          setShowOtpCheckModal(false);
+                          setSelectedITRForOtp(null);
+                          setOtpCheckForm({ otpChecked: false, document: null });
+                          alert('OTP check completed successfully');
+                        } catch (error) {
+                          console.error('Error updating OTP check:', error);
+                          alert('Failed to complete OTP check');
+                        }
+                      }
+                    }}
+                    className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700"
+                  >
+                    Send
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      }
+
+      {/* Filled Document Modal */}
+      {
+        showFilledDocumentModal && selectedFilledDocument && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full z-[80]">
+            <div className="relative top-20 mx-auto p-5 border w-full max-w-5xl shadow-lg rounded-md bg-white max-h-screen overflow-y-auto">
+              <div className="mt-3">
+                <h3 className="text-lg font-medium text-gray-900 mb-4">Filled Document Preview</h3>
+                <div className="w-full h-96 border border-gray-200 rounded overflow-hidden">
+                  <iframe
+                    src={selectedFilledDocument}
+                    className="w-full h-full"
+                    title="Filled Document Preview"
+                  />
+                </div>
+                <div className="flex justify-end space-x-3 mt-6">
+                  {selectedFilledDocument && (
+                    <a
+                      href={selectedFilledDocument}
+                      download={`Filled_Document.pdf`}
+                      className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 font-bold text-sm flex items-center gap-2 shadow-sm"
+                    >
+                      <i className="fas fa-download"></i> Download
+                    </a>
+                  )}
+                  <button
+                    onClick={() => {
+                      setShowFilledDocumentModal(false);
+                      setSelectedFilledDocument(null);
+                    }}
+                    className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400 font-bold text-sm"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      }
+
+      {/* Recharge Modal */}
+      {
+        rechargeModalOpen && selectedWalletAgent && (
+          <RechargeModal
+            isOpen={rechargeModalOpen}
+            onClose={() => {
+              setRechargeModalOpen(false);
+              setSelectedWalletAgent(null);
+            }}
+            agent={selectedWalletAgent}
+            onRechargeSuccess={async () => {
+              setRechargeModalOpen(false);
+              setSelectedWalletAgent(null);
+              try {
+                const agentsData = await getAgents();
+                setAgents(agentsData);
+                if (selectedAgent) {
+                  const updated = agentsData.find(a => a.id === selectedAgent.id);
+                  if (updated) setSelectedAgent(updated);
+                }
+              } catch (error) {
+                console.error('Error refreshing agents after recharge:', error);
+              }
+            }}
+          />
+        )
+      }
+
+      {/* Rejection Modal */}
+      {
+        isRejectOpen && selectedForReject && (
+          <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-opacity duration-300">
+            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden transform transition-all duration-300 scale-100 border border-gray-100">
+              {/* Header */}
+              <div className="bg-gradient-to-r from-red-500 to-red-600 px-6 py-6 text-white relative">
+                <div className="flex items-center gap-3">
+                  <div className="bg-white/20 p-2 rounded-xl backdrop-blur-md">
+                    <i className="fas fa-exclamation-circle text-2xl"></i>
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-bold">Reject Application</h3>
+                    <p className="text-red-100 text-sm opacity-90">ITR: {selectedForReject.id}</p>
+                  </div>
+                </div>
                 <button
-                  onClick={() => setIsCropping(false)}
-                  className="flex-1 py-2 rounded-xl font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 transition-colors"
+                  onClick={() => setIsRejectOpen(false)}
+                  className="absolute top-6 right-6 text-white hover:text-red-100 transition-colors"
+                >
+                  <i className="fas fa-times text-xl"></i>
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="p-8 space-y-6">
+                {/* Reject Type Selector */}
+                <div className="grid grid-cols-2 gap-4 p-1 bg-gray-100 rounded-2xl">
+                  <button
+                    onClick={() => {
+                      setRejectType('reason_only');
+                      setExtraCharge('');
+                    }}
+                    className={`py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-300 ${rejectType === 'reason_only'
+                      ? 'bg-white text-red-600 shadow-md transform scale-[1.02]'
+                      : 'text-gray-500 hover:text-gray-700'
+                      }`}
+                  >
+                    Reason Only
+                  </button>
+                  <button
+                    onClick={() => setRejectType('reason_extra')}
+                    className={`py-3 px-4 rounded-xl text-sm font-semibold transition-all duration-300 ${rejectType === 'reason_extra'
+                      ? 'bg-white text-red-600 shadow-md transform scale-[1.02]'
+                      : 'text-gray-500 hover:text-gray-700'
+                      }`}
+                  >
+                    Reason + Extra Payment
+                  </button>
+                </div>
+
+                {/* Reason Field */}
+                <div className="space-y-2">
+                  <label className="text-sm font-bold text-gray-700 ml-1">Rejection Reason</label>
+                  <textarea
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    placeholder="Explain why this application is being rejected..."
+                    className="w-full h-32 px-4 py-3 bg-gray-50 border-2 border-gray-100 rounded-2xl focus:border-red-500 focus:ring-0 transition-all duration-300 resize-none placeholder:text-gray-400"
+                  />
+                </div>
+
+                {/* Extra Payment Field */}
+                {rejectType === 'reason_extra' && (
+                  <div className="space-y-2 animate-in fade-in slide-in-from-top-4 duration-300">
+                    <label className="text-sm font-bold text-gray-700 ml-1">Extra Payment (₹)</label>
+                    <div className="relative">
+                      <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold">₹</div>
+                      <input
+                        type="number"
+                        value={extraCharge}
+                        onChange={(e) => setExtraCharge(e.target.value)}
+                        placeholder="Enter amount"
+                        className="w-full pl-10 pr-4 py-3 bg-gray-50 border-2 border-gray-100 rounded-2xl focus:border-red-500 focus:ring-0 transition-all duration-300 placeholder:text-gray-400 font-semibold"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Confirmation Checkbox */}
+                <label className="flex items-center gap-3 p-4 bg-red-50 rounded-2xl cursor-pointer hover:bg-red-100/80 transition-colors group">
+                  <div className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${rejectChecked ? 'bg-red-500 border-red-500' : 'bg-white border-red-200 group-hover:border-red-400'}`}>
+                    {rejectChecked && <i className="fas fa-check text-white text-xs"></i>}
+                    <input
+                      type="checkbox"
+                      className="hidden"
+                      checked={rejectChecked}
+                      onChange={(e) => setRejectChecked(e.target.checked)}
+                    />
+                  </div>
+                  <span className="text-sm font-semibold text-red-900">
+                    I confirm that I want to reject this application
+                  </span>
+                </label>
+              </div>
+
+              {/* Footer */}
+              <div className="px-8 py-6 bg-gray-50 flex gap-4">
+                <button
+                  onClick={() => setIsRejectOpen(false)}
+                  className="flex-1 py-3 px-6 bg-white border-2 border-gray-200 text-gray-600 font-bold rounded-2xl hover:bg-gray-100 hover:border-gray-300 transition-all duration-300"
                 >
                   Cancel
                 </button>
                 <button
-                  onClick={handleAgentCropSave}
-                  className="flex-1 py-2 rounded-xl font-bold text-white bg-purple-600 hover:bg-purple-700 transition-colors"
+                  onClick={handleRejectITR}
+                  className={`flex-[1.5] py-3 px-6 font-bold rounded-2xl shadow-lg transition-all duration-300 flex items-center justify-center gap-2 ${rejectChecked && rejectReason && (rejectType === 'reason_only' || extraCharge)
+                    ? 'bg-red-500 text-white hover:bg-red-600 hover:shadow-red-200 transform hover:-translate-y-1'
+                    : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                    }`}
                 >
-                  Save & Apply
+                  <i className="fas fa-ban"></i>
+                  Reject Now
                 </button>
               </div>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )
+      }
+
+      {
+        isCropping && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black bg-opacity-75 p-4">
+            <div className="bg-white rounded-2xl overflow-hidden w-full max-w-lg">
+              <div className="p-4 border-b border-gray-100 flex justify-between items-center">
+                <h3 className="text-lg font-bold text-gray-800">Crop Profile Photo</h3>
+                <button onClick={() => setIsCropping(false)} className="text-gray-400 hover:text-red-500">
+                  <i className="fas fa-times"></i>
+                </button>
+              </div>
+              <div className="relative h-80 w-full bg-gray-900">
+                <Cropper
+                  image={tempImage}
+                  crop={crop}
+                  zoom={zoom}
+                  aspect={1}
+                  onCropChange={setCrop}
+                  onCropComplete={onCropComplete}
+                  onZoomChange={setZoom}
+                />
+              </div>
+              <div className="p-4 space-y-4">
+                <div className="flex items-center gap-4">
+                  <span className="text-xs font-bold text-gray-500 uppercase">Zoom</span>
+                  <input
+                    type="range"
+                    value={zoom}
+                    min={1}
+                    max={3}
+                    step={0.1}
+                    aria-labelledby="Zoom"
+                    onChange={(e) => setZoom(e.target.value)}
+                    className="flex-1 accent-purple-600"
+                  />
+                </div>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setIsCropping(false)}
+                    className="flex-1 py-2 rounded-xl font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleAgentCropSave}
+                    className="flex-1 py-2 rounded-xl font-bold text-white bg-purple-600 hover:bg-purple-700 transition-colors"
+                  >
+                    Save & Apply
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      }
+
+      {
+        showAgentCropper && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-300">
+            <div className="bg-white rounded-3xl overflow-hidden w-full max-w-lg shadow-2xl border border-white/20 transform transition-all">
+              <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-indigo-600">
+                <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                  <i className="fas fa-crop-alt"></i>
+                  Crop Agent Photo
+                </h3>
+                <button
+                  onClick={() => setShowAgentCropper(false)}
+                  className="text-white hover:bg-white/20 p-2 rounded-xl transition-all"
+                >
+                  <IoMdClose size={24} />
+                </button>
+              </div>
+
+              <div className="relative h-96 w-full bg-slate-900 shadow-inner">
+                <Cropper
+                  image={tempAgentImage}
+                  crop={agentCrop}
+                  zoom={agentZoom}
+                  aspect={1}
+                  onCropChange={setAgentCrop}
+                  onCropComplete={onAgentCropComplete}
+                  onZoomChange={setAgentZoom}
+                  cropShape="round"
+                  showGrid={true}
+                />
+              </div>
+
+              <div className="p-6 space-y-6 bg-gray-50">
+                <div className="space-y-3">
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs font-black text-gray-400 uppercase tracking-widest">Adjust Zoom</span>
+                    <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">{Math.round(agentZoom * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    value={agentZoom}
+                    min={1}
+                    max={3}
+                    step={0.1}
+                    aria-labelledby="Zoom"
+                    onChange={(e) => setAgentZoom(parseFloat(e.target.value))}
+                    className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                  />
+                </div>
+
+                <div className="flex gap-4">
+                  <button
+                    onClick={() => setShowAgentCropper(false)}
+                    className="flex-1 py-3 rounded-2xl font-bold text-gray-500 bg-white border-2 border-gray-100 hover:bg-gray-50 hover:border-gray-200 transition-all active:scale-95"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleAgentCreateCropSave}
+                    className="flex-[1.5] py-3 rounded-2xl font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-200 transition-all active:scale-95 flex items-center justify-center gap-2"
+                  >
+                    <i className="fas fa-check"></i>
+                    Apply Crop
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      }
+
+      {/* Agent View Password Modal */}
+      {
+        showAgentViewPasswordModal && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200">
+              <div className="bg-gradient-to-r from-yellow-600 to-orange-600 p-4 flex justify-between items-center">
+                <h3 className="text-white font-bold text-lg flex items-center gap-2">
+                  <i className="fas fa-key"></i>
+                  Agent Credentials
+                </h3>
+                <button onClick={() => setShowAgentViewPasswordModal(false)} className="text-white hover:bg-white/20 p-1 rounded-lg transition-colors">
+                  <IoMdClose size={24} />
+                </button>
+              </div>
+              <div className="p-6 space-y-4">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Mobile (Username)</label>
+                  <div className="bg-gray-50 border border-gray-200 p-3 rounded-lg font-mono text-gray-700 flex justify-between items-center group">
+                    <span>{agentViewPasswordData.username}</span>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(agentViewPasswordData.username);
+                        alert('Username copied!');
+                      }}
+                      className="text-gray-400 hover:text-orange-600 transition-colors"
+                    >
+                      <i className="fas fa-copy"></i>
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Password Hash</label>
+                  <div className="bg-gray-50 border border-gray-200 p-3 rounded-lg font-mono text-xs break-all text-gray-600 flex justify-between items-start gap-2">
+                    <span className="flex-1">{agentViewPasswordData.password}</span>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(agentViewPasswordData.password);
+                        alert('Hash copied!');
+                      }}
+                      className="text-gray-400 hover:text-orange-600 transition-colors pt-1"
+                    >
+                      <i className="fas fa-copy"></i>
+                    </button>
+                  </div>
+                </div>
+                <div className="bg-blue-50 border border-blue-100 p-3 rounded-lg flex gap-3">
+                  <i className="fas fa-info-circle text-blue-500 mt-1"></i>
+                  <p className="text-xs text-blue-700 leading-relaxed">
+                    Passwords are stored securely using bcrypt hashing.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setShowAgentViewPasswordModal(false)}
+                  className="w-full py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl transition-colors"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      }
+
+      {/* Agent Change Password Modal */}
+      {
+        showAgentChangePasswordModal && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60] p-4">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200">
+              <div className="bg-gradient-to-r from-orange-600 to-red-600 p-4 flex justify-between items-center">
+                <h3 className="text-white font-bold text-lg flex items-center gap-2">
+                  <i className="fas fa-lock"></i>
+                  Update Agent Password
+                </h3>
+                <button
+                  onClick={() => {
+                    setShowAgentChangePasswordModal(false);
+                    setAgentChangePasswordForm({ password: '' });
+                  }}
+                  className="text-white hover:bg-white/20 p-1 rounded-lg transition-colors"
+                >
+                  <IoMdClose size={24} />
+                </button>
+              </div>
+              <div className="p-6 space-y-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-bold text-gray-700">New Password for {selectedAgent?.name}</label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={agentChangePasswordForm.password}
+                      onChange={(e) => setAgentChangePasswordForm({ password: e.target.value })}
+                      className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 outline-none transition-all font-medium"
+                      placeholder="Enter new strong password"
+                      autoFocus
+                    />
+                  </div>
+                  <p className="text-[10px] text-gray-500 italic">
+                    * Note: This will directly update the agent's password without requiring the old one.
+                  </p>
+                </div>
+
+                <div className="flex gap-3 pt-2">
+                  <button
+                    onClick={() => {
+                      setShowAgentChangePasswordModal(false);
+                      setAgentChangePasswordForm({ password: '' });
+                    }}
+                    className="flex-1 py-3 text-sm font-bold text-gray-500 hover:text-gray-700 bg-gray-50 rounded-xl transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleAgentChangePassword}
+                    className="flex-1 py-3 text-sm font-bold bg-gradient-to-r from-orange-600 to-red-600 text-white rounded-xl hover:shadow-lg hover:shadow-orange-500/30 transition-all active:scale-95"
+                  >
+                    Update Password
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      }
+    </div >
   );
 };
 

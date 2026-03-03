@@ -8,6 +8,7 @@ export default function
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState('');
+  const [localSearchTerm, setLocalSearchTerm] = useState('');
   const [transactionHistory, SetTrasactionHistory] = useState(false);
   const [selectedAgent, setSelectedAgent] = useState('');
   const [sortConfig, setSortConfig] = useState({ key: '', direction: '' });
@@ -125,18 +126,32 @@ export default function
 
   return (
     <div className="bg-white rounded-lg shadow-lg p-6">
-      <div className="sticky top-16 bg-white z-20 py-4 -mx-6 px-6 shadow-sm flex justify-between items-center mb-4">
+      <div className="sticky top-16 bg-white z-20 py-4 -mx-6 px-6 shadow-sm flex justify-between items-center mb-4 gap-4">
         <h3 className="text-xl font-bold">Agent Wallets</h3>
-        <input
-          type="text"
-          placeholder="Search by name or email..."
-          value={searchTerm}
-          onChange={(e) => {
-            setSearchTerm(e.target.value);
-            setCurrentPage(1); // Reset to first page on search
-          }}
-          className="px-4 py-2 border border-gray-300 rounded-lg"
-        />
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            placeholder="Search by name or email..."
+            value={localSearchTerm}
+            onChange={(e) => setLocalSearchTerm(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                setSearchTerm(localSearchTerm);
+                setCurrentPage(1);
+              }
+            }}
+            className="px-4 py-2 border border-gray-300 rounded-lg text-sm transition-all focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none"
+          />
+          <button
+            onClick={() => {
+              setSearchTerm(localSearchTerm);
+              setCurrentPage(1);
+            }}
+            className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-md transition-all active:scale-95"
+          >
+            SEARCH
+          </button>
+        </div>
       </div>
 
       {sortedWallets.length === 0 ? (

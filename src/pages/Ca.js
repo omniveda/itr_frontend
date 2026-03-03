@@ -4,7 +4,7 @@ import API from '../api/axios';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
 import { ImBin } from 'react-icons/im';
 import { saveAs } from 'file-saver';
-import { FaDownload } from 'react-icons/fa';
+import { FaDownload, FaChevronDown, FaChevronUp } from 'react-icons/fa';
 import jsPDF from 'jspdf';
 import { getITRHistory } from '../api/subadmin';
 import autoTable from 'jspdf-autotable';
@@ -43,6 +43,14 @@ export default function Ca() {
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [localSearchQuery, setLocalSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [expandedPans, setExpandedPans] = useState([]);
+
+  const togglePanExpansion = (pan) => {
+    setExpandedPans(prev =>
+      prev.includes(pan) ? prev.filter(p => p !== pan) : [...prev, pan]
+    );
+  };
 
   const getPaginationRange = (current, total) => {
     const delta = 2;
@@ -98,12 +106,12 @@ export default function Ca() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [localSearchQuery, activeFilter]);
+  }, [searchQuery, activeFilter]);
 
   const filteredAssignedItrs = useMemo(() => {
-    const s = localSearchQuery.toLowerCase();
+    const s = searchQuery.toLowerCase();
     return assignedItrs.filter(item => {
-      const matchesSearch = !localSearchQuery ||
+      const matchesSearch = !searchQuery ||
         (item.customer_pan_number && item.customer_pan_number.toLowerCase().includes(s)) ||
         (item.itr_asst_year && item.itr_asst_year.toString().includes(s));
 
@@ -114,6 +122,34 @@ export default function Ca() {
       return true;
     });
   }, [assignedItrs, activeFilter, localSearchQuery]);
+
+  const filteredRejectedData = useMemo(() => {
+    const s = searchQuery.toLowerCase();
+    return rejectedData.filter(row => {
+      return !searchQuery ||
+        (row.name && row.name.toLowerCase().includes(s)) ||
+        (row.pan_number && row.pan_number.toLowerCase().includes(s)) ||
+        (row.asst_year && row.asst_year.toString().includes(s));
+    });
+  }, [rejectedData, localSearchQuery]);
+
+  const groupedRejectedData = useMemo(() => {
+    const groups = {};
+    filteredRejectedData.forEach(row => {
+      if (!groups[row.pan_number]) {
+        groups[row.pan_number] = [];
+      }
+      groups[row.pan_number].push(row);
+    });
+
+    return Object.keys(groups).map(pan => {
+      const history = groups[pan].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      return {
+        ...history[0],
+        history: history.slice(1)
+      };
+    }).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  }, [filteredRejectedData]);
 
   const handlePreview = (attachmentUrl) => {
     const fileName = attachmentUrl.split('/').pop();
@@ -381,12 +417,12 @@ export default function Ca() {
             <div className={`px-2 ${activeFilter === 'rejected' ? 'bg-[#AF83A7]' : 'bg-[#7A306D] hover:bg-[#AF83A7]'} flex items-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-2xl`} onClick={() => { setActiveFilter('rejected'); setCurrentPage(1); }}>
               <div className="text-4xl mb-4 bg-gradient-to-br from-blue-500 to-purple-600 bg-clip-text text-transparent"></div>
               <div className="text-white text-sm">Rejected</div>
-              <div className="text-3xl font-bold text-white mb-1">{rejectedData.length}</div>
+              <div className="text-3xl font-bold text-white mb-1">{groupedRejectedData.length}</div>
             </div>
 
             {/* Local Search Input */}
-            <div className="flex-1 max-w-md ml-auto">
-              <div className="relative group">
+            <div className="flex-1 max-w-md ml-auto flex gap-2">
+              <div className="relative flex-1 group">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-purple-400 group-focus-within:text-purple-600 transition-colors">
                   <i className="fas fa-search text-xs"></i>
                 </div>
@@ -395,9 +431,31 @@ export default function Ca() {
                   placeholder="Search locally (PAN, Asst. Year, Name)..."
                   value={localSearchQuery}
                   onChange={(e) => setLocalSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      setSearchQuery(localSearchQuery);
+                    }
+                  }}
                   className="block w-full pl-10 pr-4 py-2 border border-purple-100 rounded-xl leading-5 bg-purple-50/50 placeholder-purple-300 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent sm:text-sm transition-all shadow-sm font-medium"
                 />
+                {localSearchQuery && (
+                  <button
+                    onClick={() => {
+                      setLocalSearchQuery('');
+                      setSearchQuery('');
+                    }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-purple-300 hover:text-purple-500"
+                  >
+                    <i className="fas fa-times-circle"></i>
+                  </button>
+                )}
               </div>
+              <button
+                onClick={() => setSearchQuery(localSearchQuery)}
+                className="bg-[#7A306D] hover:bg-[#AF83A7] text-white px-4 py-2 rounded-xl text-xs font-bold shadow-md transition-all active:scale-95"
+              >
+                SEARCH
+              </button>
             </div>
           </div>
           <div className="overflow-x-auto max-h-[600px] overflow-y-auto custom-scrollbar">
@@ -406,6 +464,7 @@ export default function Ca() {
                 <tr className="bg-gray-50">
                   {activeFilter === 'rejected' ? (
                     <>
+                      <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">Created Date</th>
                       <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">ITR ID</th>
                       <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">Customer Name</th>
                       <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">PAN Number</th>
@@ -415,6 +474,7 @@ export default function Ca() {
                     </>
                   ) : (
                     <>
+                      <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">Created Date</th>
                       <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">PAN Number</th>
                       <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">Assessment Year</th>
                       <th className="p-3 text-left text-gray-800 font-semibold border-b bg-gray-50">Details</th>
@@ -425,55 +485,100 @@ export default function Ca() {
               </thead>
               <tbody>
                 {activeFilter === 'rejected' ? (
-                  rejectedData
-                    .filter(row => {
-                      const s = localSearchQuery.toLowerCase();
-                      return !localSearchQuery ||
-                        (row.name && row.name.toLowerCase().includes(s)) ||
-                        (row.pan_number && row.pan_number.toLowerCase().includes(s)) ||
-                        (row.asst_year && row.asst_year.toString().includes(s));
-                    })
+                  groupedRejectedData
                     .slice((currentPage - 1) * 10, currentPage * 10)
                     .map((row, index) => (
-                      <tr key={index} className="hover:bg-red-50 hover:scale-105 ease-in-out duration-200 transition-all transition-colors duration-150 group">
-                        <td className="p-3 text-left border-b border-gray-100 text-sm font-medium">#{row.itr_id}</td>
-                        <td className="p-3 text-left border-b border-gray-100 text-sm font-semibold text-gray-700">{row.name}</td>
-                        <td className="p-3 text-left border-b border-gray-100 text-sm font-mono">{row.pan_number}</td>
-                        <td className="p-3 text-left border-b border-gray-100 text-sm">{row.asst_year}</td>
-                        <td className="p-3 text-left border-b border-gray-100 text-sm">
-                          <div className="flex flex-col gap-1.5">
-                            <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded self-start ${row.rejected_by_type === 'subadmin' ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'}`}>
-                              {row.rejected_by_type === 'subadmin' ? 'Subadmin' : 'CA'}
-                            </span>
-                            <div
-                              className="bg-red-50 text-red-700 px-3 py-1.5 rounded-lg border border-red-100 relative cursor-help font-medium inline-block max-w-xs"
-                              title={`Rejected on: ${new Date(row.created_at).toLocaleDateString('en-GB')}`}
-                            >
-                              {row.reason}
-                              <div className="hidden group-hover:block absolute top-full left-0 z-10 bg-gray-800 text-white text-[10px] py-1 px-2 rounded mt-1 whitespace-nowrap shadow-lg">
-                                Time: {new Date(row.created_at).toTimeString().split(' ')[0]}
+                      <React.Fragment key={index}>
+                        <tr className="hover:bg-red-100 transition-all transition-colors duration-150 group">
+                          <td className="p-3 text-left border-b border-gray-100 text-sm">
+                            <div className="font-medium text-gray-800">{new Date(row.created_at).toLocaleDateString('en-GB')}</div>
+                            <div className="text-[10px] text-gray-500">{new Date(row.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true })}</div>
+                          </td>
+                          <td className="p-3 text-left border-b border-gray-100 text-sm font-medium">#{row.itr_id}</td>
+                          <td className="p-3 text-left border-b border-gray-100 text-sm font-semibold text-gray-700">{row.name}</td>
+                          <td className="p-3 text-left border-b border-gray-100 text-sm font-mono flex items-center gap-2">
+                            {row.pan_number}
+                            {row.history.length > 0 && (
+                              <button
+                                onClick={() => togglePanExpansion(row.pan_number)}
+                                className="text-purple-600 hover:text-purple-800 transition-colors"
+                              >
+                                {expandedPans.includes(row.pan_number) ? <FaChevronUp className="inline" /> : <FaChevronDown className="inline" />}
+                                <span className="ml-1 text-[8px] bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full font-bold">
+                                  {row.history.length + 1} Records
+                                </span>
+                              </button>
+                            )}
+                          </td>
+                          <td className="p-3 text-left border-b border-gray-100 text-sm">{row.asst_year}</td>
+                          <td className="p-3 text-left border-b border-gray-100 text-sm">
+                            <div className="flex flex-col gap-1.5">
+                              <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded self-start ${row.rejected_by_type === 'subadmin' ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'}`}>
+                                {row.rejected_by_type === 'subadmin' ? 'Subadmin' : 'CA'}
+                              </span>
+                              <div
+                                className="bg-red-50 text-red-700 px-3 py-1.5 rounded-lg border border-red-100 relative cursor-help font-medium inline-block max-w-xs"
+                                title={`Rejected on: ${new Date(row.created_at).toLocaleDateString('en-GB')}`}
+                              >
+                                {row.reason}
+                                <div className="hidden group-hover:block absolute top-full left-0 z-10 bg-gray-800 text-white text-[10px] py-1 px-2 rounded mt-1 whitespace-nowrap shadow-lg">
+                                  Time: {new Date(row.created_at).toTimeString().split(' ')[0]}
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        </td>
-                        <td className="p-3 text-left border-b border-gray-100 text-sm">
-                          {user.history && (
-                            <button
-                              onClick={() => handleViewHistory(row.itr_id || row.id)}
-                              className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-[10px] font-bold"
-                              title="Payment History"
-                            >
-                              History
-                            </button>
-                          )}
-                        </td>
-                      </tr>
+                          </td>
+                          <td className="p-3 text-left border-b border-gray-100 text-sm">
+                            {user.history && (
+                              <button
+                                onClick={() => handleViewHistory(row.itr_id || row.id)}
+                                className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-[10px] font-bold"
+                                title="Payment History"
+                              >
+                                History
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                        {expandedPans.includes(row.pan_number) && row.history.map((h, i) => (
+                          <tr key={`${index}-h-${i}`} className="bg-red-50/30 border-b border-dashed group/hist">
+                            <td className="p-2 pl-4 text-left border-b border-gray-100 text-[10px] text-gray-400 font-medium italic">#{h.itr_id}</td>
+                            <td className="p-2 text-left border-b border-gray-100 text-[10px] text-gray-400 italic">Previous Record</td>
+                            <td className="p-2 text-left border-b border-gray-100 text-[10px] text-gray-400 font-mono italic">{h.pan_number}</td>
+                            <td className="p-2 text-left border-b border-gray-100 text-[10px] text-gray-400 italic">{h.asst_year}</td>
+                            <td className="p-2 text-left border-b border-gray-100 text-sm">
+                              <div className="flex flex-col gap-1 opacity-60">
+                                <div className="flex items-center gap-2">
+                                  <span className={`text-[8px] font-bold uppercase px-1 py-0.5 rounded ${h.rejected_by_type === 'subadmin' ? 'bg-gray-200 text-gray-600' : 'bg-gray-200 text-gray-600'}`}>
+                                    {h.rejected_by_type === 'subadmin' ? 'Subadmin' : 'CA'}
+                                  </span>
+                                  <span className="text-[8px] text-gray-500">{new Date(h.created_at).toLocaleDateString('en-GB')}</span>
+                                </div>
+                                <div className="text-[10px] text-gray-500 italic px-2 py-0.5 border-l-2 border-gray-200 ml-1">
+                                  {h.reason}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="p-2 text-left border-b border-gray-100 text-sm">
+                              {user.history && (<button
+                                onClick={() => handleViewHistory(h.itr_id || h.id)}
+                                className="text-purple-400 hover:text-purple-600 text-[10px] font-bold underline"
+                              >
+                                History
+                              </button>)}
+                            </td>
+                          </tr>
+                        ))}
+                      </React.Fragment>
                     ))
                 ) : (
                   filteredAssignedItrs
                     .slice((currentPage - 1) * 10, currentPage * 10)
                     .map(item => (
-                      <tr key={item.itr_id} className="hover:bg-gray-50 hover:scale-105 ease-in-out duration-200 transition-all cursor-pointer transition-colors duration-150 group">
+                      <tr key={item.itr_id} className="hover:bg-gray-100 transition-all cursor-pointer transition-colors duration-150 group">
+                        <td className="p-3 text-left border-b border-gray-200 text-sm">
+                          <div className="font-medium text-gray-800">{new Date(item.itr_created_at).toLocaleDateString('en-GB')}</div>
+                          <div className="text-[10px] text-gray-500">{new Date(item.itr_created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: true })}</div>
+                        </td>
                         <td className="p-3 text-left border-b border-gray-200">{item.customer_pan_number}</td>
                         <td className="p-3 text-left border-b border-gray-200 font-semibold text-purple-600">{item.itr_asst_year}</td>
                         <td className="p-3 text-left border-b border-gray-200">
@@ -540,25 +645,11 @@ export default function Ca() {
               </button>
               <button
                 onClick={() => {
-                  const total = activeFilter === 'rejected' ?
-                    rejectedData.filter(row => {
-                      const s = localSearchQuery.toLowerCase();
-                      return !localSearchQuery ||
-                        (row.name && row.name.toLowerCase().includes(s)) ||
-                        (row.pan_number && row.pan_number.toLowerCase().includes(s)) ||
-                        (row.asst_year && row.asst_year.toString().includes(s));
-                    }).length : filteredAssignedItrs.length;
+                  const total = activeFilter === 'rejected' ? groupedRejectedData.length : filteredAssignedItrs.length;
                   setCurrentPage(prev => Math.min(prev + 1, Math.ceil(total / 10)));
                 }}
                 disabled={(() => {
-                  const total = activeFilter === 'rejected' ?
-                    rejectedData.filter(row => {
-                      const s = localSearchQuery.toLowerCase();
-                      return !localSearchQuery ||
-                        (row.name && row.name.toLowerCase().includes(s)) ||
-                        (row.pan_number && row.pan_number.toLowerCase().includes(s)) ||
-                        (row.asst_year && row.asst_year.toString().includes(s));
-                    }).length : filteredAssignedItrs.length;
+                  const total = activeFilter === 'rejected' ? groupedRejectedData.length : filteredAssignedItrs.length;
                   return currentPage === Math.ceil(total / 10) || total === 0;
                 })()}
                 className="relative inline-flex items-center px-6 py-3 border border-gray-200 text-xs font-black uppercase tracking-widest rounded-2xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-30 transition-all active:scale-95 shadow-sm"
@@ -570,18 +661,11 @@ export default function Ca() {
               <div>
                 <p className="text-xs text-gray-500 font-bold uppercase tracking-widest">
                   {(() => {
-                    const total = activeFilter === 'rejected' ?
-                      rejectedData.filter(row => {
-                        const s = localSearchQuery.toLowerCase();
-                        return !localSearchQuery ||
-                          (row.name && row.name.toLowerCase().includes(s)) ||
-                          (row.pan_number && row.pan_number.toLowerCase().includes(s)) ||
-                          (row.asst_year && row.asst_year.toString().includes(s));
-                      }).length : filteredAssignedItrs.length;
+                    const total = activeFilter === 'rejected' ? groupedRejectedData.length : filteredAssignedItrs.length;
                     return (
                       <>
                         Showing <span className="text-purple-600">{(currentPage - 1) * 10 + 1}</span> - <span className="text-purple-600">{Math.min(currentPage * 10, total)}</span> of{' '}
-                        <span className="text-gray-900">{total}</span> results
+                        <span className="text-gray-900">{total}</span> {activeFilter === 'rejected' ? 'groups' : 'results'}
                       </>
                     );
                   })()}
@@ -597,7 +681,7 @@ export default function Ca() {
                 </button>
 
                 {(() => {
-                  const total = activeFilter === 'rejected' ? rejectedData.length : filteredAssignedItrs.length;
+                  const total = activeFilter === 'rejected' ? groupedRejectedData.length : filteredAssignedItrs.length;
                   return getPaginationRange(currentPage, Math.ceil(total / 10)).map((page, index) => (
                     <button
                       key={index}
@@ -616,25 +700,11 @@ export default function Ca() {
 
                 <button
                   onClick={() => {
-                    const total = activeFilter === 'rejected' ?
-                      rejectedData.filter(row => {
-                        const s = localSearchQuery.toLowerCase();
-                        return !localSearchQuery ||
-                          (row.name && row.name.toLowerCase().includes(s)) ||
-                          (row.pan_number && row.pan_number.toLowerCase().includes(s)) ||
-                          (row.asst_year && row.asst_year.toString().includes(s));
-                      }).length : filteredAssignedItrs.length;
+                    const total = activeFilter === 'rejected' ? groupedRejectedData.length : filteredAssignedItrs.length;
                     setCurrentPage(prev => Math.min(prev + 1, Math.ceil(total / 10)));
                   }}
                   disabled={(() => {
-                    const total = activeFilter === 'rejected' ?
-                      rejectedData.filter(row => {
-                        const s = localSearchQuery.toLowerCase();
-                        return !localSearchQuery ||
-                          (row.name && row.name.toLowerCase().includes(s)) ||
-                          (row.pan_number && row.pan_number.toLowerCase().includes(s)) ||
-                          (row.asst_year && row.asst_year.toString().includes(s));
-                      }).length : filteredAssignedItrs.length;
+                    const total = activeFilter === 'rejected' ? groupedRejectedData.length : filteredAssignedItrs.length;
                     return currentPage === Math.ceil(total / 10) || total === 0;
                   })()}
                   className="relative inline-flex items-center px-4 py-3 rounded-2xl border border-gray-100 bg-white text-gray-500 hover:bg-purple-50 hover:border-purple-200 hover:text-purple-600 disabled:opacity-30 disabled:hover:bg-white disabled:hover:border-gray-100 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
@@ -681,7 +751,11 @@ export default function Ca() {
                       </div>
                       <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
                         <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Date of Birth</span>
-                        <div className="text-gray-800">{selectedCustomer.customer_dob || 'N/A'}</div>
+                        <div className="text-gray-800">
+                          {selectedCustomer.customer_dob && !isNaN(new Date(selectedCustomer.customer_dob).getTime())
+                            ? new Date(selectedCustomer.customer_dob).toLocaleDateString('en-GB')
+                            : (selectedCustomer.customer_dob || 'N/A')}
+                        </div>
                       </div>
                       <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
                         <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Father's Name</span>

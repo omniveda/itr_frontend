@@ -1,11 +1,14 @@
-import React, { useState, useEffect, useMemo, useContext } from 'react';
+import React, { useState, useEffect, useMemo, useContext, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createCustomer, createCustomerWithPayment, sendCustomersToSubadmin, checkDuplicatePan } from '../api/customer';
 import { processPayment, completeRazorpayPayment, getWalletBalance } from '../api/payment';
 import { getCustomerFormFieldsPublic } from '../api/superadmin';
 import { ImBin } from "react-icons/im";
+import Cropper from 'react-easy-crop';
+import { getCroppedImg } from '../utils/canvasUtils';
 import API from '../api/axios';
 import { AuthContext } from '../context/AuthContext';
+import Swal from 'sweetalert2';
 
 
 const initialFormState = {
@@ -27,7 +30,7 @@ const initialFormState = {
   last_ay_income: '',
   profile_photo: '',
   user_id: '',
-  password: '',
+  // password: '',
   attachments_1: null,
   attachments_2: null,
   attachments_3: null,
@@ -53,10 +56,20 @@ export default function CustomerForm() {
   const [customerFormFields, setCustomerFormFields] = useState([]);
   const [agentinfo, setAgentInfo] = useState({});
   const [feesCharge, setFeesCharge] = useState('');
-  const [panError, setPanError] = useState('');
-  const [dobError, setDobError] = useState('');
   const [showValidationPopup, setShowValidationPopup] = useState(false);
   const [validationMessage, setValidationMessage] = useState('');
+  const [errors, setErrors] = useState({});
+  const [showPasswords, setShowPasswords] = useState({}); // Track visibility by field name
+
+  // Cropping states
+  const [crop, setCrop] = useState({ x: 0, y: 0 });
+  const [zoom, setZoom] = useState(1);
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState(null);
+  const [isCropping, setIsCropping] = useState(false);
+  const [tempImage, setTempImage] = useState(null);
+  const [currentAttachmentField, setCurrentAttachmentField] = useState(null);
+  const [aspect, setAspect] = useState(1); // Default to square
+
   const { isCollapsed } = useContext(AuthContext);
   const navigate = useNavigate();
 
@@ -79,6 +92,8 @@ export default function CustomerForm() {
     date.setFullYear(date.getFullYear() - 18);
     return date.toISOString().split('T')[0];
   }, []);
+
+  const minDobDate = "1920-01-01";
 
   // Cleanup blob URLs on unmount
   useEffect(() => {
@@ -128,15 +143,136 @@ export default function CustomerForm() {
     fetchFormFields();
   }, []);
 
+  const validateField = (name, value) => {
+    let error = '';
+    switch (name) {
+      case 'name':
+        if (!value.trim()) error = 'Name is required';
+        else if (value.trim().length < 3 || value.trim().length > 50) error = 'Name must be between 3 and 50 characters';
+        else if (!/^[A-Za-z\s]+$/.test(value)) error = 'Name can only contain alphabets and spaces';
+        break;
+      case 'father_name':
+        if (!value.trim()) error = "Father's name is required";
+        else if (value.trim().length < 3 || value.trim().length > 50) error = "Father's name must be between 3 and 50 characters";
+        else if (!/^[A-Za-z\s]+$/.test(value)) error = "Father's name can only contain alphabets and spaces";
+        break;
+      case 'mobile_no':
+        if (!value.trim()) error = 'Mobile number is required';
+        else if (!/^\d{10}$/.test(value)) error = 'Mobile number must be exactly 10 digits';
+        break;
+      case 'mail_id':
+        if (!value.trim()) error = 'Email ID is required';
+        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) error = 'Invalid email format';
+        break;
+      case 'address':
+        if (!value.trim()) error = 'Address is required';
+        else if (value.trim().length < 6) error = 'Address must be at least 6 characters';
+        break;
+      case 'alternate_mobile_no':
+        if (value && !/^\d{10}$/.test(value)) error = 'Alternate mobile number must be 10 digits';
+        else if (value && value === formData.mobile_no) error = 'Alternate mobile must be different';
+        break;
+      case 'password':
+        if (!value) error = 'Password is required';
+        else if (value.length < 6) error = 'Password must be at least 6 characters';
+        break;
+      case 'pan_number':
+        if (!value) error = 'PAN Number is required';
+        else if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(value)) error = 'Invalid PAN format (e.g., ABCDE1234F)';
+        break;
+      case 'adhar_number':
+        if (!value) error = 'Aadhaar Number is required';
+        else if (!/^\d{12}$/.test(value)) error = 'Aadhaar Number must be exactly 12 digits';
+        break;
+      case 'account_number':
+        if (!value) error = 'Account Number is required';
+        else if (!/^\d{8,25}$/.test(value)) error = 'Account Number must be between 8 and 25 digits';
+        break;
+      case 'ifsc_code':
+        if (!value) error = 'IFSC Code is required';
+        else if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(value)) error = 'Invalid IFSC Code format';
+        break;
+      case 'bank_name':
+        if (!value) error = 'Bank name is required';
+        else if (!/^[A-Z\s]{3,30}$/.test(value)) error = 'Bank name must be 3-30 uppercase letters';
+        break;
+      case 'dob':
+        if (!value) error = 'Date of birth is required';
+        else if (!isEighteenOrOlder(value)) error = 'Age must be 18 years or older';
+        else if (new Date(value).getFullYear() < 1920) error = 'Year of birth must be 1920 or later';
+        break;
+      case 'asst_year_3yr':
+        if (!value) error = 'Assessment Year is required';
+        break;
+      case 'adhar_number':
+        if (!value) error = 'Aadhaar Number is required';
+        else if (!/^\d{12}$/.test(value)) error = 'Aadhaar Number must be exactly 12 digits';
+        break;
+      case 'account_number':
+        if (!value) error = 'Account Number is required';
+        else if (!/^\d{8,25}$/.test(value)) error = 'Account Number must be between 8 and 25 digits';
+        break;
+      case 'filling_type':
+        if (!value) error = 'Filling type is required';
+        break;
+      case 'income_type':
+        if (!value) error = 'Income type is required';
+        break;
+      case 'income_slab':
+        if (!value) error = 'Income slab is required';
+        break;
+      case 'tds_amount':
+        if (value && (parseFloat(value) < 0 || parseFloat(value) > 1000)) error = 'TDS amount must be between 0 and 1000';
+        break;
+      case 'last_ay_income':
+        if (value && parseFloat(value) < 0) error = 'Last A.Y income cannot be negative';
+        else if (value && value.length > 10) error = 'Last A.Y income cannot exceed 10 digits';
+        break;
+      default:
+        break;
+    }
+    return error;
+  };
+
   const handleChange = (e) => {
     let { name, value, files } = e.target;
 
-    if (files) {
-      setFormData(prev => ({ ...prev, [name]: files[0] }));
+    if (files && files[0]) {
+      const file = files[0];
+      const isAttachment = name.startsWith('attachments_');
+      const isImage = file.type.startsWith('image/');
+
+      if (file.size > 5 * 1024 * 1024) {
+        const sizeError = 'File size exceeds 5MB limit.';
+        setErrors(prev => ({ ...prev, [name]: sizeError }));
+        triggerValidationPopup(sizeError);
+        // We still set it so user can see what they selected/cancel it, 
+        // but validation will block 'Next'
+      } else {
+        setErrors(prev => ({ ...prev, [name]: '' }));
+      }
+
+      if (isAttachment && isImage) {
+        setCurrentAttachmentField(name);
+        // Revoke old URL if it exists
+        if (attachmentUrls[name]) {
+          URL.revokeObjectURL(attachmentUrls[name]);
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          setTempImage(reader.result);
+          setIsCropping(true);
+        };
+        reader.readAsDataURL(file);
+        // Store the file object in formData for non-cropped initial state or if crop is cancelled
+        setFormData(prev => ({ ...prev, [name]: file }));
+        return;
+      }
+      setFormData(prev => ({ ...prev, [name]: file }));
     } else {
       // Input Validation
       if (name === 'name' || name === 'father_name') {
-        value = value.replace(/[^a-zA-Z\s]/g, '');
+        value = value.replace(/[^a-zA-Z\s]/g, '').slice(0, 50);
       } else if (name === 'pan_number') {
         value = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
       } else if (name === 'ifsc_code') {
@@ -146,12 +282,31 @@ export default function CustomerForm() {
       } else if (name === 'mobile_no') {
         value = value.replace(/[^0-9]/g, '').slice(0, 10);
       } else if (name === 'account_number') {
-        value = value.replace(/[^0-9]/g, '');
+        value = value.replace(/[^0-9]/g, '').slice(0, 25);
       } else if (name === 'bank_name') {
-        value = value.replace(/[^a-zA-Z\s]/g, '');
+        value = value.toUpperCase().replace(/[^A-Z\s]/g, '').slice(0, 30);
+      } else if (name === 'tds_amount') {
+        value = value.replace(/\D/g, '');
+        if (value !== '' && parseInt(value, 10) > 1000) value = '1000';
+      } else if (name === 'last_ay_income') {
+        value = value.replace(/\D/g, '').slice(0, 10);
       }
 
       setFormData(prev => ({ ...prev, [name]: value }));
+
+      // Real-time validation for specific fields
+      if (name === 'dob') {
+        const fieldError = validateField('dob', value);
+        if (fieldError) {
+          setErrors(prev => ({ ...prev, [name]: fieldError }));
+          triggerValidationPopup(fieldError);
+        } else {
+          setErrors(prev => ({ ...prev, [name]: '' }));
+        }
+      } else {
+        // Clear the error for other fields as the user types
+        setErrors(prev => ({ ...prev, [name]: '' }));
+      }
 
       // Real-time PAN Validation at 10 characters
       if (name === 'pan_number' && value.length === 10) {
@@ -162,10 +317,9 @@ export default function CustomerForm() {
           // Check for duplicate on server
           checkDuplicatePan(value).then(result => {
             if (result.exists) {
-              setPanError('This PAN number is already registered.');
-              triggerValidationPopup('This PAN number is already registered.');
-            } else {
-              setPanError('');
+              const dupError = 'This PAN number is already registered.';
+              setErrors(prev => ({ ...prev, pan_number: dupError }));
+              triggerValidationPopup(dupError);
             }
           }).catch(err => console.error('Error checking PAN:', err));
         }
@@ -186,11 +340,6 @@ export default function CustomerForm() {
           parts[0] = parts[0].slice(0, 4);
           value = parts.join('-');
           setFormData(prev => ({ ...prev, [name]: value }));
-        }
-        if (value && !isEighteenOrOlder(value)) {
-          setDobError('Age must be 18 years or older.');
-        } else {
-          setDobError('');
         }
       }
     }
@@ -216,46 +365,71 @@ export default function CustomerForm() {
     }, 4000); // Hide after 4 seconds
   };
 
-  const step1Errors = useMemo(() => {
-    const errors = [];
-    const { name, mobile_no, pan_number, adhar_number, account_number, mail_id, dob, asst_year_3yr } = formData;
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+  const togglePasswordVisibility = (fieldName) => {
+    setShowPasswords(prev => ({
+      ...prev,
+      [fieldName]: !prev[fieldName]
+    }));
+  };
 
-    if (!name) errors.push("Name is required.");
-    else if (name.length < 2) errors.push("Name must be at least 2 characters.");
-
-    if (!pan_number) errors.push("PAN Number is required.");
-    else if (pan_number.length !== 10) errors.push("PAN Number must be exactly 10 characters.");
-    else if (!panRegex.test(pan_number)) errors.push("PAN Number must be alphanumeric (e.g., ABCDE1234F).");
-    else if (panError) errors.push(panError);
-
-    if (!adhar_number) errors.push("Aadhaar Number is required.");
-    else if (adhar_number.length !== 12) errors.push("Aadhaar Number must be exactly 12 digits.");
-
-    if (!account_number) errors.push("Account Number is required.");
-    else if (account_number.length < 8) errors.push("Account Number must be at least 8 digits.");
-
-    if (!mobile_no) errors.push("Mobile Number is required.");
-    else if (mobile_no.length !== 10) errors.push("Mobile Number must be exactly 10 digits.");
-
-    if (!mail_id) errors.push("Email ID is required.");
-    else if (!emailRegex.test(mail_id)) errors.push("Provide a valid Email ID.");
-
-    if (!asst_year_3yr) errors.push("Assessment Year is required.");
-
-    // API mandatory fields check - Skip attachments for Step 1
-    const requiredFields = customerFormFields.filter(f => f.is_required && !f.field_name.startsWith('attachments_'));
-    for (const field of requiredFields) {
-      if (!formData[field.field_name]) {
-        errors.push(`${field.field_label} is required.`);
-      }
+  const handleNumericKeyDown = (e) => {
+    // Block +, -, e, E and . (decimal)
+    if (['+', '-', 'e', 'E', '.'].includes(e.key)) {
+      e.preventDefault();
     }
+  };
 
-    if (dob && !isEighteenOrOlder(dob)) errors.push("Age must be 18 years or older.");
+  const onCropComplete = useCallback((croppedArea, croppedAreaPixels) => {
+    setCroppedAreaPixels(croppedAreaPixels);
+  }, []);
 
-    return [...new Set(errors)]; // Deduplicate
-  }, [formData, customerFormFields, panError]);
+  const handleCropSave = async () => {
+    try {
+      const croppedImageBlob = await getCroppedImg(tempImage, croppedAreaPixels);
+      // Try to get original filename
+      const originalFile = formData[currentAttachmentField];
+      const name = originalFile ? originalFile.name : `${currentAttachmentField}.jpg`;
+      const croppedFile = new File([croppedImageBlob], name, {
+        type: 'image/jpeg',
+      });
+
+      setFormData(prev => ({ ...prev, [currentAttachmentField]: croppedFile }));
+      setIsCropping(false);
+      setTempImage(null);
+      setCurrentAttachmentField(null);
+    } catch (e) {
+      console.error('Error cropping image:', e);
+      setIsCropping(false);
+    }
+  };
+
+  const step1Errors = useMemo(() => {
+    const errs = [];
+    // Mandatory = is_recommended fields
+    const mandatoryFields = customerFormFields.filter(f =>
+      f.is_recommended &&
+      !f.field_name.startsWith('attachments_') &&
+      f.field_name !== 'password' &&
+      f.field_name !== 'profile_photo' &&
+      !(f.field_name === 'customer_type' && agentinfo.customer_type !== 1)
+    );
+    mandatoryFields.forEach(f => {
+      if (!formData[f.field_name]) {
+        errs.push(`${f.field_label} is required`);
+      }
+    });
+
+    Object.keys(errors).forEach(key => {
+      if (errors[key] && !key.startsWith('attachments_') && key !== 'password' && key !== 'profile_photo') {
+        errs.push(errors[key]);
+      }
+    });
+
+    if (errors.pan_number) errs.push(errors.pan_number);
+    if (errors.dob) errs.push(errors.dob);
+
+    return [...new Set(errs)];
+  }, [formData, errors, customerFormFields]);
 
   const isStep1Valid = useMemo(() => step1Errors.length === 0, [step1Errors]);
 
@@ -265,14 +439,54 @@ export default function CustomerForm() {
     }
     if (step === 2) {
       // At least one attachment is required
-      return formData.attachments_1 || formData.attachments_2 || formData.attachments_3 || formData.attachments_4 || formData.attachments_5;
+      const hasAttachment = formData.attachments_1 || formData.attachments_2 || formData.attachments_3 || formData.attachments_4 || formData.attachments_5 || formData.attachments_6;
+      // No file size errors
+      const hasSizeError = [1, 2, 3, 4, 5, 6].some(num => errors[`attachments_${num}`]);
+      return hasAttachment && !hasSizeError;
     }
     return true;
   };
 
   const handleNext = () => {
+    if (currentStep === 1) {
+      // Validate all mandatory (is_recommended) fields for step 1
+      const newErrors = { ...errors };
+      customerFormFields.forEach(field => {
+        const isExcluded = ['password', 'profile_photo'].includes(field.field_name);
+        if (field.is_recommended && !field.field_name.startsWith('attachments_') && !isExcluded) {
+          const error = validateField(field.field_name, formData[field.field_name] || '');
+          if (error) newErrors[field.field_name] = error;
+        }
+      });
+
+      // Ensure hidden fields don't block validation
+      delete newErrors.password;
+      delete newErrors.profile_photo;
+      if (agentinfo.customer_type !== 1) {
+        delete newErrors.customer_type;
+      }
+
+      setErrors(newErrors);
+
+      const hasErrors = Object.keys(newErrors).some(key => newErrors[key] && !key.startsWith('attachments_'));
+      if (hasErrors) {
+        setMessage('Please correct the highlighted errors.');
+        triggerValidationPopup('Please fill in all mandatory fields correctly.');
+        // Scroll to first field with error
+        const firstErrorField = customerFormFields.find(field =>
+          newErrors[field.field_name] && !field.field_name.startsWith('attachments_')
+        );
+        if (firstErrorField) {
+          const el = document.querySelector(`[name="${firstErrorField.field_name}"]`);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return;
+      }
+    }
+
     if (validateStep(currentStep)) {
       setCurrentStep(prev => prev + 1);
+      setMessage('');
     } else {
       setMessage('Please fill in all required fields.');
     }
@@ -287,31 +501,22 @@ export default function CustomerForm() {
       try {
         const result = await checkDuplicatePan(formData.pan_number);
         if (result.exists) {
-          setPanError('This PAN number is already registered.');
-          triggerValidationPopup('This PAN number is already registered.');
-        } else {
-          setPanError('');
+          const dupError = 'This PAN number is already registered.';
+          setErrors(prev => ({ ...prev, pan_number: dupError }));
+          triggerValidationPopup(dupError);
         }
       } catch (error) {
         console.error('Error checking PAN:', error);
       }
-    } else if (formData.pan_number && formData.pan_number.length > 0 && formData.pan_number.length < 10) {
-      triggerValidationPopup('PAN number must be exactly 10 characters.');
     }
   };
 
   const handleEmailBlur = () => {
     if (formData.mail_id) {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(formData.mail_id)) {
-        triggerValidationPopup('Please provide a valid email address (e.g., example@mail.com).');
+      const fieldError = validateField('mail_id', formData.mail_id);
+      if (fieldError) {
+        triggerValidationPopup(fieldError);
       }
-    }
-  };
-
-  const handleBankBlur = () => {
-    if (formData.bank_name && formData.bank_name.length < 3) {
-      triggerValidationPopup('Bank name is too short. Please enter a valid bank name.');
     }
   };
 
@@ -325,6 +530,7 @@ export default function CustomerForm() {
 
   const handleCancel = (num) => {
     setFormData(prev => ({ ...prev, [`attachments_${num}`]: null }));
+    setErrors(prev => ({ ...prev, [`attachments_${num}`]: '' }));
   };
 
   const handleCloseModal = () => {
@@ -378,15 +584,28 @@ export default function CustomerForm() {
 
 
   const handleSaveToDraft = async () => {
+    // Check for errors
+    const hasErrors = Object.values(errors).some(err => err);
+    if (hasErrors) {
+      triggerValidationPopup('Please fix validation errors before saving to draft.');
+      return;
+    }
+
     setLoading(true);
     setMessage('');
     try {
       await createCustomer(formData);
-      setMessage('Customer saved to draft successfully!');
-      alert('Customer saved to draft successfully!');
-      setTimeout(() => {
-        window.location.href = '/itr-application';
-      }, 100);
+      Swal.fire({
+        title: 'Success!',
+        text: 'Customer saved to draft successfully!',
+        icon: 'success',
+        confirmButtonColor: '#3085d6',
+        confirmButtonText: 'OK'
+      }).then((result) => {
+        if (result.isConfirmed) {
+          navigate('/itr-application');
+        }
+      });
     } catch (error) {
       console.error('Saving to draft failed:', error);
       setMessage(error.response?.data?.message || 'Failed to save customer to draft');
@@ -396,6 +615,13 @@ export default function CustomerForm() {
   };
 
   const handlePayment = async () => {
+    // Final validation check
+    const hasErrors = Object.values(errors).some(err => err);
+    if (hasErrors) {
+      triggerValidationPopup('Please fix all validation errors before proceeding.');
+      return;
+    }
+
     setLoading(true);
     setMessage('');
 
@@ -426,11 +652,17 @@ export default function CustomerForm() {
           await sendCustomersToSubadmin([{ customerId: response.customerId, asstYear: formData.asst_year_3yr, formData: formData }]);
         }
 
-        setMessage('Customer added successfully via wallet payment!');
-        alert('Customer added successfully!');
-        setTimeout(() => {
-          window.location.href = '/itr-application'
-        }, 100);
+        Swal.fire({
+          title: 'Success!',
+          text: 'Customer added successfully via wallet payment!',
+          icon: 'success',
+          confirmButtonColor: '#3085d6',
+          confirmButtonText: 'OK'
+        }).then((result) => {
+          if (result.isConfirmed) {
+            navigate('/itr-application');
+          }
+        });
       } catch (error) {
         console.error('Payment processing failed:', error);
         setMessage(error.response?.data?.message || 'Failed to add customer and process payment');
@@ -470,11 +702,17 @@ export default function CustomerForm() {
                 await sendCustomersToSubadmin([{ customerId: customerId, asstYear: formData.asst_year_3yr, formData: formData }]);
               }
 
-              setMessage('Customer added successfully via Razorpay!');
-              alert('Customer added successfully!');
-              setTimeout(() => {
-                window.location.href = '/itr-application';
-              }, 1000);
+              Swal.fire({
+                title: 'Success!',
+                text: 'Customer added successfully via Razorpay!',
+                icon: 'success',
+                confirmButtonColor: '#3085d6',
+                confirmButtonText: 'OK'
+              }).then((result) => {
+                if (result.isConfirmed) {
+                  navigate('/itr-application');
+                }
+              });
             } catch (error) {
               setMessage(error.response?.data?.message || 'Payment completion failed');
             } finally {
@@ -510,13 +748,16 @@ export default function CustomerForm() {
       const label = field.field_label;
       const type = field.field_type;
 
-      // Skip if neither required nor recommended
+      // Skip if neither required nor recommended, or if it's an excluded field
       if (!isRequired && !isRecommended) return null;
+      if (fieldName === 'password' || fieldName === 'profile_photo') return null;
+
+      // New: Check agent-level permission for customer_type
+      if (fieldName === 'customer_type' && agentinfo.customer_type !== 1) return null;
 
       let inputElement;
-      let required = isRequired;
-      const isInvalid = (isRequired && !formData[fieldName]) || (fieldName === 'pan_number' && !!panError) || (fieldName === 'dob' && !!dobError);
-      const invalidClass = isInvalid ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300';
+      // required = is_recommended (Mandatory column)
+      let required = isRecommended;
 
       switch (type) {
         case 'text':
@@ -526,21 +767,40 @@ export default function CustomerForm() {
         case 'url':
         case 'number':
           inputElement = (
-            <>
+            <div className="relative">
               <input
-                type={type}
+                type={type === 'password' && showPasswords[fieldName] ? 'text' : type}
+                id={fieldName}
                 name={fieldName}
                 value={formData[fieldName] || ''}
                 onChange={handleChange}
-                onBlur={
-                  fieldName === 'pan_number' ? handlePanBlur :
-                    fieldName === 'mail_id' ? handleEmailBlur :
-                      fieldName === 'bank_name' ? handleBankBlur : undefined
-                }
-                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${invalidClass}`}
+                onBlur={(e) => {
+                  if (fieldName === 'pan_number') handlePanBlur(e);
+                  else if (fieldName === 'mail_id') handleEmailBlur(e);
+                  // Only validate on blur if something was actually typed to prevent red boxes on simple click-throughs
+                  if (e.target.value.trim() !== '') {
+                    const fieldError = validateField(fieldName, e.target.value);
+                    setErrors(prev => ({ ...prev, [fieldName]: fieldError }));
+                  } else {
+                    setErrors(prev => ({ ...prev, [fieldName]: '' }));
+                  }
+                }}
+                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${errors[fieldName] ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'} ${type === 'password' ? 'pr-10' : ''}`}
                 required={required}
-                step={type === 'number' ? '0.01' : undefined}
+                onKeyDown={type === 'number' ? handleNumericKeyDown : undefined}
+                step={type === 'number' ? '1' : undefined}
               />
+              {type === 'password' && (
+                <button
+                  type="button"
+                  onClick={() => togglePasswordVisibility(fieldName)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-blue-600 transition-colors"
+                  tabIndex="-1"
+                >
+                  <i className={`fas ${showPasswords[fieldName] ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                </button>
+              )}
+              {errors[fieldName] && <p className="text-red-500 text-[10px] mt-1 ml-1">{errors[fieldName]}</p>}
               <div className="mt-1">
                 {fieldName === 'pan_number' && (
                   <p className="text-gray-400 text-[10px] italic">PAN number must be alphanumeric (e.g., ABCDE1234F).</p>
@@ -558,8 +818,7 @@ export default function CustomerForm() {
                   <p className="text-gray-400 text-[10px] italic">Provide a valid email address.</p>
                 )}
               </div>
-              {fieldName === 'pan_number' && panError && <p className="text-red-500 text-xs mt-1">{panError}</p>}
-            </>
+            </div>
           );
           break;
         case 'date':
@@ -567,14 +826,16 @@ export default function CustomerForm() {
             <>
               <input
                 type="date"
+                id={fieldName}
                 name={fieldName}
                 value={formData[fieldName] || ''}
                 onChange={handleChange}
                 max={maxDobDate}
-                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${invalidClass}`}
+                min={minDobDate}
+                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 no-calendar-icon ${errors[fieldName] ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
                 required={required}
               />
-              {fieldName === 'dob' && dobError && <p className="text-red-500 text-xs mt-1">{dobError}</p>}
+              {errors[fieldName] && <p className="text-red-500 text-[10px] mt-1 ml-1">{errors[fieldName]}</p>}
             </>
           );
           break;
@@ -609,29 +870,35 @@ export default function CustomerForm() {
             ];
           }
           inputElement = (
-            <select
-              name={fieldName}
-              value={formData[fieldName] || ''}
-              onChange={handleChange}
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${invalidClass}`}
-              required={required}
-            >
-              {options.map(option => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
+            <>
+              <select
+                name={fieldName}
+                value={formData[fieldName] || ''}
+                onChange={handleChange}
+                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${errors[fieldName] ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                required={required}
+              >
+                {options.map(option => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+              {errors[fieldName] && <p className="text-red-500 text-[10px] mt-1 ml-1">{errors[fieldName]}</p>}
+            </>
           );
           break;
         case 'textarea':
           inputElement = (
-            <textarea
-              name={fieldName}
-              value={formData[fieldName] || ''}
-              onChange={handleChange}
-              rows="4"
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${invalidClass}`}
-              required={required}
-            />
+            <>
+              <textarea
+                name={fieldName}
+                value={formData[fieldName] || ''}
+                onChange={handleChange}
+                rows="4"
+                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${errors[fieldName] ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                required={required}
+              />
+              {errors[fieldName] && <p className="text-red-500 text-[10px] mt-1 ml-1">{errors[fieldName]}</p>}
+            </>
           );
           break;
         default:
@@ -666,13 +933,14 @@ export default function CustomerForm() {
                 name="asst_year_3yr"
                 value={formData.asst_year_3yr || ''}
                 onChange={handleChange}
-                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${!formData.asst_year_3yr ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${errors.asst_year_3yr || !formData.asst_year_3yr ? 'border-gray-100 ring-1' : 'border-gray-300'}`}
               >
                 <option value="">Select Assessment Year</option>
                 <option value="2023-24">2023-24</option>
                 <option value="2024-25">2024-25</option>
                 <option value="2025-26">2025-26</option>
               </select>
+              {errors.asst_year_3yr && <p className="text-red-500 text-[10px] mt-1 ml-1">{errors.asst_year_3yr}</p>}
             </div>
             {/* File Charge - readonly */}
             <div>
@@ -937,6 +1205,113 @@ export default function CustomerForm() {
           </div>
         </form>
       </div>
+
+      {/* Image Cropping Modal */}
+      {isCropping && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black bg-opacity-75 p-4 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+            <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+              <h3 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                <i className="fas fa-crop-alt text-blue-500"></i>
+                Crop Attachment
+              </h3>
+              <button
+                onClick={() => {
+                  setIsCropping(false);
+                  setTempImage(null);
+                  setCurrentAttachmentField(null);
+                }}
+                className="text-gray-400 hover:text-red-500 transition-colors"
+                title="Cancel"
+              >
+                <i className="fas fa-times text-xl"></i>
+              </button>
+            </div>
+
+            <div className="relative h-96 w-full bg-gray-900">
+              <Cropper
+                image={tempImage}
+                crop={crop}
+                zoom={zoom}
+                aspect={aspect}
+                onCropChange={setCrop}
+                onCropComplete={onCropComplete}
+                onZoomChange={setZoom}
+              />
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-xs font-bold text-gray-500 uppercase w-full">Aspect Ratio</span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAspect(1)}
+                    className={`px-3 py-1 text-xs rounded-lg font-bold border transition-all ${aspect === 1 ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
+                  >
+                    1:1
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAspect(4 / 3)}
+                    className={`px-3 py-1 text-xs rounded-lg font-bold border transition-all ${aspect === 4 / 3 ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
+                  >
+                    4:3
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAspect(16 / 9)}
+                    className={`px-3 py-1 text-xs rounded-lg font-bold border transition-all ${aspect === 16 / 9 ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
+                  >
+                    16:9
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAspect(null)}
+                    className={`px-3 py-1 text-xs rounded-lg font-bold border transition-all ${aspect === null ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
+                  >
+                    Free
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-4">
+                <span className="text-xs font-bold text-gray-500 uppercase">Zoom</span>
+                <input
+                  type="range"
+                  value={zoom}
+                  min={1}
+                  max={3}
+                  step={0.1}
+                  onChange={(e) => setZoom(parseFloat(e.target.value))}
+                  className="flex-1 accent-blue-600 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                />
+              </div>
+
+              <div className="flex gap-4 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCropping(false);
+                    setTempImage(null);
+                    setCurrentAttachmentField(null);
+                  }}
+                  className="flex-1 py-3 rounded-xl font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 transition-all active:scale-95"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCropSave}
+                  className="flex-1 py-3 rounded-xl font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-md hover:shadow-lg transition-all active:scale-95"
+                >
+                  Save & Apply
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal for preview */}
       {showModal && (

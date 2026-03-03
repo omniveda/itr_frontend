@@ -14,6 +14,7 @@ const ItrManagementView = ({
     customerAsstYears,
     handleAsstYearChange,
     selectedAsstYear,
+    setSelectedAsstYear,
     openCustomerViewModal,
     openEditModal,
     customerPaymentStatuses,
@@ -21,8 +22,10 @@ const ItrManagementView = ({
 }) => {
     const [itrsData, setItrsData] = useState({});
     const [searchQuery, setSearchQuery] = useState('');
+    const [searchInput, setSearchInput] = useState('');
     const [filterType, setFilterType] = useState('all');
     const [currentPage, setCurrentPage] = useState(1);
+    const [statusFilter, setStatusFilter] = useState('');
 
     const getPaginationRange = (current, total) => {
         const delta = 2;
@@ -62,25 +65,31 @@ const ItrManagementView = ({
         // First apply search filter
         const matchesSearch = customer.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
             (customer.pan_number && customer.pan_number.toLowerCase().includes(searchQuery.toLowerCase())) ||
-            (customer.mobile && customer.mobile.includes(searchQuery));
+            (customer.mobile_no && customer.mobile_no.includes(searchQuery));
 
         if (!matchesSearch) return false;
 
-        // console.log("customers",customers);
-        // console.log("itrs data",itrs);
+        if (statusFilter === 'paid') {
+            const isPaid = customerPaymentStatuses[customer.id]?.some(row => row.paid === 1 && row.asst_year === ((customerAsstYears && customerAsstYears[customer.id]) ? customerAsstYears[customer.id] : selectedAsstYear));
+            if (!isPaid) return false;
+        } else if (statusFilter === 'not_paid') {
+            const isPaid = customerPaymentStatuses[customer.id]?.some(row => row.paid === 1 && row.asst_year === ((customerAsstYears && customerAsstYears[customer.id]) ? customerAsstYears[customer.id] : selectedAsstYear));
+            if (isPaid) return false;
+        }
 
         // Then apply type filter
+        const hasItrForYear = itrs.some(itr => itr.customer_id === customer.id && itr.asst_year === selectedAsstYear);
         if (filterType === 'due') {
-            return !itrs.some(itr => itr.customer_id === customer.id);
+            return !hasItrForYear;
         } else if (filterType === 'filled') {
-            return itrs.some(itr => itr.customer_id === customer.id);
+            return hasItrForYear;
         }
         // 'all' or default: include all
         return true;
     }).sort((a, b) => b.id - a.id);
 
     const handlesubadminsend = (id) => {
-        const currentYear = customerAsstYears[id] || selectedAsstYear;
+        const currentYear = (customerAsstYears && customerAsstYears[id]) ? customerAsstYears[id] : selectedAsstYear;
         return itrs.some(itr => itr.customer_id === id && itr.asst_year === currentYear);
     };
 
@@ -95,8 +104,7 @@ const ItrManagementView = ({
 
         // Filter due customers for the current year
         const dueCustomers = customers.filter(customer => {
-
-            return !itrs.some(itr => itr.customer_id === customer.id);
+            return !itrs.some(itr => itr.customer_id === customer.id && itr.asst_year === selectedAsstYear);
         });
 
         const doc = new jsPDF();
@@ -162,7 +170,7 @@ const ItrManagementView = ({
                             className={`p-2 flex-grow md:flex-grow-0 flex items-center justify-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out ring-2 ring-yellow-500 hover:translate-y-1 ${filterType === 'due' ? 'bg-yellow-500 ring-2 ring-white' : 'bg-yellow-600 hover:bg-yellow-700'
                                 }`}
                         >
-                            <div className="text-white text-sm">Pending ({customers.length - itrs.length})</div>
+                            <div className="text-white text-sm">Renewal ({customers.filter(c => !itrs.some(itr => itr.customer_id === c.id && itr.asst_year === selectedAsstYear)).length})</div>
                             <div onClick={handleDownloadDueCustomers} className="bg-green-500 hover:bg-green-600 px-2 py-1 rounded text-xs text-white transition-colors"><FaFileDownload /></div>
                         </div>
                         <div
@@ -173,23 +181,65 @@ const ItrManagementView = ({
                             className={`p-2 flex-grow md:flex-grow-0 flex items-center justify-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ring-2 ring-blue-500 ease-in-out hover:translate-y-1 ${filterType === 'filled' ? 'bg-blue-600 ring-2 ring-white' : 'bg-blue-600 hover:bg-blue-700'
                                 }`}
                         >
-                            <div className="text-white text-sm">Filled ({itrs.length})</div>
+                            <div className="text-white text-sm">Filled ({customers.filter(c => itrs.some(itr => itr.customer_id === c.id && itr.asst_year === selectedAsstYear)).length})</div>
                         </div>
                     </div>
                 </div>
-                <div className="flex gap-3">
-                    <input
-                        type="text"
-                        className="flex-1 px-4 py-3 border border-gray-300 rounded-lg text-sm"
-                        placeholder="Search by PAN, Mobile, Name..."
-                        value={searchQuery}
-                        onChange={(e) => {
-                            setSearchQuery(e.target.value);
-                            setCurrentPage(1);
-                        }}
-                    />
-                    <button className="bg-[#7A306D] text-white px-5 py-3 rounded-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-lg"><FaSearch />
-                    </button>
+                <div className="flex flex-col md:flex-row justify-between md:items-center gap-4">
+                    <div className="flex items-center gap-4 flex-wrap">
+                        <div className="flex items-center gap-2">
+                            <label className="text-sm font-semibold text-gray-700 whitespace-nowrap">Assessment Year:</label>
+                            <select
+                                value={selectedAsstYear}
+                                onChange={(e) => setSelectedAsstYear(e.target.value)}
+                                className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                            >
+                                <option value="2023-24">2023-24</option>
+                                <option value="2024-25">2024-25</option>
+                                <option value="2025-26">2025-26</option>
+                            </select>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <label className="text-sm font-semibold text-gray-700 whitespace-nowrap">Status:</label>
+                            <select
+                                value={statusFilter}
+                                onChange={(e) => {
+                                    setStatusFilter(e.target.value);
+                                    setCurrentPage(1);
+                                }}
+                                className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-[#7A306D]/20 outline-none"
+                            >
+                                <option value="">All</option>
+                                <option value="paid">Paid</option>
+                                <option value="not_paid">Not Paid</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div className="flex gap-3">
+                        <input
+                            type="text"
+                            className="flex-1 w-full md:w-64 px-4 py-3 border border-gray-300 rounded-lg text-sm"
+                            placeholder="Search by PAN, Mobile, Name..."
+                            value={searchInput}
+                            onChange={(e) => setSearchInput(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    setSearchQuery(searchInput);
+                                    setCurrentPage(1);
+                                }
+                            }}
+                        />
+                        <button
+                            onClick={() => {
+                                setSearchQuery(searchInput);
+                                setCurrentPage(1);
+                            }}
+                            className="bg-[#7A306D] text-white px-5 py-3 rounded-lg cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 hover:shadow-lg"
+                        >
+                            <FaSearch />
+                        </button>
+                    </div>
                 </div>
             </div>
             <div className="overflow-x-auto max-h-[600px] overflow-y-auto custom-scrollbar border rounded-xl border-gray-100">
@@ -210,10 +260,13 @@ const ItrManagementView = ({
                                     checked={filteredCustomers.filter(c => !c.subadmin_send).every(c => selectedCustomers.includes(c.id)) && filteredCustomers.filter(c => !c.subadmin_send).length > 0}
                                 />
                             </th>
+                            {/* <th className="px-4 py-3 text-left bg-gray-100 text-gray-900 font-semibold min-w-[120px]">Created At</th> */}
                             <th className="px-4 py-3 text-left bg-gray-100 text-gray-900 font-semibold min-w-[150px]">Customer Name</th>
+                            <th className="px-4 py-3 text-left bg-gray-100 text-gray-900 font-semibold min-w-[120px]">PAN Number</th>
                             <th className="px-4 py-3 text-left bg-gray-100 text-gray-900 font-semibold min-w-[120px]">Assessment Year</th>
-                            <th className="px-4 py-3 text-left bg-gray-100 text-gray-900 font-semibold min-w-[200px]">Actions</th>
-                            <th className="px-4 py-3 text-left bg-gray-100 text-gray-900 font-semibold min-w-[80px]">Paid</th>
+                            <th className="px-4 py-3 text-left bg-gray-100 text-gray-900 font-semibold min-w-[120px]">Mobile No.</th>
+                            <th className="px-4 py-3 text-left bg-gray-100 text-gray-900 font-semibold min-w-[80px]">Status</th>
+                            <th className="px-4 py-3 text-left bg-gray-100 text-gray-900 font-semibold min-w-[80px]">Action</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -232,19 +285,20 @@ const ItrManagementView = ({
                                             />
                                         )}
                                     </td>
-                                    <td className="px-4 py-3 text-left border-b border-gray-300" title={customer.name}>{customer.name?.length > 10 ? customer.name.substring(0, 10) + "..." : customer.name} <span className="text-xs text-gray-500" onClick={() => openCustomerViewModal(customer)}><CiCircleInfo className="w-4 h-4" /></span></td>
+                                    {/* <td className="px-4 py-3 text-left border-b border-gray-300">
+                                        {(() => {
+                                            const itrForYear = itrs.find(itr => itr.customer_id === customer.id && itr.asst_year === selectedAsstYear);
+                                            return itrForYear && itrForYear.itrs_fill_date ? new Date(itrForYear.itrs_fill_date).toLocaleDateString('en-GB') : "Not Filled";
+                                        })()}
+                                    </td> */}
+                                    <td className="px-4 py-3 text-left border-b border-gray-300" title={customer.name}>{customer.name?.length > 10 ? customer.name.substring(0, 10) + "..." : customer.name} <span className="text-xs text-gray-500 cursor-pointer" onClick={() => openCustomerViewModal(customer)}><CiCircleInfo className="w-4 h-4 inline" /></span></td>
+                                    <td className="px-4 py-3 text-left border-b border-gray-300">{customer.pan_number || "N/A"}</td>
                                     <td className="px-4 py-3 text-left border-b border-gray-300">
-                                        <select
-                                            value={customerAsstYears[customer.id] || selectedAsstYear}
-                                            onChange={(e) => {
-                                                handleAsstYearChange(customer.id, e.target.value)
-                                            }}
-                                            className="px-2 py-1 border border-gray-300 rounded text-sm w-full md:w-auto"
-                                        >
-                                            <option value="2023-24">2023-24</option>
-                                            <option value="2024-25">2024-25</option>
-                                            <option value="2025-26">2025-26</option>
-                                        </select>
+                                        {selectedAsstYear}
+                                    </td>
+                                    <td className="px-4 py-3 text-left border-b border-gray-300">{customer.mobile_no || "N/A"}</td>
+                                    <td className="px-4 py-3 text-left text-white border-b border-gray-300">
+                                        {customerPaymentStatuses[customer.id]?.some(row => row.paid === 1 && row.asst_year === (customerAsstYears[customer.id] || selectedAsstYear)) ? <p className="bg-green-500 inline-block px-2 rounded-2xl">Paid</p> : <p className="bg-red-400 inline-block px-2 rounded-2xl">Not Paid</p>}
                                     </td>
                                     <td className="px-4 py-3 text-left border-b border-gray-300">
                                         <div className="flex flex-col md:flex-row gap-2">
@@ -280,18 +334,7 @@ const ItrManagementView = ({
                                                     </div>
                                                 </div>
                                             )}
-                                            <select className="px-2 py-1 border border-gray-300 rounded text-sm w-full md:w-auto max-w-[150px]">
-                                                <option value="">History</option>
-                                                {itrs.filter(itr => itr.customer_id === customer.id).map(itr => (
-                                                    <option key={itr.id} value={itr.id}>
-                                                        ID: {itr.id} - {itr.status}
-                                                    </option>
-                                                ))}
-                                            </select>
                                         </div>
-                                    </td>
-                                    <td className="px-4 py-3 text-left text-white border-b border-gray-300">
-                                        {customerPaymentStatuses[customer.id]?.some(row => row.paid === 1 && row.asst_year === (customerAsstYears[customer.id] || selectedAsstYear)) ? <p className="bg-green-500 inline-block px-2 rounded-2xl">Paid</p> : <p className="bg-red-500 inline-block px-2 rounded-2xl">Not Paid</p>}
                                     </td>
                                 </tr>
                             ))}
