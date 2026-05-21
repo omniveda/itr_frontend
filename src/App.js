@@ -51,9 +51,21 @@ function App() {
 
   const ProtectedRoute = ({ children, permission }) => {
     // Check permissions from context (reactive) or fallback to storage
-    const activePermissions = permissions || JSON.parse(localStorage.getItem('agentPermissions')) || [];
+    const activePermissions = permissions || JSON.parse(localStorage.getItem('agentPermissions')) || JSON.parse(localStorage.getItem('subadminPermissions')) || [];
 
     if (permission && !activePermissions.includes(permission)) {
+      if (user?.issubadmin) {
+        // Redirection logic for subadmins without specific permission
+        const subadminRoutes = [
+          { perm: 'manage_itr', path: '/subadmin/customers' },
+          { perm: 'manage_agents', path: '/subadmin/agents' },
+          { perm: 'view_reports', path: '/subadmin/reports' },
+          { perm: 'manage_chat_room', path: '/subadmin/settings' },
+          { perm: 'manage_everification_otpcheck', path: '/subadmin/everification-otpcheck' }
+        ];
+        const firstAvailable = subadminRoutes.find(r => activePermissions.includes(r.perm));
+        return firstAvailable ? <Navigate to={firstAvailable.path} replace /> : <Navigate to="/subadmin/dashboard" replace />;
+      }
       return <Navigate to="/itr-application" replace />;
     }
     return children;
@@ -104,14 +116,54 @@ function App() {
             </>
           ) : user.issubadmin ? (
             <>
-              {/* <Route path="/subadmin" element={<SubadminDashboard />} /> */}
-              <Route path="/subadmin/customers" element={<SubadminCustomers />} />
-              <Route path="/subadmin/agents" element={<SubadminAgents />} />
-              {/* <Route path="/subadmin/settings" element={<SubadminSettings />} /> */}
-              <Route path="/subadmin/reports" element={<SubadminReports />} />
-              <Route path="/subadmin/settings" element={<SubadminChatSystem />} />
-              <Route path="/subadmin/everification-otpcheck" element={<SubadminEverificationOtpcheck />} />
-              <Route path="*" element={() => window.location.href = "/subadmin/customers"} />
+              <Route path="/subadmin/dashboard" element={
+                <div className="flex flex-col items-center justify-center h-[80vh] md:ml-64 mt-20 px-4 text-center">
+                  <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mb-6 shadow-inner">
+                    <i className="fas fa-user-lock text-4xl text-gray-400"></i>
+                  </div>
+                  <h2 className="text-2xl font-bold text-gray-700">Welcome to Subadmin Panel</h2>
+                  <p className="text-gray-500 mt-2 max-w-md">Your account currently has no specific module permissions assigned. Please contact the Superadmin to grant you access.</p>
+                </div>
+              } />
+              <Route path="/subadmin/customers" element={
+                <ProtectedRoute permission="manage_itr">
+                  <SubadminCustomers />
+                </ProtectedRoute>
+              } />
+              <Route path="/subadmin/agents" element={
+                <ProtectedRoute permission="manage_agents">
+                  <SubadminAgents />
+                </ProtectedRoute>
+              } />
+              <Route path="/subadmin/reports" element={
+                <ProtectedRoute permission="view_reports">
+                  <SubadminReports />
+                </ProtectedRoute>
+              } />
+              <Route path="/subadmin/settings" element={
+                <ProtectedRoute permission="manage_chat_room">
+                  <SubadminChatSystem />
+                </ProtectedRoute>
+              } />
+              <Route path="/subadmin/everification-otpcheck" element={
+                <ProtectedRoute permission="manage_everification_otpcheck">
+                  <SubadminEverificationOtpcheck />
+                </ProtectedRoute>
+              } />
+              <Route path="*" element={
+                (() => {
+                  const activePermissions = permissions || JSON.parse(localStorage.getItem('subadminPermissions')) || [];
+                  const subadminRoutes = [
+                    { perm: 'manage_itr', path: '/subadmin/customers' },
+                    { perm: 'manage_agents', path: '/subadmin/agents' },
+                    { perm: 'view_reports', path: '/subadmin/reports' },
+                    { perm: 'manage_chat_room', path: '/subadmin/settings' },
+                    { perm: 'manage_everification_otpcheck', path: '/subadmin/everification-otpcheck' }
+                  ];
+                  const firstAvailable = subadminRoutes.find(r => activePermissions.includes(r.perm));
+                  return firstAvailable ? <Navigate to={firstAvailable.path} replace /> : <Navigate to="/subadmin/dashboard" replace />;
+                })()
+              } />
             </>
           ) : user.isca ? (
             <>

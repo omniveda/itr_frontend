@@ -12,6 +12,8 @@ import API from '../api/axios';
 import DocumentPreviewModal from '../components/modals/DocumentPreviewModal';
 import { AuthContext } from '../context/AuthContext';
 import { IoMdClose } from 'react-icons/io';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 export default function ITRHistory() {
   const [itrs, setItrs] = useState([]);
@@ -64,6 +66,7 @@ export default function ITRHistory() {
   const [requiredFields, setRequiredFields] = useState([]);
   const [isSubadmin, setIsSubadmin] = useState(false);
   const [showPassword, setShowPassword] = useState({});
+  const [errors, setErrors] = useState({});
 
   const getPaginationRange = (current, total) => {
     const delta = 2;
@@ -96,6 +99,183 @@ export default function ITRHistory() {
   // const [selectedITRFlow, setSelectedITRFlow] = useState(null);
   // const [itrFlowHistory, setItrFlowHistory] = useState(null);
 
+  const isEighteenOrOlder = (dob) => {
+    const today = new Date();
+    const birthDate = new Date(dob);
+    let age = today.getFullYear() - birthDate.getFullYear();
+    const m = today.getMonth() - birthDate.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+      age--;
+    }
+    return age >= 18;
+  };
+
+  const triggerValidationPopup = (message) => {
+    const Toast = Swal.mixin({
+      toast: true,
+      position: 'top-end',
+      showConfirmButton: false,
+      timer: 3000,
+      timerProgressBar: true,
+    });
+    Toast.fire({
+      icon: 'error',
+      title: message
+    });
+  };
+
+  const checkDuplicatePan = async (pan) => {
+    try {
+      const response = await API.get(`/customer/check-pan/${pan}`);
+      return response.data;
+    } catch (err) {
+      console.error('Error checking PAN:', err);
+      return { exists: false };
+    }
+  };
+
+  const validateField = (name, value) => {
+    let error = '';
+    switch (name) {
+      case 'name':
+        if (!value.trim()) error = 'Name is required';
+        else if (value.trim().length < 3 || value.trim().length > 40) error = 'Name must be between 3 and 50 characters';
+        else if (!/^[A-Za-z\s]+$/.test(value)) error = 'Name can only contain alphabets and spaces';
+        break;
+      case 'father_name':
+        if (!value.trim()) error = "Father's name is required";
+        else if (value.trim().length < 3 || value.trim().length > 50) error = "Father's name must be between 3 and 50 characters";
+        else if (!/^[A-Za-z\s]+$/.test(value)) error = "Father's name can only contain alphabets and spaces";
+        break;
+      case 'mobile_no':
+        if (!value.trim()) error = 'Mobile number is required';
+        else if (!/^\d{10}$/.test(value)) error = 'Mobile number must be exactly 10 digits';
+        break;
+      case 'mail_id':
+        if (!value.trim()) error = 'Email ID is required';
+        else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) error = 'Invalid email format';
+        break;
+      case 'address':
+        if (!value.trim()) error = 'Address is required';
+        else if (value.trim().length < 6) error = 'Address must be at least 6 characters';
+        break;
+      case 'alternate_mobile_no':
+        if (value && !/^\d{10}$/.test(value)) error = 'Alternate mobile number must be 10 digits';
+        else if (value && value === editFormData.mobile_no) error = 'Alternate mobile must be different';
+        break;
+      case 'password':
+        if (!value) error = 'Password is required';
+        else if (value.length < 6) error = 'Password must be at least 6 characters';
+        break;
+      case 'pan_number':
+        if (!value) error = 'PAN Number is required';
+        else if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(value)) error = 'Invalid PAN format (e.g., ABCDE1234F)';
+        break;
+      case 'adhar_number':
+        if (!value) error = 'Aadhaar Number is required';
+        else if (!/^\d{12}$/.test(value)) error = 'Aadhaar Number must be exactly 12 digits';
+        break;
+      case 'account_number':
+        if (!value) error = 'Account Number is required';
+        else if (!/^\d{8,25}$/.test(value)) error = 'Account Number must be between 8 and 25 digits';
+        break;
+      case 'ifsc_code':
+        if (!value) error = 'IFSC Code is required';
+        else if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(value)) error = 'Invalid IFSC Code format';
+        break;
+      case 'bank_name':
+        if (!value) error = 'Bank name is required';
+        else if (!/^[A-Z\s]{3,30}$/.test(value)) error = 'Bank name must be 3-30 uppercase letters';
+        break;
+      case 'dob':
+        if (!value) error = 'Date of birth is required';
+        else if (!isEighteenOrOlder(value)) error = 'Age must be 18 years or older';
+        else if (new Date(value).getFullYear() < 1920) error = 'Year of birth must be 1920 or later';
+        break;
+      case 'asst_year_3yr':
+        if (!value) error = 'Assessment Year is required';
+        break;
+      case 'filling_type':
+        if (!value) error = 'Filling type is required';
+        break;
+      case 'income_type':
+        if (!value) error = 'Income type is required';
+        break;
+      case 'income_slab':
+        if (!value) error = 'Income slab is required';
+        break;
+      case 'tds_amount':
+        if (value && (parseFloat(value) < 0 || parseFloat(value) > 1000)) error = 'TDS amount must be between 0 and 1000';
+        break;
+      case 'last_ay_income':
+        if (value && parseFloat(value) < 0) error = 'Last A.Y income cannot be negative';
+        else if (value && value.length > 10) error = 'Last A.Y income cannot exceed 10 digits';
+        break;
+      default:
+        break;
+    }
+    return error;
+  };
+
+  const handleChange = (e) => {
+    let { name, value } = e.target;
+
+    // Input Validation / Sanitization
+    if (name === 'name' || name === 'father_name') {
+      value = value.replace(/[^a-zA-Z\s]/g, '').slice(0, 50);
+    } else if (name === 'pan_number') {
+      value = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    } else if (name === 'ifsc_code') {
+      value = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11);
+    } else if (name === 'adhar_number') {
+      value = value.replace(/[^0-9]/g, '').slice(0, 12);
+    } else if (name === 'mobile_no') {
+      value = value.replace(/[^0-9]/g, '').slice(0, 10);
+    } else if (name === 'account_number') {
+      value = value.replace(/[^0-9]/g, '').slice(0, 25);
+    } else if (name === 'bank_name') {
+      value = value.toUpperCase().replace(/[^A-Z\s]/g, '').slice(0, 30);
+    } else if (name === 'tds_amount') {
+      value = value.replace(/\D/g, '');
+      if (value !== '' && parseInt(value, 10) > 1000) value = '1000';
+    } else if (name === 'last_ay_income') {
+      value = value.replace(/\D/g, '').slice(0, 10);
+    }
+
+    setEditFormData(prev => ({ ...prev, [name]: value }));
+
+    // Real-time validation for specific fields
+    if (name === 'dob') {
+      const fieldError = validateField('dob', value);
+      if (fieldError) {
+        setErrors(prev => ({ ...prev, [name]: fieldError }));
+        triggerValidationPopup(fieldError);
+      } else {
+        setErrors(prev => ({ ...prev, [name]: '' }));
+      }
+    } else {
+      // Clear the error for other fields as the user types
+      setErrors(prev => ({ ...prev, [name]: '' }));
+    }
+
+    // Real-time PAN Validation at 10 characters
+    if (name === 'pan_number' && value.length === 10) {
+      const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
+      if (!panRegex.test(value)) {
+        triggerValidationPopup('Invalid PAN format! Must be alphanumeric (e.g., ABCDE1234F).');
+      } else {
+        // Check for duplicate on server
+        checkDuplicatePan(value).then(result => {
+          if (result.exists) {
+            const dupError = 'This PAN number is already registered.';
+            setErrors(prev => ({ ...prev, pan_number: dupError }));
+            triggerValidationPopup(dupError);
+          }
+        }).catch(err => console.error('Error checking PAN:', err));
+      }
+    }
+  };
+
   const fetchSnapshot = async (itrId) => {
     setSnapshotLoading(true);
     try {
@@ -111,6 +291,24 @@ export default function ITRHistory() {
 
   const handleEditSnapshotSubmit = async (e) => {
     e.preventDefault();
+
+    // Final Validation Check
+    const newErrors = {};
+    Object.keys(editFormData).forEach(key => {
+      if (['id', 'itr_id', 'agent_id', 'snapshot_date', 'created_at', 'updated_at', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'attachments_6', 'profile_photo', 'password'].includes(key)) return;
+      const isAllowed = isSubadmin ? true : (requiredFields.includes(key));
+      if (!isAllowed) return;
+
+      const error = validateField(key, editFormData[key] || '');
+      if (error) newErrors[key] = error;
+    });
+
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      triggerValidationPopup('Please fix the errors before saving.');
+      return;
+    }
+
     setSavingEdit(true);
     try {
       const dataToSubmit = { ...editFormData };
@@ -121,6 +319,7 @@ export default function ITRHistory() {
       await API.put(`/customer/snapshot/${selectedITR.id}`, dataToSubmit);
       Swal.fire('Success', 'Snapshot updated successfully!', 'success');
       setShowEditModal(false);
+      setErrors({});
       // Refresh snapshot data
       fetchSnapshot(selectedITR.id);
       // Refresh ITR list to update agentedit status
@@ -182,7 +381,7 @@ export default function ITRHistory() {
     return itrs.reduce((acc, itr) => {
       acc[itr.status] = (acc[itr.status] || 0) + 1;
       return acc;
-    }, { Completed: 0, Rejected: 0, Pending: 0, 'E-verification': 0, Filled: 0 });
+    }, { Completed: 0, Rejected: 0, Pending: 0, 'E-verification': 0, Filled: 0, 'In Progress': 0 });
   }, [itrs]);
 
   const copyToClipboard = (text) => {
@@ -263,6 +462,29 @@ export default function ITRHistory() {
     } finally {
       setLoadingHistory(false);
     }
+  };
+
+  const handleExportPDF = () => {
+    const doc = new jsPDF();
+    const tableColumn = ["Date", "Customer", "PAN", "Asst Year", "Mobile", "Status"];
+    const tableRows = filteredItrs.map(itr => [
+      new Date(itr.created_at).toLocaleDateString('en-GB'),
+      itr.customer_name,
+      itr.customer_pan,
+      itr.asst_year,
+      itr.customer_mobile_no,
+      itr.status || 'Pending'
+    ]);
+
+    doc.text("ITR History Report", 14, 15);
+    autoTable(doc, {
+      head: [tableColumn],
+      body: tableRows,
+      startY: 20,
+      styles: { fontSize: 8 },
+      headStyles: { fillColor: [122, 48, 109] } // Dark Purple matching the theme
+    });
+    doc.save(`ITR_History_${new Date().toISOString().split('T')[0]}.pdf`);
   };
 
   const PaymentHistoryModal = ({ isOpen, onClose, historyData, loading }) => {
@@ -461,6 +683,42 @@ export default function ITRHistory() {
                   </div>
                   <div
                     onClick={() => {
+                      setFilters(prev => ({ ...prev, status: 'Pending' }));
+                      setCurrentPage(1);
+                    }}
+                    className={`shrink-0 px-4 py-1.5 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Pending' ? 'bg-yellow-600 ring-2 ring-yellow-300' : 'bg-yellow-600 ring-2 ring-yellow-300'} hover:bg-yellow-800 hover:ring-yellow-300`}
+                  >
+                    <div className="text-white text-sm font-medium whitespace-nowrap">Pending ({statusCounts.Pending})</div>
+                  </div>
+                  <div
+                    onClick={() => {
+                      setFilters(prev => ({ ...prev, status: 'In Progress' }));
+                      setCurrentPage(1);
+                    }}
+                    className={`shrink-0 px-4 py-1.5 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'In Progress' ? 'bg-blue-600 ring-2 ring-blue-300' : 'bg-blue-600 ring-2 ring-blue-300'} hover:bg-blue-800 hover:ring-blue-300`}
+                  >
+                    <div className="text-white text-sm font-medium whitespace-nowrap">In Progress ({statusCounts['In Progress'] || 0})</div>
+                  </div>
+                  <div
+                    onClick={() => {
+                      setFilters(prev => ({ ...prev, status: 'Filled' }));
+                      setCurrentPage(1);
+                    }}
+                    className={`shrink-0 px-4 py-1.5 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Filled' ? 'bg-[#9C27B0] ring-2 ring-[#9C27B0]' : 'bg-[#9C27B0] ring-2 ring-[#9C27B0]'} hover:bg-[#9C27B1] hover:ring-[#9C27B1]`}
+                  >
+                    <div className="text-white text-sm font-medium whitespace-nowrap">Filled ({statusCounts.Filled})</div>
+                  </div>
+                  <div
+                    onClick={() => {
+                      setFilters(prev => ({ ...prev, status: 'E-verification' }));
+                      setCurrentPage(1);
+                    }}
+                    className={`shrink-0 px-4 py-1.5 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'E-verification' ? 'bg-[#00BCD4] ring-2 ring-[#00BCD5]' : 'bg-[#00BCD4] ring-2 ring-[#00BCD4]'} hover:bg-[#00BCD5] hover:ring-[#00BCD5]`}
+                  >
+                    <div className="text-white text-sm font-medium whitespace-nowrap">E-verification ({statusCounts['E-verification']})</div>
+                  </div>
+                  <div
+                    onClick={() => {
                       setFilters(prev => ({ ...prev, status: 'Completed' }));
                       setCurrentPage(1);
                     }}
@@ -476,33 +734,6 @@ export default function ITRHistory() {
                     className={`shrink-0 px-4 py-1.5 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Rejected' ? 'bg-red-600 ring-2 ring-red-300' : 'bg-red-600 ring-2 ring-red-300'} hover:bg-red-800 hover:ring-red-300`}
                   >
                     <div className="text-white text-sm font-medium whitespace-nowrap">Rejected ({statusCounts.Rejected})</div>
-                  </div>
-                  <div
-                    onClick={() => {
-                      setFilters(prev => ({ ...prev, status: 'Pending' }));
-                      setCurrentPage(1);
-                    }}
-                    className={`shrink-0 px-4 py-1.5 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Pending' ? 'bg-yellow-600 ring-2 ring-yellow-300' : 'bg-yellow-600 ring-2 ring-yellow-300'} hover:bg-yellow-800 hover:ring-yellow-300`}
-                  >
-                    <div className="text-white text-sm font-medium whitespace-nowrap">Pending ({statusCounts.Pending})</div>
-                  </div>
-                  <div
-                    onClick={() => {
-                      setFilters(prev => ({ ...prev, status: 'E-verification' }));
-                      setCurrentPage(1);
-                    }}
-                    className={`shrink-0 px-4 py-1.5 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'E-verification' ? 'bg-[#00BCD4] ring-2 ring-[#00BCD5]' : 'bg-[#00BCD4] ring-2 ring-[#00BCD4]'} hover:bg-[#00BCD5] hover:ring-[#00BCD5]`}
-                  >
-                    <div className="text-white text-sm font-medium whitespace-nowrap">E-verification ({statusCounts['E-verification']})</div>
-                  </div>
-                  <div
-                    onClick={() => {
-                      setFilters(prev => ({ ...prev, status: 'Filled' }));
-                      setCurrentPage(1);
-                    }}
-                    className={`shrink-0 px-4 py-1.5 flex items-center gap-2 rounded-xl shadow-md cursor-pointer transition-transform duration-300 ease-in-out hover:-translate-y-1 ${filters.status === 'Filled' ? 'bg-[#9C27B0] ring-2 ring-[#9C27B0]' : 'bg-[#9C27B0] ring-2 ring-[#9C27B0]'} hover:bg-[#9C27B1] hover:ring-[#9C27B1]`}
-                  >
-                    <div className="text-white text-sm font-medium whitespace-nowrap">Filled ({statusCounts.Filled})</div>
                   </div>
                 </div>
               </div>
@@ -570,6 +801,16 @@ export default function ITRHistory() {
                     >
                       {sortOrder === 'desc' ? <FaSortAmountDown className='w-4 h-4' /> : <FaSortAmountUp className='w-4 h-4' />}
                       <span className='text-xs font-bold uppercase tracking-wider'>{sortOrder === 'desc' ? 'DESC' : 'ASC'}</span>
+                    </button>
+                  </div>
+
+                  <div className='flex flex-col'>
+                    <button
+                      onClick={handleExportPDF}
+                      className='flex items-center justify-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-xl cursor-pointer hover:bg-purple-700 transition-all active:scale-95 shadow-md'
+                    >
+                      <FaDownload className='w-4 h-4' />
+                      <span className='text-xs font-bold uppercase tracking-wider'>EXPORT PDF</span>
                     </button>
                   </div>
                 </div>
@@ -713,7 +954,7 @@ export default function ITRHistory() {
                                   Reapply
                                 </button>
                               )}
-                              {!(wbalance < 20) && (downloadStatus === "verified") && (itr.Superadmin_doc1 || itr.Ca_doc1 || itr.Ca_doc2 || itr.Ca_doc3 || itr.Subadmin_doc1 || itr.Subadmin_doc2) && (
+                              { (downloadStatus === "verified") && (itr.Superadmin_doc1 || itr.Ca_doc1 || itr.Ca_doc2 || itr.Ca_doc3 || itr.Subadmin_doc1 || itr.Subadmin_doc2) && (
                                 <button onClick={(e) => {
                                   e.stopPropagation();
                                   setSelectedItrForDocs(itr);
@@ -796,8 +1037,8 @@ export default function ITRHistory() {
 
       {/* Modal for viewing ITR details */}
       {showModal && selectedITR && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full z-50 flex items-center justify-center">
-          <div className="relative mx-auto p-5 mt-[26rem] border w-11/12 max-w-4xl shadow-lg rounded-md bg-white my-10">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 overflow-y-auto h-full w-full z-50 flex justify-center items-start p-4">
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-4xl my-10 animate-slideIn overflow-hidden p-8">
             <div className="mt-3">
               <div className="flex justify-between items-center mb-6 border-b pb-4">
                 <h3 className="text-2xl font-bold text-gray-900">ITR & Customer Details</h3>
@@ -958,14 +1199,14 @@ export default function ITRHistory() {
                               readOnly
                               className="w-full text-sm text-gray-700 font-medium bg-transparent outline-none pr-10"
                             />
-                            {key === 'itr_password' && (
+                            {/* {key === 'itr_password' && (
                               <button
                                 onClick={() => setShowPassword(prev => ({ ...prev, [key]: !prev[key] }))}
                                 className="absolute right-0 top-1/2 -translate-y-1/2 text-gray-400 hover:text-purple-600 focus:outline-none"
                               >
                                 {showPassword[key] ? <FaEyeSlash size={16} /> : <FaEye size={16} />}
                               </button>
-                            )}
+                            )} */}
                           </div>
                         </div>
                       );
@@ -1006,80 +1247,109 @@ export default function ITRHistory() {
             <form onSubmit={handleEditSnapshotSubmit} className="flex-1 overflow-y-auto p-8 space-y-8">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {Object.entries(snapshotData).map(([key, value]) => {
-                  if (['id', 'itr_id', 'agent_id', 'snapshot_date', 'created_at', 'updated_at', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'attachments_6', 'profile_photo', 'password'].includes(key)) return null;
+                  if (['id', 'itr_id', 'agent_id', 'snapshot_date', 'created_at', 'updated_at', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'attachments_6', 'profile_photo', 'password','comment_box'].includes(key)) return null;
 
                   // Filtering logic matches EditCustomerModal.js
                   const isAllowed = isSubadmin ? true : (requiredFields.includes(key));
                   if (!isAllowed) return null;
 
+                  let inputElement;
+                  if (key === 'income_type' || key === 'filling_type' || key === 'income_slab' || key === 'customer_type') {
+                    let options = [];
+                    if (key === 'income_type') {
+                      options = [
+                        { value: '', label: 'Select' },
+                        { value: 'Salary', label: 'Salary' },
+                        { value: 'Business', label: 'Business' }
+                      ];
+                    } else if (key === 'filling_type') {
+                      options = [
+                        { value: '', label: 'Select' },
+                        { value: 'NEW', label: 'NEW' },
+                        { value: 'RENEW', label: 'RENEW' }
+                      ];
+                    } else if (key === 'income_slab') {
+                      options = [
+                        { value: '', label: 'Select' },
+                        { value: '0 TO 3 LAC', label: '0 TO 3 LAC' },
+                        { value: '3 TO 5 LAC', label: '3 TO 5 LAC' },
+                        { value: '5 TO 7 LAC', label: '5 TO 7 LAC' },
+                        { value: '7 TO 12 LAC', label: '7 TO 12 LAC' },
+                        { value: '12 LAC ABOVE', label: '12 LAC ABOVE' }
+                      ];
+                    } else if (key === 'customer_type') {
+                      options = [
+                        { value: '', label: 'Select' },
+                        { value: 'PRIME', label: 'PRIME' },
+                        { value: 'NON PRIME', label: 'NON PRIME' }
+                      ];
+                    }
+                    inputElement = (
+                      <select
+                        name={key}
+                        value={editFormData[key] || ''}
+                        onChange={handleChange}
+                        className={`w-full px-4 py-3 border rounded-xl bg-gray-50 outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm font-medium ${errors[key] ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-200'}`}
+                      >
+                        {options.map(option => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                      </select>
+                    );
+                  } else if (key === 'address') {
+                    inputElement = (
+                      <textarea
+                        name={key}
+                        value={editFormData[key] || ''}
+                        onChange={handleChange}
+                        rows="4"
+                        className={`w-full px-4 py-3 border rounded-xl bg-gray-50 outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm font-medium ${errors[key] ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-200'}`}
+                      />
+                    );
+                  } else {
+                    inputElement = (
+                      <div className="relative">
+                        <input
+                          name={key}
+                          type={key.includes('password') ? (showPassword[key] ? 'text' : 'password') : (key === 'dob' ? 'date' : 'text')}
+                          value={key === 'dob' && editFormData[key] && !isNaN(new Date(editFormData[key]).getTime())
+                            ? new Date(editFormData[key]).toISOString().split('T')[0]
+                            : (editFormData[key] || '')}
+                          readOnly={['name', 'pan_number', 'mobile_no', 'dob', 'asst_year'].includes(key)}
+                          onChange={(e) => {
+                            if (['name', 'pan_number', 'mobile_no', 'dob', 'asst_year'].includes(key)) return;
+                            handleChange(e);
+                          }}
+                          max={key === 'dob' ? maxDobDate : undefined}
+                          className={`w-full px-4 py-3 border rounded-xl outline-none transition-all text-sm font-medium ${['name', 'pan_number', 'mobile_no', 'dob', 'asst_year'].includes(key)
+                            ? 'bg-gray-200 text-gray-500 cursor-not-allowed border-gray-200'
+                            : `bg-gray-50 ${errors[key] ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-200'} focus:ring-2 focus:ring-purple-500 focus:border-purple-500`
+                            } ${key.includes('password') ? 'pr-10' : ''}`}
+                          placeholder={['name', 'pan_number', 'mobile_no', 'dob', 'asst_year'].includes(key) ? '' : `Enter ${key.replace(/_/g, ' ')}`}
+                        />
+                        {key.includes('password') && (
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword(prev => ({ ...prev, [key]: !prev[key] }))}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-purple-600 focus:outline-none"
+                          >
+                            {showPassword[key] ? <FaEyeSlash size={18} /> : <FaEye size={18} />}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  const isFieldEmpty = !editFormData[key] || (typeof editFormData[key] === 'string' && editFormData[key].trim() === '');
+                  const isFieldInvalid = !!errors[key];
+
                   return (
                     <div key={key} className="space-y-2">
                       <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider ml-1">
-                        {key.replace(/_/g, ' ')}
+                        {key.replace(/_/g, ' ')} <span className="text-red-500">*</span>
                       </label>
-                      {key === 'customer_type' ? (
-                        <select
-                          name={key}
-                          value={editFormData[key] || ''}
-                          onChange={(e) => setEditFormData({ ...editFormData, [key]: e.target.value })}
-                          className="w-full px-4 py-3 border border-gray-200 rounded-xl bg-gray-50 outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm font-medium"
-                        >
-                          <option value="">Select Customer Type</option>
-                          <option value="PRIME">PRIME</option>
-                          <option value="NON PRIME">NON PRIME</option>
-                        </select>
-                      ) : key === 'income_slab' ? (
-                        <select
-                          name={key}
-                          value={editFormData[key] || ''}
-                          onChange={(e) => setEditFormData({ ...editFormData, [key]: e.target.value })}
-                          className="w-full px-4 py-3 border border-gray-200 rounded-xl bg-gray-50 outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-sm font-medium"
-                        >
-                          <option value="">Select Income Slab</option>
-                          <option value="0 TO 3 LAC">0 TO 3 LAC</option>
-                          <option value="3 TO 5 LAC">3 TO 5 LAC</option>
-                          <option value="5 TO 7 LAC">5 TO 7 LAC</option>
-                          <option value="7 TO 12 LAC">7 TO 12 LAC</option>
-                          <option value="12 LAC ABOVE">12 LAC ABOVE</option>
-                        </select>
-                      ) : (
-                        <div className="relative">
-                          <input
-                            type={key.includes('password') ? (showPassword[key] ? 'text' : 'password') : (key === 'dob' ? 'date' : 'text')}
-                            value={key === 'dob' && editFormData[key] && !isNaN(new Date(editFormData[key]).getTime())
-                              ? new Date(editFormData[key]).toISOString().split('T')[0]
-                              : (editFormData[key] || '')}
-                            readOnly={['name', 'pan_number', 'mobile_no', 'dob', 'asst_year'].includes(key)}
-                            onChange={(e) => {
-                              if (['name', 'pan_number', 'mobile_no', 'dob', 'asst_year'].includes(key)) return;
-                              let val = e.target.value;
-                              if (key === 'dob') {
-                                const parts = val.split('-');
-                                if (parts[0] && parts[0].length > 4) {
-                                  parts[0] = parts[0].slice(0, 4);
-                                  val = parts.join('-');
-                                }
-                              }
-                              setEditFormData({ ...editFormData, [key]: val });
-                            }}
-                            max={key === 'dob' ? maxDobDate : undefined}
-                            className={`w-full px-4 py-3 border rounded-xl outline-none transition-all text-sm font-medium ${['name', 'pan_number', 'mobile_no', 'dob', 'asst_year'].includes(key)
-                              ? 'bg-gray-200 text-gray-500 cursor-not-allowed border-gray-200'
-                              : 'bg-gray-50 border-gray-200 focus:ring-2 focus:ring-purple-500 focus:border-purple-500'
-                              } ${key.includes('password') ? 'pr-10' : ''}`}
-                            placeholder={['name', 'pan_number', 'mobile_no', 'dob', 'asst_year'].includes(key) ? '' : `Enter ${key.replace(/_/g, ' ')}`}
-                          />
-                          {key.includes('password') && (
-                            <button
-                              type="button"
-                              onClick={() => setShowPassword(prev => ({ ...prev, [key]: !prev[key] }))}
-                              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-purple-600 focus:outline-none"
-                            >
-                              {showPassword[key] ? <FaEyeSlash size={18} /> : <FaEye size={18} />}
-                            </button>
-                          )}
-                        </div>
-                      )}
+                      {inputElement}
+                      {errors[key] && <p className="text-red-500 text-[10px] mt-1 ml-1 font-bold">{errors[key]}</p>}
                     </div>
                   );
                 })}
@@ -1095,8 +1365,14 @@ export default function ITRHistory() {
                 </button>
                 <button
                   type="submit"
-                  disabled={savingEdit}
-                  className="px-10 py-3 bg-gradient-to-r from-[#7A306D] to-[#924b85] text-white rounded-xl font-bold hover:shadow-lg transition-all disabled:opacity-50 flex items-center gap-2"
+                  disabled={savingEdit || Object.entries(snapshotData).some(([key, value]) => {
+                    if (['id', 'itr_id', 'agent_id', 'snapshot_date', 'created_at', 'updated_at', 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'attachments_6', 'profile_photo', 'password','comment_box'].includes(key)) return false;
+                    const isAllowed = isSubadmin ? true : (requiredFields.includes(key));
+                    if (!isAllowed) return false;
+                    const val = editFormData[key];
+                    return !val || (typeof val === 'string' && val.trim() === '') || !!errors[key];
+                  })}
+                  className="px-10 py-3 bg-gradient-to-r from-[#7A306D] to-[#924b85] text-white rounded-xl font-bold hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 >
                   {savingEdit ? (
                     <>
@@ -1144,7 +1420,7 @@ export default function ITRHistory() {
                   { key: 'Ca_doc3', label: 'Computation' },
                   // { key: 'Subadmin_doc1', label: 'Subadmin Document 1' },
                   // { key: 'Subadmin_doc2', label: 'Subadmin Document 2' },
-                  // { key: 'Superadmin_doc1', label: 'Superadmin Document 1' },
+                  { key: 'Superadmin_doc1', label: 'Superadmin Document' },
                 ].filter(doc => selectedItrForDocs[doc.key]).map((doc) => (
                   <div key={doc.key} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
                     <span className="text-sm font-medium text-gray-700">{doc.label}</span>
@@ -1238,12 +1514,13 @@ export default function ITRHistory() {
                     onChange={(e) => { setFilters({ ...filters, assessmentYear: e.target.value }); setCurrentPage(1); }}
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
                   >
+                    <option value="">All Years</option>
                     <option value="2023-24">2023-24</option>
                     <option value="2024-25">2024-25</option>
                     <option value="2025-26">2025-26</option>
                   </select>
                 </div>
-                {/* <div>
+                <div>
                   <label className="block text-sm font-medium text-gray-700">Status</label>
                   <select
                     value={filters.status}
@@ -1253,10 +1530,12 @@ export default function ITRHistory() {
                     <option value="">All Statuses</option>
                     <option value="Pending">Pending</option>
                     <option value="Completed">Completed</option>
-                    <option value="E-verify">E-Verify</option>
+                    <option value="Filled">Filled</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="E-verification">E-verification</option>
                     <option value="Rejected">Rejected</option>
                   </select>
-                </div> */}
+                </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700">Created From</label>
                   <input
@@ -1275,24 +1554,6 @@ export default function ITRHistory() {
                     className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
                   />
                 </div>
-                {/* <div>
-                  <label className="block text-sm font-medium text-gray-700">Updated From</label>
-                  <input
-                    type="date"
-                    value={filters.updatedFrom}
-                    onChange={(e) => { setFilters({ ...filters, updatedFrom: e.target.value }); setCurrentPage(1); }}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700">Updated To</label>
-                  <input
-                    type="date"
-                    value={filters.updatedTo}
-                    onChange={(e) => { setFilters({ ...filters, updatedTo: e.target.value }); setCurrentPage(1); }}
-                    className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-purple-500 focus:border-purple-500"
-                  />
-                </div> */}
               </div>
               <div className="flex justify-end space-x-3 mt-6">
                 <button

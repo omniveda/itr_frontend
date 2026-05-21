@@ -11,7 +11,7 @@ import autoTable from 'jspdf-autotable';
 import { IoMdClose } from 'react-icons/io';
 
 export default function Ca() {
-  const { logout, user, isCollapsed } = useContext(AuthContext);
+  const { logout, user, isCollapsed, socket } = useContext(AuthContext);
   const [assignedItrs, setAssignedItrs] = useState([]);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
@@ -103,6 +103,44 @@ export default function Ca() {
       fetchData();
     }
   }, [user]);
+
+  useEffect(() => {
+    if (!socket || !user?.id) return;
+
+    const handleItrAssigned = async (data) => {
+      console.log('--- CA REAL-TIME REFRESH TRIGGER ---', data);
+
+      // Refresh the entire list to ensure consistency
+      try {
+        const caId = user.id;
+        const [assignedResponse, rejectedResponse] = await Promise.all([
+          API.get(`/ca/assigned-itrs/${caId}`),
+          getRejectedITRs(caId)
+        ]);
+
+        setAssignedItrs(assignedResponse.data);
+        setRejectedData(rejectedResponse.data || []);
+
+        // Logic to close detail modal if the ITR was removed or reassigned
+        if (data.action === 'removed' || data.action === 'ca_assigned' || data.action === 'rejected') {
+          if (selectedCustomer && (selectedCustomer.itr_id == data.itrId || selectedCustomer.id == data.itrId)) {
+            // If we are superadmin/subadmin, we might not want to close it, 
+            // but this is Ca.js, so if it's 'removed' or reassigned, 
+            // it means this CA no longer has it.
+            setSelectedCustomer(null);
+          }
+        }
+      } catch (error) {
+        console.error('Error refreshing CA data on socket event:', error);
+      }
+    };
+
+    socket.on('itr_assigned', handleItrAssigned);
+
+    return () => {
+      socket.off('itr_assigned', handleItrAssigned);
+    };
+  }, [socket, user, selectedCustomer]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -348,7 +386,7 @@ export default function Ca() {
                             <div className="flex justify-between items-center mb-1">
                               <span className="text-sm font-semibold text-gray-700">Rejected by:</span>
                               <span className="text-xs font-bold uppercase px-2 py-0.5 rounded bg-gray-200 text-gray-700">
-                                {item.rejected_by_type === 'subadmin' ? 'Subadmin' : 'CA'}
+                                {item.rejected_by_type === 'superadmin' ? 'JBA' : item.rejected_by_type}
                               </span>
                             </div>
                             <div>
@@ -721,8 +759,11 @@ export default function Ca() {
 
                 {/* Header */}
                 <div className="bg-[#7A306D] p-6 flex justify-between items-center shrink-0">
-                  <h3 className="text-2xl font-bold text-white flex items-center gap-2">
-                    <i className="fas fa-user-circle"></i> Customer Profile
+                  <h3 className="text-2xl font-bold text-white flex items-center gap-3">
+                    <div className="bg-white/20 p-2 rounded-lg">
+                      <i className="fas fa-file-invoice text-white"></i>
+                    </div>
+                    <span>ITR Details <span className="text-purple-200 text-lg font-medium ml-1">#{selectedCustomer.itr_id}</span></span>
                   </h3>
                   <button
                     className="text-white/80 hover:text-white hover:bg-white/20 rounded-full p-2 transition-colors duration-200"
@@ -735,12 +776,51 @@ export default function Ca() {
                 {/* Content */}
                 <div className="p-8 overflow-y-auto custom-scrollbar bg-gray-50 flex-1">
 
+                  {/* ITR Overview Section */}
+                  <div className="mb-8">
+                    <h4 className="text-lg font-bold text-gray-800 mb-4 border-b pb-2 flex items-center gap-2">
+                      <i className="fas fa-info-circle text-purple-600"></i> ITR Information
+                    </h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                      {/* <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Status</span>
+                        <div className="flex items-center gap-2">
+                          <span className={`w-2.5 h-2.5 rounded-full ${selectedCustomer.itr_status === 'Filled' ? 'bg-green-500' : 'bg-orange-500'}`}></span>
+                          <span className="font-bold text-gray-800 uppercase tracking-wide">{selectedCustomer.itr_status || 'N/A'}</span>
+                        </div>
+                      </div> */}
+                      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Created At</span>
+                        <div className="text-gray-800">
+                          {selectedCustomer.itr_created_at ? new Date(selectedCustomer.itr_created_at).toLocaleString('en-GB') : 'N/A'}
+                        </div>
+                      </div>
+                      {/* <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Last Updated</span>
+                        <div className="text-gray-800">
+                          {selectedCustomer.itr_updated_at ? new Date(selectedCustomer.itr_updated_at).toLocaleString('en-GB') : 'N/A'}
+                        </div>
+                      </div> */}
+                    </div>
+                  </div>
+
                   {/* Personal Info Section */}
                   <div className="mb-8">
                     <h4 className="text-lg font-bold text-gray-800 mb-4 border-b pb-2 flex items-center gap-2">
                       <i className="fas fa-id-card text-purple-600"></i> Personal Information
                     </h4>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                      {selectedCustomer.customer_profile_photo && (
+                        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-col items-center justify-center row-span-2">
+                          <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Profile Photo</span>
+                          <img
+                            src={selectedCustomer.customer_profile_photo}
+                            alt="Profile"
+                            className="w-24 h-24 rounded-full object-cover border-4 border-purple-50 shadow-md"
+                            onError={(e) => e.target.style.display = 'none'}
+                          />
+                        </div>
+                      )}
                       <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
                         <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Full Name</span>
                         <div className="font-semibold text-gray-800 text-lg">{selectedCustomer.customer_name || 'N/A'}</div>
@@ -765,6 +845,10 @@ export default function Ca() {
                         <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Aadhar Number</span>
                         <div className="font-mono text-gray-800 tracking-wide">{selectedCustomer.customer_adhar_number || 'N/A'}</div>
                       </div>
+                      {/* <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Customer ID</span>
+                        <div className="font-bold text-gray-800">#{selectedCustomer.customer_id || 'N/A'}</div>
+                      </div> */}
                     </div>
                   </div>
 
@@ -825,8 +909,77 @@ export default function Ca() {
                         <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Last AY Income</span>
                         <div className="font-bold text-gray-800">{selectedCustomer.customer_last_ay_income || 'N/A'}</div>
                       </div>
+                      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Income Type</span>
+                        <div className="font-bold text-gray-800 uppercase text-[10px]">{selectedCustomer.customer_income_type || 'N/A'}</div>
+                      </div>
+                      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Filling Type</span>
+                        <div className="font-bold text-blue-600 uppercase text-[10px]">{selectedCustomer.customer_filling_type || 'N/A'}</div>
+                      </div>
+                      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Income Slab</span>
+                        <div className="font-medium text-gray-800 text-xs">{selectedCustomer.customer_income_slab || 'N/A'}</div>
+                      </div>
+                      {/* <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Asst Year (3yr)</span>
+                        <div className="font-medium text-gray-800 text-xs">{selectedCustomer.customer_asst_year_3yr || 'N/A'}</div>
+                      </div> */}
+                      {/* <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">File Charge</span>
+                        <div className="font-bold text-gray-800">{selectedCustomer.customer_file_charge || 'N/A'}</div>
+                      </div> */}
+                      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Customer Type</span>
+                        <div className="font-bold text-gray-800 uppercase text-[10px]">{selectedCustomer.customer_type || 'N/A'}</div>
+                      </div>
                     </div>
+                  </div>
 
+                  {/* Login Credentials Section */}
+                  <div className="mb-8">
+                    <h4 className="text-lg font-bold text-gray-800 mb-4 border-b pb-2 flex items-center gap-2">
+                      <i className="fas fa-key text-red-600"></i> Login Credentials
+                    </h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">User ID</span>
+                        <div className="font-mono text-gray-800 truncate" title={selectedCustomer.customer_user_id}>{selectedCustomer.customer_user_id || 'N/A'}</div>
+                      </div>
+                      {/* <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Password</span>
+                        <div className="font-mono text-gray-800 truncate" title={selectedCustomer.customer_password}>{selectedCustomer.customer_password || 'N/A'}</div>
+                      </div> */}
+                      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">ITR Password</span>
+                        <div className="font-mono text-gray-800 truncate" title={selectedCustomer.customer_itr_password}>{selectedCustomer.customer_itr_password || 'N/A'}</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Notes & Comments Section */}
+                  <div className="mb-8">
+                    <h4 className="text-lg font-bold text-gray-800 mb-4 border-b pb-2 flex items-center gap-2">
+                      <i className="fas fa-comments text-amber-500"></i> Notes & Comments
+                    </h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="bg-amber-50/50 p-4 rounded-xl border border-amber-100">
+                        <span className="block text-xs font-semibold text-amber-600 uppercase tracking-wider mb-2 flex items-center gap-1">
+                          <i className="fas fa-user text-[10px]"></i> Customer Instruction
+                        </span>
+                        <div className="text-gray-700 italic min-h-[40px]">
+                          {selectedCustomer.customer_comment_box ? `"${selectedCustomer.customer_comment_box}"` : 'No instruction left by customer.'}
+                        </div>
+                      </div>
+                      {/* <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100">
+                        <span className="block text-xs font-semibold text-blue-600 uppercase tracking-wider mb-2 flex items-center gap-1">
+                          <i className="fas fa-user-shield text-[10px]"></i> Admin/Subadmin Note
+                        </span>
+                        <div className="text-gray-700 italic min-h-[40px]">
+                          {selectedCustomer.Comment ? `"${selectedCustomer.Comment}"` : 'No internal comments available.'}
+                        </div>
+                      </div> */}
+                    </div>
                   </div>
 
                   {/* Documents */}
@@ -844,7 +997,10 @@ export default function Ca() {
                             { label: 'Attachment 1', file: selectedCustomer.customer_attachment_1 },
                             { label: 'Attachment 2', file: selectedCustomer.customer_attachment_2 },
                             { label: 'Attachment 3', file: selectedCustomer.customer_attachment_3 },
-                            { label: 'Subadmin Document', file: selectedCustomer.Subadmin_doc1 },
+                            { label: 'Attachment 4', file: selectedCustomer.customer_attachment_4 },
+                            { label: 'Attachment 5', file: selectedCustomer.customer_attachment_5 },
+                            { label: 'Subadmin Doc 1', file: selectedCustomer.Subadmin_doc1 },
+                            { label: 'Subadmin Doc 2', file: selectedCustomer.Subadmin_doc2 },
                           ].map((doc, idx) => (
                             doc.file && (
                               <button
@@ -862,8 +1018,8 @@ export default function Ca() {
                               </button>
                             )
                           ))}
-                          {!selectedCustomer.customer_attachment_1 && !selectedCustomer.customer_attachment_2 && !selectedCustomer.customer_attachment_3 && !selectedCustomer.Subadmin_doc1 && (
-                            <span className="text-gray-400 italic text-sm">No customer documents available</span>
+                          {!selectedCustomer.customer_attachment_1 && !selectedCustomer.customer_attachment_2 && !selectedCustomer.customer_attachment_3 && !selectedCustomer.customer_attachment_4 && !selectedCustomer.customer_attachment_5 && !selectedCustomer.Subadmin_doc1 && !selectedCustomer.Subadmin_doc2 && (
+                            <span className="text-gray-400 italic text-sm">No initial documents available</span>
                           )}
                         </div>
                       </div>
@@ -1004,6 +1160,11 @@ export default function Ca() {
                     accept=".pdf"
                     onChange={(e) => {
                       const file = e.target.files[0] || null;
+                      if (file && file.size > 5 * 1024 * 1024) {
+                        alert('File size exceeds requirement. Please upload a smaller file (Max 5MB).');
+                        e.target.value = null;
+                        return;
+                      }
                       setUploadFiles(prev => [file, prev[1], prev[2]]);
                       setUploadFileNames(prev => [file ? file.name : '', prev[1], prev[2]]);
                       setUploadFileUrls(prev => [file ? URL.createObjectURL(file) : '', prev[1], prev[2]]);
@@ -1048,6 +1209,11 @@ export default function Ca() {
                     accept=".pdf"
                     onChange={(e) => {
                       const file = e.target.files[0] || null;
+                      if (file && file.size > 5 * 1024 * 1024) {
+                        alert('File size exceeds requirement. Please upload a smaller file (Max 5MB).');
+                        e.target.value = null;
+                        return;
+                      }
                       setUploadFiles(prev => [prev[0], file, prev[2]]);
                       setUploadFileNames(prev => [prev[0], file ? file.name : '', prev[2]]);
                       setUploadFileUrls(prev => [prev[0], file ? URL.createObjectURL(file) : '', prev[2]]);
@@ -1092,6 +1258,11 @@ export default function Ca() {
                     accept=".pdf"
                     onChange={(e) => {
                       const file = e.target.files[0] || null;
+                      if (file && file.size > 5 * 1024 * 1024) {
+                        alert('File size exceeds requirement. Please upload a smaller file (Max 5MB).');
+                        e.target.value = null;
+                        return;
+                      }
                       setUploadFiles(prev => [prev[0], prev[1], file]);
                       setUploadFileNames(prev => [prev[0], prev[1], file ? file.name : '']);
                       setUploadFileUrls(prev => [prev[0], prev[1], file ? URL.createObjectURL(file) : '']);

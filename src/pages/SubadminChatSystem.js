@@ -7,15 +7,40 @@ const getRoleStyles = (role) => {
   const r = (role || '').toUpperCase();
   switch (r) {
     case 'AGENT':
-      return { bg: '#fee2e2', text: '#991b1b' }; // Red
+      return {
+        bg: 'rgba(239, 68, 68, 0.08)',
+        text: '#b91c1c',
+        border: 'rgba(239, 68, 68, 0.2)',
+        icon: 'fa-user-tie'
+      };
     case 'CA':
-      return { bg: '#dbeafe', text: '#1e40af' }; // Blue
+      return {
+        bg: 'rgba(59, 130, 246, 0.08)',
+        text: '#1d4ed8',
+        border: 'rgba(59, 130, 246, 0.2)',
+        icon: 'fa-user-shield'
+      };
     case 'SUBADMIN':
-      return { bg: '#dcfce7', text: '#166534' }; // Green
+      return {
+        bg: 'rgba(16, 185, 129, 0.08)',
+        text: '#047857',
+        border: 'rgba(16, 185, 129, 0.2)',
+        icon: 'fa-user-cog'
+      };
     case 'SUPERADMIN':
-      return { bg: '#f3e8ff', text: '#6b21a8' }; // Purple
+      return {
+        bg: 'rgba(139, 92, 246, 0.08)',
+        text: '#6d28d9',
+        border: 'rgba(139, 92, 246, 0.2)',
+        icon: 'fa-user-star'
+      };
     default:
-      return { bg: '#f3f4f6', text: '#374151' }; // Gray
+      return {
+        bg: 'rgba(107, 114, 128, 0.08)',
+        text: '#374151',
+        border: 'rgba(107, 114, 128, 0.2)',
+        icon: 'fa-user'
+      };
   }
 };
 
@@ -45,6 +70,7 @@ export default function SubadminChatSystem({ isNested = false }) {
   const [addMemberError, setAddMemberError] = useState('');
   const [addMemberSuccess, setAddMemberSuccess] = useState('');
   const socketRef = useRef(null);
+  const selectedRoomRef = useRef(selectedRoom);
   const messageEndRef = useRef(null);
   const [agents, setAgents] = useState([]);
   const [cas, setCAs] = useState([]);
@@ -151,7 +177,7 @@ export default function SubadminChatSystem({ isNested = false }) {
     });
 
     socket.on('room_message', (msg) => {
-      if (selectedRoom && msg.room_id === selectedRoom.id) {
+      if (selectedRoomRef.current && msg.room_id === selectedRoomRef.current.id) {
         setMessages(prev => [...prev, msg]);
       }
     });
@@ -181,41 +207,9 @@ export default function SubadminChatSystem({ isNested = false }) {
   // Yes, `selectedRoom` inside the callback will be the INITIAL null value!
   // This is a bug in the original code, but fixing it might be out of scope unless it causes "nothing to show".
   // However, `selectedRoom` is used in the condition.
-  // I will fix this by using a ref for selectedRoom.
-  const selectedRoomRef = useRef(selectedRoom);
   useEffect(() => {
     selectedRoomRef.current = selectedRoom;
   }, [selectedRoom]);
-
-  useEffect(() => {
-    const socket = socketRef.current;
-    if (!socket) return;
-
-    const handleMessage = (msg) => {
-      if (selectedRoomRef.current && msg.room_id === selectedRoomRef.current.id) {
-        setMessages(prev => [...prev, msg]);
-      }
-    };
-
-    socket.off('room_message'); // clear previous
-    socket.on('room_message', handleMessage);
-
-    return () => {
-      socket.off('room_message', handleMessage);
-    }
-  }, [selectedRoom]); // Re-bind when selectedRoom changes OR use ref inside static listener.
-  // To match original behavior better but fix the bug:
-
-  useEffect(() => {
-    if (socketRef.current) {
-      socketRef.current.off('room_message');
-      socketRef.current.on('room_message', (msg) => {
-        if (selectedRoomRef.current && msg.room_id === selectedRoomRef.current.id) {
-          setMessages(prev => [...prev, msg]);
-        }
-      });
-    }
-  }, [selectedRoom]); // Actually, if we use ref, we don't need to re-bind, but safer.
 
   useEffect(() => {
     // auto scroll
@@ -265,20 +259,36 @@ export default function SubadminChatSystem({ isNested = false }) {
   };
 
   return (
-    <div className={`block font-sans bg-purple-100 mt-16  min-h-[calc(100vh-4rem)] ${isNested ? '' : `${isCollapsed ? 'md:ml-20' : 'md:ml-64'}`} p-2 md:p-6`}>
-      <div className=" mx-auto grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="col-span-1 bg-white p-4 rounded-lg shadow">
-          <h3 className="text-lg font-semibold mb-3">Chat Rooms</h3>
-          <div className="mb-3">
-            <input value={newRoomName} onChange={(e) => setNewRoomName(e.target.value)} placeholder="Room name" className="border rounded px-2 py-1 w-full" />
+    <div className={`block font-sans bg-[#f3f4f9] mt-16 min-h-[calc(100vh-4rem)] ${isNested ? '' : `${isCollapsed ? 'md:ml-20' : 'md:ml-64'}`} p-4 md:p-8 transition-all duration-500`}>
+      <div className="max-w-[1600px] mx-auto grid grid-cols-1 md:grid-cols-3 gap-8">
+        {/* Room Sidebar */}
+        <div className="col-span-1 bg-white/60 backdrop-blur-xl p-6 rounded-[2.5rem] shadow-xl shadow-purple-500/5 border border-white/40 flex flex-col h-[85vh]">
+          <div className="flex items-center gap-3 mb-8">
+            <div className="p-3 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-2xl shadow-lg shadow-purple-200">
+              <i className="fas fa-comments text-white text-lg"></i>
+            </div>
+            <h3 className="text-xl font-bold text-gray-800 tracking-tight uppercase">Chat Rooms</h3>
+          </div>
+
+          <div className="mb-8 space-y-3">
+            <div className="relative group">
+              <i className="fas fa-plus absolute left-4 top-1/2 -translate-y-1/2 text-gray-300 group-focus-within:text-purple-500 transition-colors"></i>
+              <input
+                value={newRoomName}
+                onChange={(e) => setNewRoomName(e.target.value)}
+                placeholder="New room name..."
+                className="w-full pl-11 pr-4 py-3 bg-white/50 border border-gray-100 rounded-2xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-400 transition-all placeholder:text-gray-300"
+              />
+            </div>
+
             {(() => {
               const user = JSON.parse(localStorage.getItem('user'));
               if (user && user.issuperadmin) {
                 return (
                   <div className="mt-2 text-xs">
-                    <label className="block mb-1 font-medium">Assign to Subadmin (Optional)</label>
+                    <label className="block mb-2 font-bold text-gray-400 uppercase tracking-widest text-[9px]">Assign to Subadmin</label>
                     <select
-                      className="border rounded px-2 py-1 w-full"
+                      className="w-full px-4 py-3 bg-white/50 border border-gray-100 rounded-2xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 transition-all cursor-pointer"
                       value={newRoomSubadminId}
                       onChange={(e) => setNewRoomSubadminId(e.target.value)}
                     >
@@ -292,35 +302,66 @@ export default function SubadminChatSystem({ isNested = false }) {
               }
               return null;
             })()}
-            <button onClick={createRoom} className="mt-2 w-full bg-blue-500 text-white rounded py-1">Create</button>
+
+            <button
+              onClick={createRoom}
+              className="w-full py-4 bg-gray-900 text-white rounded-2xl text-[10px] font-bold uppercase tracking-widest hover:bg-black transition-all shadow-lg active:scale-95 flex items-center justify-center gap-2"
+            >
+              <i className="fas fa-plus-circle"></i> Create Room
+            </button>
           </div>
-          <div className="space-y-2 relative">
-            {rooms.length === 0 && <p className="text-gray-500 text-sm">No rooms found.</p>}
+
+          <div className="flex-1 overflow-y-auto custom-scrollbar space-y-3 pr-2">
+            <h4 className="text-[9px] font-bold text-gray-400 uppercase tracking-[0.2em] mb-4">Active Channels</h4>
+            {rooms.length === 0 && (
+              <div className="text-center py-10">
+                <div className="w-12 h-12 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-3">
+                  <i className="fas fa-folder-open text-gray-200"></i>
+                </div>
+                <p className="text-gray-400 text-[11px] font-medium leading-relaxed">No chat rooms<br />available yet</p>
+              </div>
+            )}
             {rooms.map(room => (
-              <div key={room.id} className={`p-2 rounded border flex items-center justify-between ${selectedRoom?.id === room.id ? 'bg-blue-100' : ''}`}
+              <div
+                key={room.id}
+                className={`group relative p-4 rounded-3xl border transition-all cursor-pointer flex items-center justify-between ${selectedRoom?.id === room.id
+                  ? 'bg-gradient-to-r from-purple-50 to-indigo-50 border-purple-100 shadow-sm'
+                  : 'bg-white/40 border-transparent hover:bg-white hover:border-gray-100 hover:shadow-sm'
+                  }`}
                 onClick={e => {
-                  // Only select room if not clicking menu
                   if (e.target.closest('.room-menu-btn') || e.target.closest('.room-menu-dropdown')) return;
                   selectRoom(room);
-                }}>
-                <div>
-                  <div className="font-medium">{room.name}</div>
-                  <div className="text-xs text-gray-500">{room.is_active ? 'Active' : 'Inactive'}</div>
+                }}
+              >
+                <div className="flex items-center gap-4">
+                  <div className={`w-10 h-10 rounded-2xl flex items-center justify-center transition-all ${selectedRoom?.id === room.id ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-400 group-hover:bg-purple-100 group-hover:text-purple-600'
+                    }`}>
+                    <i className="fas fa-hashtag text-sm"></i>
+                  </div>
+                  <div>
+                    <div className={`text-xs font-bold transition-all ${selectedRoom?.id === room.id ? 'text-purple-900' : 'text-gray-700'}`}>
+                      {room.name}
+                    </div>
+                    <div className={`text-[9px] font-bold uppercase tracking-wider ${room.is_active ? 'text-green-500' : 'text-gray-400'}`}>
+                      {room.is_active ? 'Online' : 'Disabled'}
+                    </div>
+                  </div>
                 </div>
+
                 <div className="relative">
                   <button
-                    className="room-menu-btn px-2 py-1 text-gray-600 hover:text-black focus:outline-none"
+                    className="room-menu-btn w-8 h-8 flex items-center justify-center text-gray-300 hover:text-gray-600 hover:bg-gray-100 rounded-xl transition-all"
                     onClick={e => {
                       e.stopPropagation();
                       setOpenMenuRoomId(openMenuRoomId === room.id ? null : room.id);
                     }}
                   >
-                    <span style={{ fontSize: '20px', fontWeight: 'bold' }}>⋮</span>
+                    <i className="fas fa-ellipsis-v text-xs"></i>
                   </button>
                   {openMenuRoomId === room.id && (
-                    <div className="room-menu-dropdown absolute right-0 z-10 bg-white border rounded shadow p-2 w-40 mt-1">
+                    <div className="room-menu-dropdown absolute right-0 z-[101] bg-white border border-gray-100 rounded-2xl shadow-2xl p-2 w-48 mt-2 animate-in zoom-in-95 duration-200">
                       <button
-                        className="block w-full text-left px-2 py-1 hover:bg-gray-100 text-sm"
+                        className="flex items-center gap-3 w-full text-left px-3 py-2.5 hover:bg-purple-50 rounded-xl text-[11px] font-bold text-gray-700 transition-all hover:text-purple-700"
                         onClick={async e => {
                           e.stopPropagation();
                           setShowMembersModal(true);
@@ -329,7 +370,6 @@ export default function SubadminChatSystem({ isNested = false }) {
                           setDisableLoading(false);
                           setDeleteLoading(false);
                           setOpenMenuRoomId(null);
-                          // fetch members for modal
                           setLoadingMembers(true);
                           try {
                             const res = await API.get(`/chat/rooms/${room.id}/members`);
@@ -340,9 +380,11 @@ export default function SubadminChatSystem({ isNested = false }) {
                             setLoadingMembers(false);
                           }
                         }}
-                      >View Members</button>
+                      >
+                        <i className="fas fa-users-cog"></i> Members Settings
+                      </button>
                       <button
-                        className="block w-full text-left px-2 py-1 hover:bg-gray-100 text-sm"
+                        className="flex items-center gap-3 w-full text-left px-3 py-2.5 hover:bg-orange-50 rounded-xl text-[11px] font-bold text-gray-700 transition-all hover:text-orange-700"
                         disabled={disableLoading}
                         onClick={async e => {
                           e.stopPropagation();
@@ -354,9 +396,13 @@ export default function SubadminChatSystem({ isNested = false }) {
                           setDisableLoading(false);
                           setOpenMenuRoomId(null);
                         }}
-                      >{room.is_active ? 'Disable Room' : 'Enable Room'}</button>
+                      >
+                        <i className={`fas ${room.is_active ? 'fa-pause-circle' : 'fa-play-circle'}`}></i>
+                        {room.is_active ? 'Deactivate Room' : 'Activate Room'}
+                      </button>
+                      <div className="my-1 border-t border-gray-50"></div>
                       <button
-                        className="block w-full text-left px-2 py-1 hover:bg-red-100 text-sm text-red-600"
+                        className="flex items-center gap-3 w-full text-left px-3 py-2.5 hover:bg-red-50 rounded-xl text-[11px] font-bold text-red-600 transition-all"
                         disabled={deleteLoading}
                         onClick={async e => {
                           e.stopPropagation();
@@ -369,158 +415,159 @@ export default function SubadminChatSystem({ isNested = false }) {
                           setDeleteLoading(false);
                           setOpenMenuRoomId(null);
                         }}
-                      >Delete Room</button>
+                      >
+                        <i className="fas fa-trash-alt"></i> Permanently Delete
+                      </button>
                     </div>
                   )}
                 </div>
               </div>
             ))}
           </div>
-          {/* Room Members List (inline for selected room) */}
+
+          {/* Members Subsection */}
           {selectedRoom && (
-            <div className="mt-6">
-              <h4 className="font-semibold mb-2">Room Members</h4>
-              {loadingMembers ? (
-                <div className="text-gray-500 text-sm">Loading members...</div>
-              ) : roomMembers.length === 0 ? (
-                <div className="text-gray-400 text-sm">No members in this room.</div>
-              ) : (
-                <ul className="mb-2 space-y-1">
-                  {roomMembers.map((m) => (
-                    <li key={m.id} className="text-sm flex items-center gap-2">
-                      <span className="font-medium">{m.display_name || m.user_id}</span>
-                      <span className="text-xs text-gray-500">[{m.user_role}]</span>
-                      <button
-                        className="ml-2 px-2 py-0.5 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200"
-                        title="Remove member"
-                        onClick={() => handleRemoveMember(m.id, selectedRoom.id, false)}
-                      >Remove</button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <button
-                className="w-full bg-green-500 text-white rounded py-1 mb-2"
-                onClick={() => setShowAddMember((v) => !v)}
-              >
-                {showAddMember ? 'Close Add Member' : 'Add Member'}
-              </button>
+            <div className="mt-6 pt-6 border-t border-gray-100 flex flex-col min-h-0">
+              <div className="flex items-center justify-between mb-4">
+                <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Live Members</h4>
+                <button
+                  className="w-8 h-8 bg-green-50 text-green-600 rounded-xl flex items-center justify-center hover:bg-green-100 transition-all active:scale-95"
+                  onClick={() => setShowAddMember((v) => !v)}
+                  title={showAddMember ? 'Close Add Member' : 'Add Member'}
+                >
+                  <i className={`fas ${showAddMember ? 'fa-times' : 'fa-plus'} text-xs`}></i>
+                </button>
+              </div>
+
               {showAddMember && (
-                <form className="space-y-2 bg-gray-50 p-3 rounded" onSubmit={handleAddMember}>
-                  {/* User selection by role */}
-                  <label className="block text-sm font-medium">Role</label>
+                <form className="space-y-3 bg-gray-50/50 p-4 rounded-3xl mb-4 animate-in slide-in-from-top-2 duration-300" onSubmit={handleAddMember}>
                   <select
-                    className="border rounded px-2 py-1 w-full"
+                    className="w-full px-3 py-2 bg-white border border-gray-100 rounded-xl text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500/20"
                     value={memberUserRole}
                     onChange={e => setMemberUserRole(e.target.value)}
                   >
                     <option value="agent">Agent</option>
                     <option value="ca">CA</option>
                     <option value="subadmin">Subadmin</option>
-                    <option value="superadmin">Superadmin</option>
                   </select>
-                  {/* User dropdown for agent/ca, text for others */}
                   {memberUserRole === 'agent' ? (
-                    <>
-                      <label className="block text-sm font-medium">Select Agent</label>
-                      <select
-                        className="border rounded px-2 py-1 w-full"
-                        value={memberUserId}
-                        onChange={e => setMemberUserId(e.target.value)}
-                        required
-                        disabled={loadingAgents}
-                      >
-                        <option value="">{loadingAgents ? 'Loading agents...' : 'Select agent'}</option>
-                        {agents.map(agent => (
-                          <option key={agent.id} value={agent.id}>{agent.name || agent.username || agent.mobile_no || `Agent #${agent.id}`}</option>
-                        ))}
-                      </select>
-                    </>
+                    <select
+                      className="w-full px-3 py-2 bg-white border border-gray-100 rounded-xl text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                      value={memberUserId}
+                      onChange={e => setMemberUserId(e.target.value)}
+                      required
+                      disabled={loadingAgents}
+                    >
+                      <option value="">{loadingAgents ? 'Loading agents...' : 'Select Agent'}</option>
+                      {agents.map(agent => (
+                        <option key={agent.id} value={agent.id}>{agent.name || agent.username || `Agent #${agent.id}`}</option>
+                      ))}
+                    </select>
                   ) : memberUserRole === 'ca' ? (
-                    <>
-                      <label className="block text-sm font-medium">Select CA</label>
-                      <select
-                        className="border rounded px-2 py-1 w-full"
-                        value={memberUserId}
-                        onChange={e => setMemberUserId(e.target.value)}
-                        required
-                        disabled={loadingCAs}
-                      >
-                        <option value="">{loadingCAs ? 'Loading CAs...' : 'Select CA'}</option>
-                        {cas.map(ca => (
-                          <option key={ca.id} value={ca.id}>{ca.name || ca.username || ca.mobile_no || `CA #${ca.id}`}</option>
-                        ))}
-                      </select>
-                    </>
+                    <select
+                      className="w-full px-3 py-2 bg-white border border-gray-100 rounded-xl text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                      value={memberUserId}
+                      onChange={e => setMemberUserId(e.target.value)}
+                      required
+                      disabled={loadingCAs}
+                    >
+                      <option value="">{loadingCAs ? 'Loading CAs...' : 'Select CA'}</option>
+                      {cas.map(ca => (
+                        <option key={ca.id} value={ca.id}>{ca.name || ca.username || `CA #${ca.id}`}</option>
+                      ))}
+                    </select>
                   ) : (
                     <input
                       type="text"
-                      className="border rounded px-2 py-1 w-full"
+                      className="w-full px-3 py-2 bg-white border border-gray-100 rounded-xl text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-purple-500/20"
                       placeholder="User ID"
                       value={memberUserId}
                       onChange={e => setMemberUserId(e.target.value)}
                       required
                     />
                   )}
-                  <input
-                    type="text"
-                    className="border rounded px-2 py-1 w-full"
-                    placeholder="Display Name (optional)"
-                    value={memberDisplayName}
-                    onChange={e => setMemberDisplayName(e.target.value)}
-                  />
                   <button
                     type="submit"
-                    className="w-full bg-blue-600 text-white rounded py-1"
+                    className="w-full py-2.5 bg-indigo-600 text-white rounded-xl text-[10px] font-bold uppercase tracking-widest hover:bg-indigo-700 transition-all active:scale-95"
                     disabled={addMemberLoading}
                   >
-                    {addMemberLoading ? 'Adding...' : 'Add Member'}
+                    {addMemberLoading ? 'Adding...' : 'Confirm'}
                   </button>
-                  {addMemberError && <div className="text-red-500 text-sm">{addMemberError}</div>}
-                  {addMemberSuccess && <div className="text-green-600 text-sm">{addMemberSuccess}</div>}
+                  {addMemberError && <div className="text-red-500 text-[9px] font-bold text-center mt-1 uppercase">{addMemberError}</div>}
+                  {addMemberSuccess && <div className="text-green-600 text-[9px] font-bold text-center mt-1 uppercase">{addMemberSuccess}</div>}
                 </form>
               )}
-            </div>
-          )}
-          {/* Modal for viewing members from hamburger menu */}
-          {showMembersModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-30">
-              <div className="bg-white rounded-lg shadow-lg p-6 min-w-[300px] max-w-[90vw]">
-                <div className="flex justify-between items-center mb-2">
-                  <h3 className="font-semibold text-lg">Members of {modalRoomName}</h3>
-                  <button className="text-xl px-2" onClick={() => setShowMembersModal(false)}>&times;</button>
-                </div>
+
+              <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2">
                 {loadingMembers ? (
-                  <div className="text-gray-500 text-sm">Loading members...</div>
-                ) : modalMembers.length === 0 ? (
-                  <div className="text-gray-400 text-sm">No members in this room.</div>
+                  <div className="flex justify-center p-4">
+                    <div className="w-4 h-4 border-2 border-purple-600 border-t-transparent rounded-full animate-spin"></div>
+                  </div>
+                ) : roomMembers.length === 0 ? (
+                  <p className="text-gray-400 text-[9px] italic text-center p-4">No members assigned yet</p>
                 ) : (
-                  <ul className="space-y-1">
-                    {modalMembers.map((m) => (
-                      <li key={m.id} className="text-sm flex items-center gap-2">
-                        <span className="font-medium">{m.display_name || m.user_id}</span>
-                        <span className="text-xs text-gray-500">[{m.user_role}]</span>
+                  roomMembers.map((m) => {
+                    const styles = getRoleStyles(m.user_role);
+                    return (
+                      <div key={m.id} className="group/member flex items-center justify-between p-2 rounded-xl hover:bg-white transition-all">
+                        <div className="flex items-center gap-2">
+                          <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: styles.bg }}>
+                            <i className={`fas ${styles.icon} text-xs`} style={{ color: styles.text }}></i>
+                          </div>
+                          <div>
+                            <p className="text-[11px] font-bold text-gray-800">{m.display_name || m.user_id}</p>
+                            <p className="text-[8px] font-bold opacity-60 uppercase tracking-tighter" style={{ color: styles.text }}>{m.user_role}</p>
+                          </div>
+                        </div>
                         <button
-                          className="ml-2 px-2 py-0.5 text-xs bg-red-100 text-red-600 rounded hover:bg-red-200"
-                          title="Remove member"
-                          onClick={() => handleRemoveMember(m.id, rooms.find(r => r.name === modalRoomName)?.id, true)}
-                        >Remove</button>
-                      </li>
-                    ))}
-                  </ul>
+                          className="opacity-0 group-hover/member:opacity-100 p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-all"
+                          onClick={() => handleRemoveMember(m.id, selectedRoom.id, false)}
+                        >
+                          <i className="fas fa-user-minus text-[10px]"></i>
+                        </button>
+                      </div>
+                    );
+                  })
                 )}
               </div>
             </div>
           )}
         </div>
 
-        <div className="col-span-1 md:col-span-2 bg-white p-4 rounded-lg shadow flex flex-col h-[70vh]">
-          <div className="flex-1 overflow-auto px-2 py-3">
-            {!selectedRoom && <div className="text-gray-500">Select a room to view messages</div>}
-            {selectedRoom && (
-              <div>
-                <h3 className="font-semibold mb-2">{selectedRoom.name}</h3>
-                {/* Add user detection logic here */}
+        {/* Main Chat Area */}
+        <div className="col-span-1 md:col-span-2 bg-white/60 backdrop-blur-xl rounded-[2.5rem] shadow-xl shadow-purple-500/5 border border-white/40 flex flex-col h-[85vh] overflow-hidden">
+          {selectedRoom ? (
+            <>
+              {/* Chat Header */}
+              <div className="px-8 py-6 border-b border-gray-100 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-purple-200">
+                    <i className="fas fa-hashtag text-white text-xl"></i>
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-gray-800 tracking-tight uppercase">{selectedRoom.name}</h3>
+                    <div className="flex items-center gap-2">
+                      <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                      <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{roomMembers.length} Members Active</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex -space-x-3 overflow-hidden">
+                  {roomMembers.slice(0, 5).map(m => (
+                    <div key={m.id} className="inline-block h-8 w-8 rounded-full ring-2 ring-white bg-gray-200 flex items-center justify-center text-[10px] font-bold text-gray-500">
+                      {m.display_name?.charAt(0).toUpperCase() || '?'}
+                    </div>
+                  ))}
+                  {roomMembers.length > 5 && (
+                    <div className="inline-block h-8 w-8 rounded-full ring-2 ring-white bg-purple-100 flex items-center justify-center text-[10px] font-bold text-purple-600">
+                      +{roomMembers.length - 5}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Messages Content */}
+              <div className="flex-1 overflow-y-auto p-8 space-y-6 custom-scrollbar">
                 {(() => {
                   const user = JSON.parse(localStorage.getItem('user'));
                   const isSubadmin = user && (user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
@@ -528,51 +575,170 @@ export default function SubadminChatSystem({ isNested = false }) {
                   const myRole = isSuperadmin ? 'Superadmin' : isSubadmin ? 'Subadmin' : 'Agent';
 
                   return (
-                    <div className="space-y-2">
-                      {messages.map((msg) => {
-                        const isMe = msg.sender_id === user.id && (msg.sender_role || '').toLowerCase() === myRole.toLowerCase();
-                        const roleStyles = getRoleStyles(msg.sender_role);
-                        return (
-                          <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
-                            <div
-                              className={`max-w-[80%] p-3 rounded-lg border shadow-sm ${isMe ? 'rounded-br-none' : 'rounded-bl-none'}`}
-                              style={{ backgroundColor: isMe ? '#e9d5ff' : roleStyles.bg }}
-                            >
-                              <div className="text-[10px] font-extrabold mb-1" style={{ color: isMe ? '#6b21a8' : roleStyles.text }}>
-                                {msg.sender_role ? msg.sender_role.toUpperCase() : `MEMBER ${msg.sender_id}`} {isMe && '(ME)'}
-                              </div>
-                              <div className="text-sm text-gray-800">{msg.message}</div>
-                              <div className="text-[10px] text-gray-500 mt-1">{new Date(msg.timestamp).toLocaleDateString('en-GB')}</div>
-                            </div>
+                    <>
+                      {messages.length === 0 ? (
+                        <div className="h-full flex flex-col items-center justify-center text-center py-20">
+                          <div className="w-20 h-20 bg-purple-50 rounded-[2.5rem] flex items-center justify-center mb-6">
+                            <i className="fas fa-paper-plane text-purple-400 text-3xl"></i>
                           </div>
-                        );
-                      })}
+                          <h4 className="text-lg font-bold text-gray-800 mb-2 uppercase tracking-wide">Start the conversation</h4>
+                          <p className="text-gray-400 text-xs font-medium max-w-[200px]">Send a message to everyone in #{selectedRoom.name}</p>
+                        </div>
+                      ) : (
+                        messages.map((msg, index) => {
+                          const isMe = msg.sender_id === user.id && (msg.sender_role || '').toLowerCase() === myRole.toLowerCase();
+                          const styles = getRoleStyles(msg.sender_role);
+                          const prevMsg = index > 0 ? messages[index - 1] : null;
+                          const isNewSender = !prevMsg || prevMsg.sender_id !== msg.sender_id || prevMsg.sender_role !== msg.sender_role;
+
+                          return (
+                            <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} ${isNewSender ? 'mt-4' : 'mt-1'}`}>
+                              {isNewSender && !isMe && (
+                                <div className="flex items-center gap-2 mb-2 ml-1">
+                                  <div className="w-6 h-6 rounded-lg flex items-center justify-center" style={{ backgroundColor: styles.bg }}>
+                                    <i className={`fas ${styles.icon} text-[8px]`} style={{ color: styles.text }}></i>
+                                  </div>
+                                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{msg.display_name || msg.sender_role || 'Member'}</span>
+                                </div>
+                              )}
+                              <div className={`group relative max-w-[70%] transition-all ${isMe ? 'items-end' : 'items-start'}`}>
+                                <div
+                                  className={`px-5 py-3.5 shadow-sm transition-all duration-300 ${isMe
+                                    ? 'bg-gradient-to-br from-purple-600 to-indigo-700 text-white rounded-[1.5rem] rounded-tr-none'
+                                    : 'bg-white border border-gray-100 text-gray-800 rounded-[1.5rem] rounded-tl-none group-hover:border-purple-100'
+                                    }`}
+                                >
+                                  <div className="text-[13px] font-medium leading-relaxed tracking-tight">{msg.message}</div>
+                                </div>
+                                <div className={`text-[8px] font-bold text-gray-300 uppercase tracking-[0.2em] mt-1 px-2 opacity-0 group-hover:opacity-100 transition-opacity ${isMe ? 'text-right' : 'text-left'}`}>
+                                  {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
                       <div ref={messageEndRef} />
-                    </div>
+                    </>
                   );
                 })()}
               </div>
-            )}
-          </div>
-          {selectedRoom && (
-            <div className="mt-2 flex gap-2">
-              <input
-                value={newMessage}
-                onChange={(e) => setNewMessage(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    sendMessage();
-                  }
-                }}
-                className="flex-1 border rounded px-3 py-2"
-                placeholder="Type a message"
-              />
-              <button className="bg-blue-500 text-white px-4 rounded" onClick={sendMessage}>Send</button>
+
+              {/* Input Area */}
+              <div className="p-8 border-t border-gray-100 shrink-0 bg-gray-50/50">
+                <div className="relative flex items-center gap-4">
+                  <div className="flex-1 relative group">
+                    <input
+                      value={newMessage}
+                      onChange={(e) => setNewMessage(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          sendMessage();
+                        }
+                      }}
+                      className="w-full pl-6 pr-14 py-4 bg-white border border-gray-100 rounded-[1.8rem] text-sm font-semibold focus:outline-none focus:ring-4 focus:ring-purple-500/10 focus:border-purple-200 transition-all shadow-xl shadow-purple-500/5 placeholder:text-gray-300"
+                      placeholder="Share your thoughts..."
+                    />
+                    <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                      <button className="w-8 h-8 rounded-full hover:bg-gray-50 text-gray-300 transition-colors flex items-center justify-center">
+                        <i className="fas fa-paperclip text-sm"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <button
+                    className="w-14 h-14 bg-gray-900 text-white rounded-[1.8rem] flex items-center justify-center hover:bg-black hover:rotate-6 transition-all shadow-2xl active:scale-90"
+                    onClick={sendMessage}
+                  >
+                    <i className="fas fa-paper-plane text-lg"></i>
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="h-full flex flex-col items-center justify-center text-center p-20">
+              <div className="w-32 h-32 bg-purple-50 rounded-[3.5rem] flex items-center justify-center mb-8 animate-float">
+                <i className="fas fa-ghost text-purple-200 text-5xl"></i>
+              </div>
+              <h3 className="text-3xl font-bold text-gray-900 mb-4 tracking-tighter uppercase">It's quiet in here...</h3>
+              <p className="text-gray-400 text-sm font-medium max-w-sm mx-auto leading-relaxed">
+                Select a channel from the sidebar or create a new one to start collaborating with your team.
+              </p>
             </div>
           )}
         </div>
       </div>
+
+      {/* Members Modal Overlay */}
+      {showMembersModal && (
+        <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-300">
+          <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-300">
+            <div className="px-8 py-6 bg-gradient-to-r from-gray-900 to-gray-800 flex justify-between items-center">
+              <div>
+                <h3 className="text-xl font-bold text-white tracking-tight uppercase">Room Settings</h3>
+                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Editing #{modalRoomName}</p>
+              </div>
+              <button
+                className="w-10 h-10 bg-white/10 text-white hover:bg-white/20 rounded-2xl transition-all hover:rotate-90 flex items-center justify-center"
+                onClick={() => setShowMembersModal(false)}
+              >
+                <i className="fas fa-times"></i>
+              </button>
+            </div>
+
+            <div className="p-8 max-h-[60vh] overflow-y-auto custom-scrollbar">
+              <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-6">Currently Enrolled Members</h4>
+              {loadingMembers ? (
+                <div className="flex flex-col items-center justify-center py-20 gap-4">
+                  <div className="w-10 h-10 border-4 border-purple-100 border-t-purple-600 rounded-full animate-spin"></div>
+                  <p className="text-[10px] font-bold text-purple-500 uppercase tracking-widest">Retrieving Data...</p>
+                </div>
+              ) : modalMembers.length === 0 ? (
+                <div className="text-center py-10 bg-gray-50 rounded-3xl">
+                  <i className="fas fa-user-slash text-gray-300 text-3xl mb-4"></i>
+                  <p className="text-gray-400 text-xs font-semibold">This room is empty</p>
+                </div>
+              ) : (
+                <ul className="space-y-3">
+                  {modalMembers.map((m) => {
+                    const styles = getRoleStyles(m.user_role);
+                    return (
+                      <li key={m.id} className="flex items-center justify-between p-4 bg-gray-50 hover:bg-white border border-transparent hover:border-gray-100 rounded-2xl transition-all shadow-sm group">
+                        <div className="flex items-center gap-4">
+                          <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ backgroundColor: styles.bg }}>
+                            <i className={`fas ${styles.icon}`} style={{ color: styles.text }}></i>
+                          </div>
+                          <div>
+                            <p className="text-sm font-bold text-gray-800 leading-none mb-1">{m.display_name || m.user_id}</p>
+                            <span className="text-[9px] font-bold uppercase tracking-widest p-1 px-2 rounded-lg" style={{ backgroundColor: styles.bg, color: styles.text }}>
+                              {m.user_role}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          className="px-4 py-2 text-[9px] font-bold bg-red-50 text-red-600 rounded-xl hover:bg-red-600 hover:text-white transition-all uppercase tracking-widest"
+                          onClick={() => handleRemoveMember(m.id, rooms.find(r => r.name === modalRoomName)?.id, true)}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+            <div className="p-8 bg-gray-50 border-t border-gray-100">
+              <button
+                className="w-full py-4 bg-gray-900 text-white rounded-[1.5rem] text-[11px] font-bold uppercase tracking-widest transition-all shadow-xl active:scale-95"
+                onClick={() => setShowMembersModal(false)}
+              >
+                Confirm Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

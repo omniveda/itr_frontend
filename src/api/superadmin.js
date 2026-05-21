@@ -186,8 +186,9 @@ export const getCustomerFormFieldsPublic = async () => {
 };
 
 // Get all ITRs
-export const getITRs = async () => {
-  const response = await axios.get('/superadmin/itrs');
+export const getITRs = async (params = {}) => {
+  const queryString = new URLSearchParams(params).toString();
+  const response = await axios.get(`/superadmin/itrs${queryString ? `?${queryString}` : ''}`);
   return response.data;
 };
 
@@ -317,6 +318,11 @@ export const assignCAtoITR = async (itrId, caId) => {
   return response.data;
 };
 
+export const assignSubadmintoITR = async (itrId, subadminId) => {
+  const response = await axios.put(`/superadmin/assign-subadmin/${itrId}`, { subadminId });
+  return response.data;
+};
+
 export const deleteITRDocument = async (itrId, fieldName) => {
   const response = await axios.delete(`/superadmin/itr/${itrId}/document/${fieldName}`);
   return response.data;
@@ -376,5 +382,10 @@ export const importAgents = async (file) => {
       'Content-Type': 'multipart/form-data',
     },
   });
+  return response.data;
+};
+
+export const getGlobalSearch = async (query) => {
+  const response = await axios.get(`/superadmin/global-search?q=${encodeURIComponent(query)}`);
   return response.data;
 };

@@ -26,13 +26,13 @@ const Login = ({ onLogin }) => {
 
       // Store the appropriate user data and navigate based on login type returned from backend
       if (response.superadmin) {
-        onLogin(response.superadmin, response.token);
+        await onLogin(response.superadmin, response.token);
         navigate('/superadmin');
       } else if (response.subadmin) {
-        onLogin(response.subadmin, response.token);
+        await onLogin(response.subadmin, response.token);
         navigate('/subadmin/customers');
       } else if (response.ca) {
-        onLogin(response.ca, response.token);
+        await onLogin(response.ca, response.token);
         navigate('/ca');
       } else {
         // Agent login
@@ -41,7 +41,7 @@ const Login = ({ onLogin }) => {
           setLoading(false);
           return;
         }
-        onLogin(response.agent, response.token);
+        await onLogin(response.agent, response.token);
         window.location.href = '/itr-application';
       }
     } catch (error) {

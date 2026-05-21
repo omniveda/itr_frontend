@@ -46,7 +46,7 @@ export const usePayment = ({
         try {
             for (const id of customerIds) {
                 const customer = customers.find(c => c.id === id);
-                const asstYear = customerAsstYears[id] || '2025-26';
+                const asstYear = customerAsstYears[id] || selectedAsstYear;
 
                 baseTotal += baseCharge;
 
@@ -75,7 +75,7 @@ export const usePayment = ({
         } finally {
             setIsCalculatingFees(false);
         }
-    }, [unpaidCustomers, currentPaymentCustomer, customers, customerAsstYears, user.file_charge]);
+    }, [unpaidCustomers, currentPaymentCustomer, customers, customerAsstYears, user.file_charge, selectedAsstYear]);
 
     useEffect(() => {
         calculateTotalFees();
@@ -151,7 +151,9 @@ export const usePayment = ({
                     customerIds,
                     amount: totalFees,
                     paymentMethod: 'razorpay',
-                    customerAsstYears
+                    customerAsstYears,
+                    yearswithcustomers,
+                    selectedAsstYear
                 });
                 setCurrentPaymentIds(result.paymentIds);
                 const options = {

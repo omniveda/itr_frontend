@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext, useMemo } from 'react';
+import React, { useState, useEffect, useContext, useMemo, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import ViewCustomerModal from '../components/modals/ViewCustomerModal';
@@ -59,7 +59,43 @@ export default function SubadminCustomers() {
   const [customerTypeFilter, setCustomerTypeFilter] = useState('all');
   const [assessmentYearFilter, setAssessmentYearFilter] = useState('all');
   const [fillingTypeFilter, setFillingTypeFilter] = useState('all');
-  const { isCollapsed } = useContext(AuthContext);
+  const { isCollapsed, socket } = useContext(AuthContext);
+
+  const handleRefresh = useCallback(async () => {
+    console.log('Refreshing data...');
+    try {
+      const [itrResult, takenResult] = await Promise.all([
+        getCustomersITR(),
+        getTakenITRs()
+      ]);
+      setData(itrResult.data);
+      setTakenItrs(takenResult.data || []);
+      if (selectedCustomer) {
+        const updated = itrResult.data.find(c => (c.itr_id === (selectedCustomer.itr_id || selectedCustomer.id)) || (c.id === (selectedCustomer.itr_id || selectedCustomer.id)));
+        if (updated) setSelectedCustomer(updated);
+      }
+    } catch (err) {
+      console.error('Error refreshing data:', err);
+    }
+  }, [selectedCustomer]);
+
+
+  useEffect(() => {
+    if (socket) {
+      const handleItrAssigned = (data) => {
+        console.log('--- REAL-TIME REFRESH TRIGGER ---');
+        console.log('Event: itr_assigned');
+        console.log('Data:', data);
+        handleRefresh();
+      };
+
+      socket.on('itr_assigned', handleItrAssigned);
+
+      return () => {
+        socket.off('itr_assigned', handleItrAssigned);
+      };
+    }
+  }, [socket, handleRefresh]);
 
   const getPaginationRange = (current, total) => {
     const delta = 2;
@@ -423,19 +459,6 @@ export default function SubadminCustomers() {
     window.URL.revokeObjectURL(url);
   };
 
-  const handleRefresh = async () => {
-    try {
-      const result = await getCustomersITR();
-      setData(result.data);
-      if (selectedCustomer) {
-        const updated = result.data.find(c => (c.itr_id === (selectedCustomer.itr_id || selectedCustomer.id)) || (c.id === (selectedCustomer.itr_id || selectedCustomer.id)));
-        if (updated) setSelectedCustomer(updated);
-      }
-    } catch (err) {
-      console.error('Error refreshing data:', err);
-    }
-  };
-
   const PaymentHistoryModal = ({ isOpen, onClose, historyData, loading }) => {
     if (!isOpen) return null;
 
@@ -513,7 +536,7 @@ export default function SubadminCustomers() {
                             <div className="flex justify-between items-center mb-1">
                               <span className="text-sm font-semibold text-gray-700">Rejected by:</span>
                               <span className="text-xs font-bold uppercase px-2 py-0.5 rounded bg-gray-200 text-gray-700">
-                                {item.rejected_by_type === 'subadmin' ? 'Subadmin' : 'CA'}
+                                {item.rejected_by_type === 'superadmin' ? 'JBA' : item.rejected_by_type}
                               </span>
                             </div>
                             <div>
@@ -579,10 +602,12 @@ export default function SubadminCustomers() {
                 </div>
               </div>
             )}
-            <div onClick={() => { setSelectedFilter('Filled'); setCurrentPage(1); }} className={`bg-purple-600 hover:bg-purple-700 flex items-center px-4 py-0 gap-2 rounded-xl transition-all duration-300 ease-in-out cursor-pointer hover:-translate-y-1 hover:shadow-2xl ${selectedFilter === 'Filled' ? '-translate-y-1 shadow-2xl ring-2 ring-white scale-105' : 'shadow-lg'}`}>
-              <div className="text-white text-sm font-bold">CA</div>
-              <div className="text-2xl font-black text-white">{data.filter(itr => itr.status === 'Filled' && getIsTakenByMe(itr)).length}</div>
-            </div>
+            {flowPermissions.filled !== 0 && (
+              <div onClick={() => { setSelectedFilter('Filled'); setCurrentPage(1); }} className={`bg-purple-600 hover:bg-purple-700 flex items-center px-4 py-0 gap-2 rounded-xl transition-all duration-300 ease-in-out cursor-pointer hover:-translate-y-1 hover:shadow-2xl ${selectedFilter === 'Filled' ? '-translate-y-1 shadow-2xl ring-2 ring-white scale-105' : 'shadow-lg'}`}>
+                <div className="text-white text-sm font-bold">CA</div>
+                <div className="text-2xl font-black text-white">{data.filter(itr => itr.status === 'Filled' && getIsTakenByMe(itr)).length}</div>
+              </div>
+            )}
             {flowPermissions.e_verification !== 0 && (
               <div onClick={() => { setSelectedFilter('E-verification'); setCurrentPage(1); }} className={`bg-[#00BCD4] hover:bg-cyan-600 flex items-center px-4 py-0 gap-2 rounded-xl transition-all duration-300 ease-in-out cursor-pointer hover:-translate-y-1 hover:shadow-2xl ${selectedFilter === 'E-verification' ? '-translate-y-1 shadow-2xl ring-2 ring-white scale-105' : 'shadow-lg'}`}>
                 <div className="text-white text-sm font-bold">E-verification</div>
@@ -611,19 +636,21 @@ export default function SubadminCustomers() {
               </div>
             )}
 
-            <div
-              onClick={() => { setSelectedFilter('Total'); setCurrentPage(1); }}
-              className={`relative group bg-blue-700 hover:bg-blue-800 flex items-center px-4 py-0 gap-2 rounded-xl transition-all duration-300 ease-in-out cursor-pointer hover:-translate-y-1 hover:shadow-2xl ${selectedFilter === 'Total' ? '-translate-y-1 shadow-2xl ring-2 ring-white scale-105' : 'shadow-lg'}`}
-            >
-              <div className="text-white text-sm font-bold">Total ITR</div>
-              <div className="text-2xl font-black text-white">{data.filter(itr => getIsTakenByMe(itr)).length}</div>
-              <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 hidden group-hover:block bg-gray-900/90 text-white text-[10px] py-1.5 px-3 rounded-lg whitespace-nowrap backdrop-blur-sm border border-white/10 shadow-xl z-50">
-                <div className="relative">
-                  Summary of all records assigned to you
-                  <div className="absolute bottom-full left-1/2 -translate-x-1/2 border-8 border-transparent border-b-gray-900/90"></div>
+            {flowPermissions.total_itr !== 0 && (
+              <div
+                onClick={() => { setSelectedFilter('Total'); setCurrentPage(1); }}
+                className={`relative group bg-blue-700 hover:bg-blue-800 flex items-center px-4 py-0 gap-2 rounded-xl transition-all duration-300 ease-in-out cursor-pointer hover:-translate-y-1 hover:shadow-2xl ${selectedFilter === 'Total' ? '-translate-y-1 shadow-2xl ring-2 ring-white scale-105' : 'shadow-lg'}`}
+              >
+                <div className="text-white text-sm font-bold">Total ITR</div>
+                <div className="text-2xl font-black text-white">{data.filter(itr => getIsTakenByMe(itr)).length}</div>
+                <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 hidden group-hover:block bg-gray-900/90 text-white text-[10px] py-1.5 px-3 rounded-lg whitespace-nowrap backdrop-blur-sm border border-white/10 shadow-xl z-50">
+                  <div className="relative">
+                    Summary of all records assigned to you
+                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 border-8 border-transparent border-b-gray-900/90"></div>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
 
           <div className="bg-purple-50/50 p-4 rounded-2xl border border-purple-100 mb-6">
@@ -1187,7 +1214,7 @@ export default function SubadminCustomers() {
                         Swal.fire({
                           icon: 'error',
                           title: 'Reapply Failed',
-                          text: 'Failed to reapply ITR',
+                          text: 'Failed to reapply ITR, Already assigned.',
                           confirmButtonColor: '#7A306D'
                         });
                       }
@@ -1490,119 +1517,190 @@ export default function SubadminCustomers() {
                           </div>
                         </div>
 
-                        {/* Stage 2: Subadmin Review */}
-                        <div className="relative">
-                          <div className={`absolute -left-[29px] w-6 h-6 rounded-full border-4 border-white shadow-md z-10 flex items-center justify-center ${itrFlowHistory?.flow?.subadmin_take_date ? 'bg-blue-500' : 'bg-gray-300'}`}>
-                            {itrFlowHistory?.flow?.subadmin_take_date && <i className="fas fa-check text-[10px] text-white"></i>}
-                          </div>
-                          <div className={`rounded-2xl p-5 border shadow-sm transition-all hover:shadow-md ${itrFlowHistory?.flow?.subadmin_take_date ? 'bg-blue-50/30 border-blue-100' : 'bg-gray-50/50 border-gray-100'}`}>
-                            <div className="flex justify-between items-start mb-2">
-                              <h5 className={`font-bold ${itrFlowHistory?.flow?.subadmin_take_date ? 'text-blue-900' : 'text-gray-400'}`}>Subadmin Verification</h5>
-                              {itrFlowHistory?.flow?.subadmin_take_date && (
-                                <span className="text-[10px] font-bold bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full uppercase">In Review</span>
-                              )}
+                        {/* Stage 2-5: Processing OR Rejection Milestone */}
+                        {selectedITRFlow.status?.toLowerCase() === 'rejected' ? (
+                          <div className="relative">
+                            <div className="absolute -left-[29px] w-6 h-6 rounded-full border-4 border-white shadow-md z-10 flex items-center justify-center bg-red-500">
+                              <i className="fas fa-times text-[10px] text-white"></i>
                             </div>
-                            {itrFlowHistory?.flow?.subadmin_take_date ? (
-                              <div className="space-y-2">
-                                <p className="text-xs text-gray-600 flex items-center gap-2">
-                                  <i className="fas fa-user-shield opacity-70"></i>
-                                  Taken by: <span className="font-bold">{itrFlowHistory.flow.subadmin_username}</span>
-                                </p>
-                                <p className="text-xs text-blue-600/70 flex items-center gap-2">
-                                  <i className="far fa-clock"></i>
-                                  {new Date(itrFlowHistory.flow.subadmin_take_date).toLocaleDateString('en-GB')}
-                                </p>
-                              </div>
-                            ) : (
-                              <p className="text-xs text-gray-400 italic">Waiting for subadmin to pick up...</p>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Stage 3: CA Assignment */}
-                        <div className="relative">
-                          <div className={`absolute -left-[29px] w-6 h-6 rounded-full border-4 border-white shadow-md z-10 flex items-center justify-center ${itrFlowHistory?.flow?.ca_assign_date ? 'bg-purple-500' : 'bg-gray-300'}`}>
-                            {itrFlowHistory?.flow?.ca_assign_date && <i className="fas fa-check text-[10px] text-white"></i>}
-                          </div>
-                          <div className={`rounded-2xl p-5 border shadow-sm transition-all hover:shadow-md ${itrFlowHistory?.flow?.ca_assign_date ? 'bg-purple-50/30 border-purple-100' : 'bg-gray-50/50 border-gray-100'}`}>
-                            <div className="flex justify-between items-start mb-2">
-                              <h5 className={`font-bold ${itrFlowHistory?.flow?.ca_assign_date ? 'text-purple-900' : 'text-gray-400'}`}>CA Assignment & Filling</h5>
-                              {itrFlowHistory?.flow?.ca_assign_date && (
-                                <span className="text-[10px] font-bold bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full uppercase">Assigned</span>
-                              )}
-                            </div>
-                            {itrFlowHistory?.flow?.ca_assign_date ? (
-                              <div className="space-y-3">
-                                <div className="grid grid-cols-2 gap-4">
-                                  <div>
-                                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter mb-1">Assigned To</p>
-                                    <p className="text-xs text-gray-700 font-bold">{itrFlowHistory.flow.ca_name}</p>
-                                  </div>
-                                  <div>
-                                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter mb-1">Assignment Date</p>
-                                    <p className="text-xs text-gray-600">{new Date(itrFlowHistory.flow.ca_assign_date).toLocaleDateString('en-GB')}</p>
-                                  </div>
+                            <div className="bg-red-50 rounded-2xl p-6 border-2 border-red-100 shadow-sm transition-all hover:shadow-md">
+                              <div className="flex items-center gap-4">
+                                <div className="w-12 h-12 rounded-xl bg-red-500 text-white flex items-center justify-center text-xl shadow-lg shadow-red-200">
+                                  <i className="fas fa-exclamation-triangle"></i>
                                 </div>
-                                {itrFlowHistory.flow.ca_filled_date && (
-                                  <div className="pt-3 border-t border-purple-100/50">
-                                    <p className="text-[10px] font-bold text-purple-400 uppercase tracking-tighter mb-1">Filing Completed</p>
-                                    <p className="text-xs text-purple-700 font-bold flex items-center gap-2">
-                                      <i className="fas fa-file-invoice text-purple-400"></i>
-                                      {new Date(itrFlowHistory.flow.ca_filled_date).toLocaleDateString('en-GB')}
+                                <div>
+                                  <h5 className="text-lg font-black text-red-900">Application Rejected</h5>
+                                  <p className="text-sm text-red-700 font-bold">
+                                    {itrFlowHistory?.rejections?.[(itrFlowHistory?.rejections?.length || 0) - 1]?.reason || selectedITRFlow.Comment || 'Review the rejection details on the right.'}
+                                  </p>
+                                  <p className="text-[10px] text-red-400 uppercase tracking-widest mt-1 font-bold">
+                                    Rejected on: {itrFlowHistory?.rejections?.[(itrFlowHistory?.rejections?.length || 0) - 1]?.created_at ? new Date(itrFlowHistory.rejections[itrFlowHistory.rejections.length - 1].created_at).toLocaleDateString('en-GB') : 'N/A'}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            {/* Stage 2: Subadmin Review */}
+                            <div className="relative">
+                              <div className={`absolute -left-[29px] w-6 h-6 rounded-full border-4 border-white shadow-md z-10 flex items-center justify-center ${itrFlowHistory?.flow?.subadmin_take_date ? 'bg-blue-500' : 'bg-gray-300'}`}>
+                                {itrFlowHistory?.flow?.subadmin_take_date && <i className="fas fa-check text-[10px] text-white"></i>}
+                              </div>
+                              <div className={`rounded-2xl p-5 border shadow-sm transition-all hover:shadow-md ${itrFlowHistory?.flow?.subadmin_take_date ? 'bg-blue-50/30 border-blue-100' : 'bg-gray-50/50 border-gray-100'}`}>
+                                <div className="flex justify-between items-start mb-2">
+                                  <h5 className={`font-bold ${itrFlowHistory?.flow?.subadmin_take_date ? 'text-blue-900' : 'text-gray-400'}`}>Subadmin Verification</h5>
+                                  {itrFlowHistory?.flow?.subadmin_take_date && (
+                                    <span className="text-[10px] font-bold bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full uppercase">In Review</span>
+                                  )}
+                                </div>
+                                {itrFlowHistory?.flow?.subadmin_take_date ? (
+                                  <div className="space-y-2">
+                                    <p className="text-xs text-gray-600 flex items-center gap-2">
+                                      <i className="fas fa-user-shield opacity-70"></i>
+                                      Taken by: <span className="font-bold">{itrFlowHistory.flow.subadmin_username}</span>
+                                    </p>
+                                    <p className="text-xs text-blue-600/70 flex items-center gap-2">
+                                      <i className="far fa-clock"></i>
+                                      {new Date(itrFlowHistory.flow.subadmin_take_date).toLocaleDateString('en-GB')}
                                     </p>
                                   </div>
-                                )}
-                              </div>
-                            ) : (
-                              <p className="text-xs text-gray-400 italic">Waiting for CA assignment...</p>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Stage 4: E-verification */}
-                        <div className="relative">
-                          <div className={`absolute -left-[29px] w-6 h-6 rounded-full border-4 border-white shadow-md z-10 flex items-center justify-center ${itrFlowHistory?.flow?.everification_date ? 'bg-teal-500' : 'bg-gray-300'}`}>
-                            {itrFlowHistory?.flow?.everification_date && <i className="fas fa-check text-[10px] text-white"></i>}
-                          </div>
-                          <div className={`rounded-2xl p-5 border shadow-sm transition-all hover:shadow-md ${itrFlowHistory?.flow?.everification_date ? 'bg-teal-50/30 border-teal-100' : 'bg-gray-50/50 border-gray-100'}`}>
-                            <div className="flex justify-between items-start mb-2">
-                              <h5 className={`font-bold ${itrFlowHistory?.flow?.everification_date ? 'text-teal-900' : 'text-gray-400'}`}>E-Verification & Final Audit</h5>
-                            </div>
-                            {itrFlowHistory?.flow?.everification_date ? (
-                              <p className="text-xs text-teal-700 font-bold flex items-center gap-2">
-                                <i className="fas fa-shield-check"></i>
-                                Verified on: {new Date(itrFlowHistory.flow.everification_date).toLocaleDateString('en-GB')}
-                              </p>
-                            ) : (
-                              <p className="text-xs text-gray-400 italic">Pending verification...</p>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Stage 5: Completion */}
-                        <div className="relative">
-                          <div className={`absolute -left-[29px] w-6 h-6 rounded-full border-4 border-white shadow-md z-10 flex items-center justify-center ${itrFlowHistory?.flow?.completed_date ? 'bg-emerald-600' : 'bg-gray-300'}`}>
-                            {itrFlowHistory?.flow?.completed_date ? <i className="fas fa-trophy text-[10px] text-white"></i> : <i className="fas fa-flag-checkered text-[10px] text-gray-400"></i>}
-                          </div>
-                          <div className={`rounded-2xl p-6 border-2 shadow-lg transition-all ${itrFlowHistory?.flow?.completed_date ? 'bg-emerald-50 border-emerald-200' : 'bg-gray-50 border-gray-100'}`}>
-                            <div className="flex items-center gap-4">
-                              <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-xl ${itrFlowHistory?.flow?.completed_date ? 'bg-emerald-500 text-white' : 'bg-gray-200 text-gray-400'}`}>
-                                <i className="fas fa-check-double"></i>
-                              </div>
-                              <div>
-                                <h5 className={`text-lg font-black ${itrFlowHistory?.flow?.completed_date ? 'text-emerald-900' : 'text-gray-400'}`}>Processing Complete</h5>
-                                {itrFlowHistory?.flow?.completed_date && (
-                                  <p className="text-sm text-emerald-700 font-bold">Successfully completed on {new Date(itrFlowHistory.flow.completed_date).toLocaleDateString('en-GB')}</p>
+                                ) : (
+                                  <p className="text-xs text-gray-400 italic">Waiting for subadmin to pick up...</p>
                                 )}
                               </div>
                             </div>
-                          </div>
-                        </div>
+
+                            {/* Stage 3: CA Assignment */}
+                            <div className="relative">
+                              <div className={`absolute -left-[29px] w-6 h-6 rounded-full border-4 border-white shadow-md z-10 flex items-center justify-center ${itrFlowHistory?.flow?.ca_assign_date ? 'bg-purple-500' : 'bg-gray-300'}`}>
+                                {itrFlowHistory?.flow?.ca_assign_date && <i className="fas fa-check text-[10px] text-white"></i>}
+                              </div>
+                              <div className={`rounded-2xl p-5 border shadow-sm transition-all hover:shadow-md ${itrFlowHistory?.flow?.ca_assign_date ? 'bg-purple-50/30 border-purple-100' : 'bg-gray-50/50 border-gray-100'}`}>
+                                <div className="flex justify-between items-start mb-2">
+                                  <h5 className={`font-bold ${itrFlowHistory?.flow?.ca_assign_date ? 'text-purple-900' : 'text-gray-400'}`}>CA Assignment & Filling</h5>
+                                  {itrFlowHistory?.flow?.ca_assign_date && (
+                                    <span className="text-[10px] font-bold bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full uppercase">Assigned</span>
+                                  )}
+                                </div>
+                                {itrFlowHistory?.flow?.ca_assign_date ? (
+                                  <div className="space-y-3">
+                                    <div className="grid grid-cols-3 gap-4">
+                                      <div>
+                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter mb-1">Assigned By</p>
+                                        <p className="text-xs text-gray-700 font-bold">
+                                          {[...(itrFlowHistory?.assignments || [])].reverse().find(asg => asg.assigned_to_username === itrFlowHistory?.flow?.ca_name)?.assigned_by_username || itrFlowHistory?.flow?.subadmin_username}
+                                        </p>
+                                      </div>
+                                      <div>
+                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter mb-1">Assigned To</p>
+                                        <p className="text-xs text-gray-700 font-bold">{itrFlowHistory.flow.ca_name}</p>
+                                      </div>
+                                      <div>
+                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter mb-1">Assignment Date</p>
+                                        <p className="text-xs text-gray-600">{new Date(itrFlowHistory.flow.ca_assign_date).toLocaleDateString('en-GB')}</p>
+                                      </div>
+                                    </div>
+                                    {itrFlowHistory.flow.ca_filled_date && (
+                                      <div className="pt-3 border-t border-purple-100/50">
+                                        <p className="text-[10px] font-bold text-purple-400 uppercase tracking-tighter mb-1">Filing Completed</p>
+                                        <p className="text-xs text-purple-700 font-bold flex items-center gap-2">
+                                          <i className="fas fa-file-invoice text-purple-400"></i>
+                                          {new Date(itrFlowHistory.flow.ca_filled_date).toLocaleDateString('en-GB')}
+                                        </p>
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <p className="text-xs text-gray-400 italic">Waiting for CA assignment...</p>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Stage 4: E-verification */}
+                            <div className="relative">
+                              <div className={`absolute -left-[29px] w-6 h-6 rounded-full border-4 border-white shadow-md z-10 flex items-center justify-center ${itrFlowHistory?.flow?.everification_date ? 'bg-teal-500' : 'bg-gray-300'}`}>
+                                {itrFlowHistory?.flow?.everification_date && <i className="fas fa-check text-[10px] text-white"></i>}
+                              </div>
+                              <div className={`rounded-2xl p-5 border shadow-sm transition-all hover:shadow-md ${itrFlowHistory?.flow?.everification_date ? 'bg-teal-50/30 border-teal-100' : 'bg-gray-50/50 border-gray-100'}`}>
+                                <div className="flex justify-between items-start mb-2">
+                                  <h5 className={`font-bold ${itrFlowHistory?.flow?.everification_date ? 'text-teal-900' : 'text-gray-400'}`}>E-Verification & Final Audit</h5>
+                                </div>
+                                {itrFlowHistory?.flow?.everification_date ? (
+                                  <p className="text-xs text-teal-700 font-bold flex items-center gap-2">
+                                    <i className="fas fa-shield-check"></i>
+                                    Verified on: {new Date(itrFlowHistory.flow.everification_date).toLocaleDateString('en-GB')}
+                                  </p>
+                                ) : (
+                                  <p className="text-xs text-gray-400 italic">Pending verification...</p>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Stage 5: Completion */}
+                            <div className="relative">
+                              <div className={`absolute -left-[29px] w-6 h-6 rounded-full border-4 border-white shadow-md z-10 flex items-center justify-center ${itrFlowHistory?.flow?.completed_date ? 'bg-emerald-600' : 'bg-gray-300'}`}>
+                                {itrFlowHistory?.flow?.completed_date ? <i className="fas fa-trophy text-[10px] text-white"></i> : <i className="fas fa-flag-checkered text-[10px] text-gray-400"></i>}
+                              </div>
+                              <div className={`rounded-2xl p-6 border-2 shadow-lg transition-all ${itrFlowHistory?.flow?.completed_date ? 'bg-emerald-50 border-emerald-200' : 'bg-gray-50 border-gray-100'}`}>
+                                <div className="flex items-center gap-4">
+                                  <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-xl ${itrFlowHistory?.flow?.completed_date ? 'bg-emerald-500 text-white' : 'bg-gray-200 text-gray-400'}`}>
+                                    <i className="fas fa-check-double"></i>
+                                  </div>
+                                  <div>
+                                    <h5 className={`text-lg font-black ${itrFlowHistory?.flow?.completed_date ? 'text-emerald-900' : 'text-gray-400'}`}>Processing Complete</h5>
+                                    {itrFlowHistory?.flow?.completed_date && (
+                                      <p className="text-sm text-emerald-700 font-bold">Successfully completed on {new Date(itrFlowHistory.flow.completed_date).toLocaleDateString('en-GB')}</p>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </>
+                        )}
                       </div>
                     </div>
 
                     {/* Right Side: Rejection History & Details */}
                     <div className="lg:col-span-5 space-y-6">
+                      {/* Assignment History */}
+                      <div className="bg-white rounded-2xl border-2 border-blue-50 overflow-hidden flex flex-col max-h-[300px]">
+                        <div className="bg-blue-50 px-6 py-4 flex items-center justify-between border-b border-blue-100">
+                          <h4 className="font-bold text-blue-800 flex items-center gap-2">
+                            <i className="fas fa-exchange-alt text-blue-500"></i>
+                            Assignment History
+                          </h4>
+                          <span className="text-[10px] font-bold bg-white text-blue-600 px-3 py-1 rounded-full shadow-sm">
+                            {itrFlowHistory?.assignments?.length || 0} Events
+                          </span>
+                        </div>
+                        <div className="p-4 overflow-y-auto custom-scrollbar flex-1 space-y-3">
+                          {itrFlowHistory?.assignments?.length > 0 ? (
+                            itrFlowHistory.assignments.map((asg, i) => (
+                              <div key={asg.id} className="relative pl-4 before:content-[''] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-1 before:bg-blue-200 before:rounded-full">
+                                <div className="bg-gray-50 rounded-xl p-3 border border-gray-100 group transition-all hover:border-blue-200">
+                                  <div className="flex justify-between items-start mb-1">
+                                    <span className={`text-[9px] font-bold uppercase px-2 py-0.5 rounded-md bg-blue-100 text-blue-700`}>
+                                      {asg.status}
+                                    </span>
+                                    <span className="text-[10px] text-gray-400">{new Date(asg.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}</span>
+                                  </div>
+                                  <div className="text-xs space-y-1">
+                                    <p className="text-gray-600"><span className="font-bold text-gray-400">By:</span> {asg.assigned_by_username}</p>
+                                    <p className="text-gray-800"><span className="font-bold text-gray-400">To:</span> <span className="font-bold">{asg.assigned_to_username}</span> ({asg.assigned_to_type})</p>
+                                  </div>
+                                </div>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="h-full flex flex-col items-center justify-center text-gray-300 py-6">
+                              <i className="fas fa-user-clock text-3xl mb-2 opacity-20"></i>
+                              <p className="text-xs font-medium">No assignment history</p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
                       {/* Rejection History */}
                       <div className="bg-white rounded-2xl border-2 border-red-50 overflow-hidden flex flex-col max-h-[400px]">
                         <div className="bg-red-50 px-6 py-4 flex items-center justify-between border-b border-red-100">

@@ -40,6 +40,8 @@ const ItrManagementView = ({
             }
         }
         if (total > 1) range.push(total);
+        console.log("itr length", itrs.length);
+        console.log("customer length", customers.length);
 
         for (let i of range) {
             if (l) {
@@ -61,32 +63,95 @@ const ItrManagementView = ({
     // console.log('itrs',itrs);
     // console.log('customers',customers);
 
-    const filteredCustomers = customers.filter(customer => {
-        // First apply search filter
-        const matchesSearch = customer.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (customer.pan_number && customer.pan_number.toLowerCase().includes(searchQuery.toLowerCase())) ||
+    // Separate base filtering (Search + Status) from Type filtering (All/Renewal/Filled)
+    const baseFilteredCustomers = customers.filter(customer => {
+        const matchesSearch = customer.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (customer.pan_number?.toLowerCase().includes(searchQuery.toLowerCase())) ||
             (customer.mobile_no && customer.mobile_no.includes(searchQuery));
 
         if (!matchesSearch) return false;
 
         if (statusFilter === 'paid') {
-            const isPaid = customerPaymentStatuses[customer.id]?.some(row => row.paid === 1 && row.asst_year === ((customerAsstYears && customerAsstYears[customer.id]) ? customerAsstYears[customer.id] : selectedAsstYear));
+            const isPaid = customerPaymentStatuses[customer.id]?.some(row =>
+                row.paid === 1 && row.asst_year === (customerAsstYears?.[customer.id] || selectedAsstYear)
+            );
             if (!isPaid) return false;
         } else if (statusFilter === 'not_paid') {
-            const isPaid = customerPaymentStatuses[customer.id]?.some(row => row.paid === 1 && row.asst_year === ((customerAsstYears && customerAsstYears[customer.id]) ? customerAsstYears[customer.id] : selectedAsstYear));
+            const isPaid = customerPaymentStatuses[customer.id]?.some(row =>
+                row.paid === 1 && row.asst_year === (customerAsstYears?.[customer.id] || selectedAsstYear)
+            );
             if (isPaid) return false;
         }
 
-        // Then apply type filter
-        const hasItrForYear = itrs.some(itr => itr.customer_id === customer.id && itr.asst_year === selectedAsstYear);
-        if (filterType === 'due') {
-            return !hasItrForYear;
-        } else if (filterType === 'filled') {
-            return hasItrForYear;
-        }
-        // 'all' or default: include all
         return true;
-    }).sort((a, b) => b.id - a.id);
+    });
+
+    // 2. Filtered ITRs matching search + status
+    const baseFilteredItrs = itrs.filter(itr => {
+        if (itr.asst_year !== selectedAsstYear) return false;
+
+        const customer = customers.find(c => c.id === itr.customer_id);
+
+        if (customer) {
+            const matchesSearch = customer.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                (customer.pan_number?.toLowerCase().includes(searchQuery.toLowerCase())) ||
+                (customer.mobile_no && customer.mobile_no.includes(searchQuery));
+            if (!matchesSearch) return false;
+
+            if (statusFilter === 'paid') {
+                const isPaid = customerPaymentStatuses[customer.id]?.some(row => row.paid === 1 && row.asst_year === (customerAsstYears?.[customer.id] || selectedAsstYear));
+                if (!isPaid) return false;
+            } else if (statusFilter === 'not_paid') {
+                const isPaid = customerPaymentStatuses[customer.id]?.some(row => row.paid === 1 && row.asst_year === (customerAsstYears?.[customer.id] || selectedAsstYear));
+                if (isPaid) return false;
+            }
+        } else {
+            const name = (itr.customer_name || "").toLowerCase();
+            const pan = (itr.customer_pan || "").toLowerCase();
+            const mobile = (itr.customer_mobile_no || "");
+
+            const matchesSearch = name.includes(searchQuery.toLowerCase()) ||
+                pan.includes(searchQuery.toLowerCase()) ||
+                mobile.includes(searchQuery);
+
+            if (!matchesSearch) return false;
+            if (statusFilter === 'paid') return false;
+        }
+
+        return true;
+    });
+
+    // 3. Renewal Candidates (Due)
+    const renewalCustomers = baseFilteredCustomers.filter(c =>
+        !itrs.some(itr => itr.customer_id === c.id && itr.asst_year === (customerAsstYears?.[c.id] || selectedAsstYear))
+    );
+
+    const allCount = baseFilteredCustomers.length;
+    const filledCount = baseFilteredItrs.length;
+    const renewalCount = renewalCustomers.length;
+
+    // Use current logic to populate displayItems for sorting/pagination
+    let displayItems = [];
+    if (filterType === 'filled') {
+        displayItems = baseFilteredItrs.map(itr => ({
+            ...itr,
+            type: 'itr',
+            name: itr.customer_name || customers.find(c => c.id === itr.customer_id)?.name,
+            pan_number: itr.customer_pan || customers.find(c => c.id === itr.customer_id)?.pan_number,
+            mobile_no: itr.customer_mobile_no || customers.find(c => c.id === itr.customer_id)?.mobile_no,
+            id: `itr-${itr.id}`
+        }));
+    } else if (filterType === 'due') {
+        displayItems = renewalCustomers.map(c => ({ ...c, type: 'customer' }));
+    } else {
+        displayItems = baseFilteredCustomers.map(c => ({ ...c, type: 'customer' }));
+    }
+
+    const sortedDisplayItems = displayItems.sort((a, b) => {
+        const idA = typeof a.id === 'string' ? parseInt(a.id.split('-')[1]) : a.id;
+        const idB = typeof b.id === 'string' ? parseInt(b.id.split('-')[1]) : b.id;
+        return idB - idA;
+    });
 
     const handlesubadminsend = (id) => {
         const currentYear = (customerAsstYears && customerAsstYears[id]) ? customerAsstYears[id] : selectedAsstYear;
@@ -160,7 +225,7 @@ const ItrManagementView = ({
                             className={`p-2 flex-grow md:flex-grow-0 flex items-center justify-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out hover:translate-y-1 ${filterType === 'all' ? 'bg-[#AF83A7] ring-2 ring-white' : 'bg-[#7A306D] hover:bg-[#95598A]'
                                 }`}
                         >
-                            <div className="text-white text-sm">All Customers ({customers.length})</div>
+                            <div className="text-white text-sm">All Customers ({allCount})</div>
                         </div>
                         <div
                             onClick={() => {
@@ -170,7 +235,7 @@ const ItrManagementView = ({
                             className={`p-2 flex-grow md:flex-grow-0 flex items-center justify-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ease-in-out ring-2 ring-yellow-500 hover:translate-y-1 ${filterType === 'due' ? 'bg-yellow-500 ring-2 ring-white' : 'bg-yellow-600 hover:bg-yellow-700'
                                 }`}
                         >
-                            <div className="text-white text-sm">Renewal ({customers.filter(c => !itrs.some(itr => itr.customer_id === c.id && itr.asst_year === selectedAsstYear)).length})</div>
+                            <div className="text-white text-sm">Renewal ({renewalCount})</div>
                             <div onClick={handleDownloadDueCustomers} className="bg-green-500 hover:bg-green-600 px-2 py-1 rounded text-xs text-white transition-colors"><FaFileDownload /></div>
                         </div>
                         <div
@@ -181,7 +246,7 @@ const ItrManagementView = ({
                             className={`p-2 flex-grow md:flex-grow-0 flex items-center justify-center gap-2 rounded-xl shadow-lg cursor-pointer transition-transform duration-300 ring-2 ring-blue-500 ease-in-out hover:translate-y-1 ${filterType === 'filled' ? 'bg-blue-600 ring-2 ring-white' : 'bg-blue-600 hover:bg-blue-700'
                                 }`}
                         >
-                            <div className="text-white text-sm">Filled ({customers.filter(c => itrs.some(itr => itr.customer_id === c.id && itr.asst_year === selectedAsstYear)).length})</div>
+                            <div className="text-white text-sm">Filled ({filledCount})</div>
                         </div>
                     </div>
                 </div>
@@ -197,6 +262,7 @@ const ItrManagementView = ({
                                 <option value="2023-24">2023-24</option>
                                 <option value="2024-25">2024-25</option>
                                 <option value="2025-26">2025-26</option>
+                                <option value="2026-27">2026-27</option>
                             </select>
                         </div>
                         <div className="flex items-center gap-2">
@@ -250,14 +316,22 @@ const ItrManagementView = ({
                                 <input
                                     type="checkbox"
                                     onChange={(e) => {
-                                        const selectableFilteredCustomers = filteredCustomers.filter(c => !c.subadmin_send);
+                                        const selectableItems = sortedDisplayItems.filter(item => {
+                                            const customerId = item.type === 'itr' ? item.customer_id : item.id;
+                                            const customer = item.type === 'itr' ? customers.find(c => c.id === item.customer_id) : item;
+                                            return !customer?.subadmin_send;
+                                        });
                                         if (e.target.checked) {
-                                            setSelectedCustomers(prev => [...new Set([...prev, ...selectableFilteredCustomers.map(c => c.id)])]);
+                                            setSelectedCustomers(prev => [...new Set([...prev, ...selectableItems.map(item => item.type === 'itr' ? item.customer_id : item.id)])]);
                                         } else {
-                                            setSelectedCustomers(prev => prev.filter(id => !selectableFilteredCustomers.some(c => c.id === id)));
+                                            setSelectedCustomers(prev => prev.filter(id => !selectableItems.some(item => (item.type === 'itr' ? item.customer_id : item.id) === id)));
                                         }
                                     }}
-                                    checked={filteredCustomers.filter(c => !c.subadmin_send).every(c => selectedCustomers.includes(c.id)) && filteredCustomers.filter(c => !c.subadmin_send).length > 0}
+                                    checked={sortedDisplayItems.length > 0 && sortedDisplayItems.every(item => {
+                                        const customerId = item.type === 'itr' ? item.customer_id : item.id;
+                                        const customer = item.type === 'itr' ? customers.find(c => c.id === item.customer_id) : item;
+                                        return customer?.subadmin_send || selectedCustomers.includes(customerId);
+                                    })}
                                 />
                             </th>
                             {/* <th className="px-4 py-3 text-left bg-gray-100 text-gray-900 font-semibold min-w-[120px]">Created At</th> */}
@@ -270,80 +344,92 @@ const ItrManagementView = ({
                         </tr>
                     </thead>
                     <tbody>
-                        {filteredCustomers
+                        {sortedDisplayItems
                             .slice((currentPage - 1) * 10, currentPage * 10)
-                            .map((customer) => (
-                                <tr key={customer.id} className='hover:bg-gray-100 transition-all cursor-pointer ease-in-out duration-200'>
-                                    <td className="px-4 py-3 text-left border-b border-gray-300">
-                                        {(handlesubadminsend(customer.id)) ? (
-                                            <span className="text-green-600 font-bold">✓</span>
-                                        ) : (
-                                            <input
-                                                type="checkbox"
-                                                checked={selectedCustomers.includes(customer.id)}
-                                                onChange={() => handleCustomerSelection(customer.id)}
-                                            />
-                                        )}
-                                    </td>
-                                    {/* <td className="px-4 py-3 text-left border-b border-gray-300">
-                                        {(() => {
-                                            const itrForYear = itrs.find(itr => itr.customer_id === customer.id && itr.asst_year === selectedAsstYear);
-                                            return itrForYear && itrForYear.itrs_fill_date ? new Date(itrForYear.itrs_fill_date).toLocaleDateString('en-GB') : "Not Filled";
-                                        })()}
-                                    </td> */}
-                                    <td className="px-4 py-3 text-left border-b border-gray-300" title={customer.name}>{customer.name?.length > 10 ? customer.name.substring(0, 10) + "..." : customer.name} <span className="text-xs text-gray-500 cursor-pointer" onClick={() => openCustomerViewModal(customer)}><CiCircleInfo className="w-4 h-4 inline" /></span></td>
-                                    <td className="px-4 py-3 text-left border-b border-gray-300">{customer.pan_number || "N/A"}</td>
-                                    <td className="px-4 py-3 text-left border-b border-gray-300">
-                                        {selectedAsstYear}
-                                    </td>
-                                    <td className="px-4 py-3 text-left border-b border-gray-300">{customer.mobile_no || "N/A"}</td>
-                                    <td className="px-4 py-3 text-left text-white border-b border-gray-300">
-                                        {customerPaymentStatuses[customer.id]?.some(row => row.paid === 1 && row.asst_year === (customerAsstYears[customer.id] || selectedAsstYear)) ? <p className="bg-green-500 inline-block px-2 rounded-2xl">Paid</p> : <p className="bg-red-400 inline-block px-2 rounded-2xl">Not Paid</p>}
-                                    </td>
-                                    <td className="px-4 py-3 text-left border-b border-gray-300">
-                                        <div className="flex flex-col md:flex-row gap-2">
-                                            {!handlesubadminsend(customer.id) ? (
-                                                <button
-                                                    onClick={() => openCustomerViewModal(customer)}
-                                                    className="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded-md text-sm whitespace-nowrap"
-                                                >
-                                                    View Details
-                                                </button>
-                                            ) : (
-                                                <div className="relative group inline-block hover:z-[100]">
+                            .map((item) => {
+                                const isItr = item.type === 'itr';
+                                const customerId = isItr ? item.customer_id : item.id;
+                                const customer = isItr ? customers.find(c => c.id === item.customer_id) : item;
+                                const currentYear = (customerAsstYears && customerAsstYears[customerId]) ? customerAsstYears[customerId] : selectedAsstYear;
+                                const currentItr = isItr ? item : itrs.find(itr => itr.customer_id === customerId && itr.asst_year === currentYear);
+
+                                if (!customer) return null;
+
+                                return (
+                                    <tr key={item.id} className='hover:bg-gray-100 transition-all cursor-pointer ease-in-out duration-200'>
+                                        <td className="px-4 py-3 text-left border-b border-gray-300">
+                                            {(() => {
+                                                if (currentItr) {
+                                                    return currentItr.status === "Unavailable" ? (
+                                                        <span className="text-red-500 font-bold text-xs uppercase">Contact Office</span>
+                                                    ) : (
+                                                        <span className="text-green-600 font-bold">✓</span>
+                                                    );
+                                                }
+                                                return (
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedCustomers.includes(customerId)}
+                                                        onChange={() => handleCustomerSelection(customerId)}
+                                                        className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"
+                                                    />
+                                                );
+                                            })()}
+                                        </td>
+                                        <td className="px-4 py-3 text-left border-b border-gray-300" title={item.name}>{item.name?.length > 10 ? item.name.substring(0, 10) + "..." : item.name} <span className="text-xs text-gray-500 cursor-pointer" onClick={() => openCustomerViewModal(customer)}><CiCircleInfo className="w-4 h-4 inline" /></span></td>
+                                        <td className="px-4 py-3 text-left border-b border-gray-300">{item.pan_number || "N/A"}</td>
+                                        <td className="px-4 py-3 text-left border-b border-gray-300">
+                                            {isItr ? item.asst_year : currentYear}
+                                        </td>
+                                        <td className="px-4 py-3 text-left border-b border-gray-300">{item.mobile_no || "N/A"}</td>
+                                        <td className="px-4 py-3 text-left text-white border-b border-gray-300">
+                                            {customerPaymentStatuses[customer.id]?.some(row => row.paid === 1 && row.asst_year === (customerAsstYears[customer.id] || selectedAsstYear)) ? <p className="bg-green-500 inline-block px-2 rounded-2xl">Paid</p> : <p className="bg-red-400 inline-block px-2 rounded-2xl">Not Paid</p>}
+                                        </td>
+                                        <td className="px-4 py-3 text-left border-b border-gray-300">
+                                            <div className="flex flex-col md:flex-row gap-2">
+                                                {!handlesubadminsend(customerId) ? (
                                                     <button
-                                                        className="bg-gray-500 text-white px-3 py-1 rounded-md text-sm cursor-help whitespace-nowrap"
+                                                        onClick={() => openCustomerViewModal(customer)}
+                                                        className="bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded-md text-sm whitespace-nowrap"
                                                     >
-                                                        ITR Applied
+                                                        View Details
                                                     </button>
-                                                    <div className="absolute top-full left-1/2 -translate-x-1/2 pt-3 w-72 hidden group-hover:block z-50">
-                                                        <div className="bg-white border border-gray-200 rounded-xl shadow-2xl p-4 transform transition-all duration-300 ease-out">
-                                                            <div className="relative">
-                                                                <p className="text-gray-700 text-xs leading-relaxed mb-3 whitespace-normal">
-                                                                    <span className="font-semibold text-[#7A306D]">Notice:</span> ITR is filled for this year. To see the details regarding the ITR, you need to go to the ITR history.
-                                                                </p>
-                                                                <button
-                                                                    onClick={() => window.location.href = '/itr-history'}
-                                                                    className="w-full bg-[#7A306D] hover:bg-[#95598A] text-white text-[10px] uppercase tracking-wider font-bold py-2 rounded-lg transition-colors flex items-center justify-center gap-2"
-                                                                >
-                                                                    <i className="fas fa-history"></i> View ITR History
-                                                                </button>
-                                                                <div className="absolute -top-5 left-1/2 -translate-x-1/2 border-8 border-transparent border-b-white drop-shadow-md"></div>
+                                                ) : (
+                                                    <div className="relative group inline-block hover:z-[100]">
+                                                        <button
+                                                            className="bg-gray-500 text-white px-3 py-1 rounded-md text-sm cursor-help whitespace-nowrap"
+                                                        >
+                                                            ITR Applied
+                                                        </button>
+                                                        <div className="absolute top-full left-1/4 -translate-x-1/2 pt-3 w-72 hidden group-hover:block z-50">
+                                                            <div className="bg-white border border-gray-200 rounded-xl shadow-2xl p-4 transform transition-all duration-300 ease-out">
+                                                                <div className="relative">
+                                                                    <p className="text-gray-700 text-xs leading-relaxed mb-3 whitespace-normal">
+                                                                        <span className="font-semibold text-[#7A306D]">Notice:</span> ITR is filled for this year. To see the details regarding the ITR, you need to go to the ITR history.
+                                                                    </p>
+                                                                    <button
+                                                                        onClick={() => window.location.href = '/itr-history'}
+                                                                        className="w-full bg-[#7A306D] hover:bg-[#95598A] text-white text-[10px] uppercase tracking-wider font-bold py-2 rounded-lg transition-colors flex items-center justify-center gap-2"
+                                                                    >
+                                                                        <i className="fas fa-history"></i> View ITR History
+                                                                    </button>
+                                                                    <div className="absolute -top-5 left-1/2 -translate-x-1/2 border-8 border-transparent border-b-white drop-shadow-md"></div>
+                                                                </div>
                                                             </div>
                                                         </div>
                                                     </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                     </tbody>
                 </table>
-            </div>
+            </div >
 
             {/* Eye-catchy Pagination Controls */}
-            <div className="px-4 py-8 flex items-center justify-between border-t border-gray-50 bg-gray-50/30 mt-6 rounded-b-lg">
+            < div className="px-4 py-8 flex items-center justify-between border-t border-gray-50 bg-gray-50/30 mt-6 rounded-b-lg" >
                 <div className="flex-1 flex justify-between sm:hidden">
                     <button
                         onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
@@ -353,8 +439,8 @@ const ItrManagementView = ({
                         Prev
                     </button>
                     <button
-                        onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filteredCustomers.length / 10)))}
-                        disabled={currentPage === Math.ceil(filteredCustomers.length / 10) || filteredCustomers.length === 0}
+                        onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(sortedDisplayItems.length / 10)))}
+                        disabled={currentPage === Math.ceil(sortedDisplayItems.length / 10) || sortedDisplayItems.length === 0}
                         className="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-200 text-xs font-black uppercase tracking-widest rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-30 transition-all active:scale-95 shadow-sm"
                     >
                         Next
@@ -363,8 +449,8 @@ const ItrManagementView = ({
                 <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
                     <div>
                         <p className="text-xs text-gray-500 font-bold uppercase tracking-widest">
-                            Showing <span className="text-indigo-600">{(currentPage - 1) * 10 + 1}</span> - <span className="text-indigo-600">{Math.min(currentPage * 10, filteredCustomers.length)}</span> of{' '}
-                            <span className="text-gray-900">{filteredCustomers.length}</span> results
+                            Showing <span className="text-indigo-600">{(currentPage - 1) * 10 + 1}</span> - <span className="text-indigo-600">{Math.min(currentPage * 10, sortedDisplayItems.length)}</span> of{' '}
+                            <span className="text-gray-900">{sortedDisplayItems.length}</span> results
                         </p>
                     </div>
                     <nav className="relative z-0 inline-flex gap-1" aria-label="Pagination">
@@ -376,7 +462,7 @@ const ItrManagementView = ({
                             <i className="fas fa-chevron-left text-xs"></i>
                         </button>
 
-                        {getPaginationRange(currentPage, Math.ceil(filteredCustomers.length / 10)).map((page, index) => (
+                        {getPaginationRange(currentPage, Math.ceil(sortedDisplayItems.length / 10)).map((page, index) => (
                             <button
                                 key={index}
                                 onClick={() => typeof page === 'number' && setCurrentPage(page)}
@@ -392,26 +478,28 @@ const ItrManagementView = ({
                         ))}
 
                         <button
-                            onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filteredCustomers.length / 10)))}
-                            disabled={currentPage === Math.ceil(filteredCustomers.length / 10) || filteredCustomers.length === 0}
+                            onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(sortedDisplayItems.length / 10)))}
+                            disabled={currentPage === Math.ceil(sortedDisplayItems.length / 10) || sortedDisplayItems.length === 0}
                             className="relative inline-flex items-center px-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-500 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600 disabled:opacity-30 disabled:hover:bg-white disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
                         >
                             <i className="fas fa-chevron-right text-xs"></i>
                         </button>
                     </nav>
                 </div>
-            </div>
-            {selectedCustomers.length > 0 && (
-                <div className="mt-4 flex justify-end">
-                    <button
-                        onClick={handleSendToSubadmin}
-                        className="bg-green-500 hover:bg-green-600 text-white px-5 py-2 rounded-md"
-                    >
-                        Send ({selectedCustomers.length})
-                    </button>
-                </div>
-            )}
-        </div>
+            </div >
+            {
+                selectedCustomers.length > 0 && (
+                    <div className="mt-4 flex justify-end">
+                        <button
+                            onClick={handleSendToSubadmin}
+                            className="bg-green-500 hover:bg-green-600 text-white px-5 py-2 rounded-md"
+                        >
+                            Send ({selectedCustomers.length})
+                        </button>
+                    </div>
+                )
+            }
+        </div >
     );
 };
 

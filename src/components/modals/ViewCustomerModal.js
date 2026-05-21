@@ -15,6 +15,27 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
     const [isAgreed, setIsAgreed] = useState(false);
     const [requiredFields, setRequiredFields] = useState([]);
     const [showPassword, setShowPassword] = useState({});
+    const [itrExistsForYear, setItrExistsForYear] = useState(false);
+
+    useEffect(() => {
+        const checkItrExistence = async () => {
+            const customerId = customerViewData.customer_id || customerViewData.id;
+            const asstYear = customerViewData.asst_year;
+            if (isOpen && customerId && asstYear) {
+                try {
+                    const response = await API.get(`/itr/check-exists/${customerId}/${asstYear}`);
+                    setItrExistsForYear(response.data.exists);
+                } catch (error) {
+                    console.error('Error checking ITR existence:', error);
+                    setItrExistsForYear(false);
+                }
+            } else {
+                setItrExistsForYear(false);
+            }
+        };
+
+        checkItrExistence();
+    }, [isOpen, customerViewData.id, customerViewData.customer_id, customerViewData.asst_year]);
 
     useEffect(() => {
         const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -231,7 +252,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                         >
                             <FaEdit className="h-5 w-5 transition-transform group-hover:rotate-12" />
                             <span className="text-sm font-bold">Edit</span>
-                        </button>) : (<button
+                        </button>) : (!itrExistsForYear && <button
                             title="Edit Customer Details"
                             className="flex items-center gap-2 px-4 mr-5 py-2 bg-white/10 hover:bg-white text-white hover:text-[#7A306D] border border-white/20 rounded-xl transition-all duration-300 group active:scale-95 shadow-sm"
                             onClick={() => {
@@ -248,7 +269,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                     {Object.keys(customerViewData).map((key) => {
                         // Exclude only internal system metadata that is NOT in customer_form_fields
                         // Exclude only internal system metadata that is NOT relevant for display
-                        const internalExclusions = ['id', 'agent_id', 'created_at', 'updated_at', 'customer_id', 'otp_check', 'ca_id', 'ca_upload', 'subadmin_send', 'superadmin_send', 'ca_send', 'agentedit', 'itr_id', 'customer_agent_id', 'profile_photo', 'password'];
+                        const internalExclusions = ['id', 'agent_id', 'created_at', 'updated_at', 'customer_id', 'otp_check', 'ca_id', 'ca_upload', 'subadmin_send', 'superadmin_send', 'ca_send', 'agentedit', 'itr_id', 'customer_agent_id', 'profile_photo', 'password', 'itr_password'];
 
                         if (internalExclusions.includes(key)) return null;
 
@@ -279,14 +300,14 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                             return (
                                 <div key={key} className=":col-span-2">
                                     <label className="block text-sm font-medium inline-block text-gray-700 mb-2">
-                                        {key === 'asst_year' 
-                                            ? 'Assessment Year' 
-                                            : (key === 'attachments_1' 
-                                                ? 'PAN card' 
-                                                : (key === 'attachments_2' 
-                                                    ? 'Aadhar card' 
-                                                    : (key === 'attachments_3' 
-                                                        ? 'Passbook' 
+                                        {key === 'asst_year'
+                                            ? 'Assessment Year'
+                                            : (key === 'attachments_1'
+                                                ? 'PAN card'
+                                                : (key === 'attachments_2'
+                                                    ? 'Aadhar card'
+                                                    : (key === 'attachments_3'
+                                                        ? 'Passbook'
                                                         : key.replace(/_/g, ' ').charAt(0).toUpperCase() + key.replace(/_/g, ' ').slice(1).toLowerCase())))}
                                     </label>
                                     <div className="mt-1 flex items-center space-x-2">
@@ -326,14 +347,14 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                             return (
                                 <div key={key}>
                                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                                        {key === 'asst_year' 
-                                            ? 'Assessment Year' 
-                                            : (key === 'attachments_1' 
-                                                ? 'PAN card' 
-                                                : (key === 'attachments_2' 
-                                                    ? 'Aadhar card' 
-                                                    : (key === 'attachments_3' 
-                                                        ? 'Passbook' 
+                                        {key === 'asst_year'
+                                            ? 'Assessment Year'
+                                            : (key === 'attachments_1'
+                                                ? 'PAN card'
+                                                : (key === 'attachments_2'
+                                                    ? 'Aadhar card'
+                                                    : (key === 'attachments_3'
+                                                        ? 'Passbook'
                                                         : key.replace(/_/g, ' ').charAt(0).toUpperCase() + key.replace(/_/g, ' ').slice(1).toLowerCase())))}
                                     </label>
                                     <div className="relative">
@@ -344,7 +365,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                                             className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100 pr-20"
                                         />
                                         <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-2">
-                                            {key === 'itr_password' && (
+                                            {key === 'itr_password' && isSubadmin && (
                                                 <button
                                                     onClick={() => setShowPassword(prev => ({ ...prev, [key]: !prev[key] }))}
                                                     className="text-gray-400 hover:text-blue-600 transition-colors"
@@ -424,7 +445,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                                                         }}
                                                     />
                                                 )}
-                                                {isSubadminDoc && !customerViewData.ca_send && (
+                                                {customerViewData.status === 'In Progress' && (
                                                     <button
                                                         onClick={() => handleRemoveDoc(docKey)}
                                                         className="p-2 text-red-500 hover:bg-red-50 rounded-full transition-colors self-start"
@@ -436,7 +457,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                                             </div>
                                         </div>
                                     );
-                                } else if (isSubadminDoc) {
+                                } else if (isSubadminDoc && customerViewData.status === 'In Progress') {
                                     const selectedFile = selectedFiles[docKey];
                                     return (
                                         <div key={docKey}>
@@ -477,16 +498,16 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                                 return null;
                             })}
                         </div>
-                        <div className="mt-4 flex justify-end gap-4">
-                            <button
-                                type="button"
-                                onClick={() => setSelectedFiles({})}
-                                className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
-                                disabled={uploading}
-                            >
-                                Cancel
-                            </button>
-                            {customerViewData.status !== 'Filled' && customerViewData.status !== 'Completed' && customerViewData.status !== "E-verification" && (
+                        {customerViewData.status === 'In Progress' && (
+                            <div className="mt-4 flex justify-end gap-4">
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedFiles({})}
+                                    className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400"
+                                    disabled={uploading}
+                                >
+                                    Cancel
+                                </button>
                                 <button
                                     type="button"
                                     onClick={handleFileUpload}
@@ -495,13 +516,13 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                                 >
                                     {uploading ? 'Uploading...' : 'Upload Documents'}
                                 </button>
-                            )}
-                        </div>
+                            </div>
+                        )}
                     </div>
                 )}
                 {isSubadmin && (
                     <div className="mt-6 bg-gray-100 p-4 border-t border-gray-200">
-                        {customerViewData.status === 'In Progress' && flowPermissions.rejected !== 0 && JSON.parse(localStorage.getItem('user') || '{}').reject && (
+                        {customerViewData.status === 'In Progress' && JSON.parse(localStorage.getItem('user') || '{}').reject && (
                             <div className="mb-4 flex justify-end">
                                 <button
                                     onClick={onReject}
@@ -628,7 +649,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                         className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
                     >
                         Edit
-                    </button>) : <button
+                    </button>) : (!itrExistsForYear && <button
                         type="button"
                         onClick={() => {
                             openEditModal(customerViewData);
@@ -637,7 +658,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                         className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
                     >
                         Edit
-                    </button>}
+                    </button>)}
                     <button
                         type="button"
                         onClick={onClose}

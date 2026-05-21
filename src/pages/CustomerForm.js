@@ -22,7 +22,7 @@ const initialFormState = {
   ifsc_code: '',
   tds_amount: '',
   itr_password: '',
-  asst_year_3yr: '',
+  asst_year_3yr: '2026-27',
   income_type: '',
   mobile_no: '',
   mail_id: '',
@@ -198,8 +198,14 @@ export default function CustomerForm() {
         break;
       case 'dob':
         if (!value) error = 'Date of birth is required';
+        else if (!/^\d{2}-\d{2}-\d{4}$/.test(value)) error = 'Invalid format! Use DD-MM-YYYY';
         else if (!isEighteenOrOlder(value)) error = 'Age must be 18 years or older';
-        else if (new Date(value).getFullYear() < 1920) error = 'Year of birth must be 1920 or later';
+        else {
+          const parts = value.split('-');
+          const year = parseInt(parts[2], 10);
+          if (year < 1920) error = 'Year of birth must be 1920 or later';
+          else if (year > new Date().getFullYear()) error = 'Year of birth cannot be in the future';
+        }
         break;
       case 'asst_year_3yr':
         if (!value) error = 'Assessment Year is required';
@@ -243,11 +249,13 @@ export default function CustomerForm() {
       const isImage = file.type.startsWith('image/');
 
       if (file.size > 5 * 1024 * 1024) {
-        const sizeError = 'File size exceeds 5MB limit.';
+        const sizeError = 'File size exceeds 5MB limit. Please upload a smaller file.';
         setErrors(prev => ({ ...prev, [name]: sizeError }));
         triggerValidationPopup(sizeError);
-        // We still set it so user can see what they selected/cancel it, 
-        // but validation will block 'Next'
+        // We still set it so user can preview and delete it,
+        // but return early to prevent the cropper from processing a giant file.
+        setFormData(prev => ({ ...prev, [name]: file }));
+        return;
       } else {
         setErrors(prev => ({ ...prev, [name]: '' }));
       }
@@ -290,6 +298,16 @@ export default function CustomerForm() {
         if (value !== '' && parseInt(value, 10) > 1000) value = '1000';
       } else if (name === 'last_ay_income') {
         value = value.replace(/\D/g, '').slice(0, 10);
+      } else if (name === 'dob') {
+        // Mask: DD-MM-YYYY
+        const clean = value.replace(/\D/g, '').slice(0, 8);
+        if (clean.length > 4) {
+          value = `${clean.slice(0, 2)}-${clean.slice(2, 4)}-${clean.slice(4, 8)}`;
+        } else if (clean.length > 2) {
+          value = `${clean.slice(0, 2)}-${clean.slice(2, 4)}`;
+        } else {
+          value = clean;
+        }
       }
 
       setFormData(prev => ({ ...prev, [name]: value }));
@@ -299,7 +317,7 @@ export default function CustomerForm() {
         const fieldError = validateField('dob', value);
         if (fieldError) {
           setErrors(prev => ({ ...prev, [name]: fieldError }));
-          triggerValidationPopup(fieldError);
+          // triggerValidationPopup(fieldError); // Removed trigger on type to be less annoying
         } else {
           setErrors(prev => ({ ...prev, [name]: '' }));
         }
@@ -347,11 +365,30 @@ export default function CustomerForm() {
 
   const isEighteenOrOlder = (dobString) => {
     if (!dobString) return false;
+
+    // Handle both YYYY-MM-DD (native/old) and DD-MM-YYYY (new)
+    let day, month, year;
+    if (dobString.includes('-')) {
+      const parts = dobString.split('-');
+      if (parts[0].length === 4) {
+        // YYYY-MM-DD
+        [year, month, day] = parts.map(Number);
+      } else {
+        // DD-MM-YYYY
+        [day, month, year] = parts.map(Number);
+      }
+    } else {
+      return false;
+    }
+
     const today = new Date();
-    const birthDate = new Date(dobString);
+    const birthDate = new Date(year, month - 1, day);
+
+    if (isNaN(birthDate.getTime())) return false;
+
     let age = today.getFullYear() - birthDate.getFullYear();
-    const monthDiff = today.getMonth() - birthDate.getMonth();
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+    const m = today.getMonth() - birthDate.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
       age--;
     }
     return age >= 18;
@@ -405,6 +442,12 @@ export default function CustomerForm() {
 
   const step1Errors = useMemo(() => {
     const errs = [];
+
+    // Strictly require name, mobile_no, and pan_number regardless of backend settings
+    if (!formData.name) errs.push('Name is required');
+    if (!formData.mobile_no) errs.push('Mobile Number is required');
+    if (!formData.pan_number) errs.push('PAN Number is required');
+
     // Mandatory = is_recommended fields
     const mandatoryFields = customerFormFields.filter(f =>
       f.is_recommended &&
@@ -425,11 +468,14 @@ export default function CustomerForm() {
       }
     });
 
+    // Also explicitly check for validation errors for these three key fields
+    if (errors.name) errs.push(errors.name);
+    if (errors.mobile_no) errs.push(errors.mobile_no);
     if (errors.pan_number) errs.push(errors.pan_number);
     if (errors.dob) errs.push(errors.dob);
 
     return [...new Set(errs)];
-  }, [formData, errors, customerFormFields]);
+  }, [formData, errors, customerFormFields, agentinfo.customer_type]);
 
   const isStep1Valid = useMemo(() => step1Errors.length === 0, [step1Errors]);
 
@@ -451,6 +497,23 @@ export default function CustomerForm() {
     if (currentStep === 1) {
       // Validate all mandatory (is_recommended) fields for step 1
       const newErrors = { ...errors };
+      // Validate strictly required fields first
+      const strictlyRequired = [
+        { name: 'name', label: 'Name' },
+        { name: 'mobile_no', label: 'Mobile Number' },
+        { name: 'pan_number', label: 'PAN Number' }
+      ];
+
+      strictlyRequired.forEach(field => {
+        const value = formData[field.name] || '';
+        if (!value) {
+          newErrors[field.name] = `${field.label} is required`;
+        } else {
+          const error = validateField(field.name, value);
+          if (error) newErrors[field.name] = error;
+        }
+      });
+
       customerFormFields.forEach(field => {
         const isExcluded = ['password', 'profile_photo'].includes(field.field_name);
         if (field.is_recommended && !field.field_name.startsWith('attachments_') && !isExcluded) {
@@ -557,11 +620,11 @@ export default function CustomerForm() {
       }
 
       // Check for additional penalty from Ratecard
-      if (formData.income_slab && formData.asst_year_3yr) {
+      if (formData.income_slab) {
         try {
           const response = await API.post('/ratecard/check-penalty', {
             income_slab: formData.income_slab,
-            assessment_year: formData.asst_year_3yr
+            assessment_year: formData.asst_year_3yr || '2026-27'
           });
 
           const penalty = parseFloat(response.data.penalty_amount) || 0;
@@ -594,7 +657,12 @@ export default function CustomerForm() {
     setLoading(true);
     setMessage('');
     try {
-      await createCustomer(formData);
+      const dataToSend = { ...formData };
+      if (dataToSend.dob && /^\d{2}-\d{2}-\d{4}$/.test(dataToSend.dob)) {
+        const [d, m, y] = dataToSend.dob.split('-');
+        dataToSend.dob = `${y}-${m}-${d}`;
+      }
+      await createCustomer(dataToSend);
       Swal.fire({
         title: 'Success!',
         text: 'Customer saved to draft successfully!',
@@ -634,7 +702,12 @@ export default function CustomerForm() {
       }
       try {
         await (formData.file_charge = feesCharge);
-        const response = await createCustomerWithPayment(formData, paymentMethod);
+        const dataToSend = { ...formData };
+        if (dataToSend.dob && /^\d{2}-\d{2}-\d{4}$/.test(dataToSend.dob)) {
+          const [d, m, y] = dataToSend.dob.split('-');
+          dataToSend.dob = `${y}-${m}-${d}`;
+        }
+        const response = await createCustomerWithPayment(dataToSend, paymentMethod);
 
         // Update local wallet balance after successful payment
         const newBalance = walletBalance - parseFloat(feesCharge || 0);
@@ -672,15 +745,20 @@ export default function CustomerForm() {
     } else if (paymentMethod === 'razorpay') {
       // For Razorpay, we need to create customer first, then handle payment
       try {
-        const customerResponse = await createCustomer(formData);
+        const dataToSend = { ...formData };
+        if (dataToSend.dob && /^\d{2}-\d{2}-\d{4}$/.test(dataToSend.dob)) {
+          const [d, m, y] = dataToSend.dob.split('-');
+          dataToSend.dob = `${y}-${m}-${d}`;
+        }
+        const customerResponse = await createCustomer(dataToSend);
         const customerId = customerResponse.customerId;
 
         // Initiate payment to get payment IDs
         const paymentResponse = await processPayment({
           customerIds: [customerId],
-          amount: parseFloat(formData.file_charge || 0),
+          amount: parseFloat(dataToSend.file_charge || 0),
           paymentMethod: 'razorpay',
-          customerAsstYears: { [customerId]: formData.asst_year_3yr }
+          customerAsstYears: { [customerId]: dataToSend.asst_year_3yr }
         });
         const paymentIds = paymentResponse.paymentIds;
 
@@ -823,20 +901,23 @@ export default function CustomerForm() {
           break;
         case 'date':
           inputElement = (
-            <>
+            <div className="relative">
               <input
-                type="date"
+                type="text"
                 id={fieldName}
                 name={fieldName}
                 value={formData[fieldName] || ''}
                 onChange={handleChange}
-                max={maxDobDate}
-                min={minDobDate}
-                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 no-calendar-icon ${errors[fieldName] ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
+                placeholder="DD-MM-YYYY"
+                maxLength="10"
+                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${errors[fieldName] ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
                 required={required}
               />
+              <div className="mt-1">
+                <p className="text-gray-400 text-[10px] italic font-semibold">Format: 31-12-1990 (DD-MM-YYYY). Direct typing allowed.</p>
+              </div>
               {errors[fieldName] && <p className="text-red-500 text-[10px] mt-1 ml-1">{errors[fieldName]}</p>}
-            </>
+            </div>
           );
           break;
         case 'select':
@@ -935,10 +1016,10 @@ export default function CustomerForm() {
                 onChange={handleChange}
                 className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${errors.asst_year_3yr || !formData.asst_year_3yr ? 'border-gray-100 ring-1' : 'border-gray-300'}`}
               >
-                <option value="">Select Assessment Year</option>
-                <option value="2023-24">2023-24</option>
-                <option value="2024-25">2024-25</option>
+                <option value="2026-27">2026-27</option>
                 <option value="2025-26">2025-26</option>
+                <option value="2024-25">2024-25</option>
+                <option value="2023-24">2023-24</option>
               </select>
               {errors.asst_year_3yr && <p className="text-red-500 text-[10px] mt-1 ml-1">{errors.asst_year_3yr}</p>}
             </div>
@@ -996,15 +1077,16 @@ export default function CustomerForm() {
               };
               const label = labels[num] || `Attachment ${num}`;
               return (
-                <div key={num}>
+                <div key={num} className="space-y-1">
                   <label className="block text-sm font-medium text-gray-700 mb-2">{label}</label>
                   <input
                     type="file"
                     name={`attachments_${num}`}
                     onChange={handleChange}
                     accept=".pdf,.jpg,.jpeg,.png"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${errors[`attachments_${num}`] ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'}`}
                   />
+                  {errors[`attachments_${num}`] && <p className="text-red-500 text-xs font-bold mt-1">{errors[`attachments_${num}`]}</p>}
                   {formData[`attachments_${num}`] && (
                     <div className="mt-1 flex items-center space-x-2">
                       {formData[`attachments_${num}`].type.startsWith('image/') ? (
@@ -1097,7 +1179,7 @@ export default function CustomerForm() {
         <div className="flex justify-between items-center mb-6">
           <h1 className="text-3xl font-bold text-gray-900">Add New Customer</h1>
           <button
-            onClick={() => navigate('/')}
+            onClick={() => navigate('/itr-application')}
             className="bg-gray-500 text-white px-4 py-2 rounded-md hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-500"
           >
             Back to Home
@@ -1176,7 +1258,7 @@ export default function CustomerForm() {
                 <button
                   type="button"
                   onClick={handleNext}
-                  disabled={currentStep === 1 && !isStep1Valid}
+                  disabled={(currentStep === 1 && !isStep1Valid) || (currentStep === 2 && !validateStep(2))}
                   className="bg-blue-500 text-white px-6 py-2 rounded-md hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95"
                 >
                   Next

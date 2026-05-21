@@ -3,6 +3,8 @@ import { getCurrentUser } from '../api/auth';
 import { getAgentPermissions } from '../api/agent';
 import { getSubadminPermissions } from '../api/subadmin';
 
+import io from 'socket.io-client';
+
 export const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
@@ -14,6 +16,39 @@ export const AuthProvider = ({ children }) => {
   const [globalSearchQuery, setGlobalSearchQuery] = useState('');
   const [showGlobalSearch, setShowGlobalSearch] = useState(false);
 
+  const [socket, setSocket] = useState(null);
+
+  // Global socket listener for force logout
+  useEffect(() => {
+    if (!token) {
+      if (socket) {
+        socket.disconnect();
+        setSocket(null);
+      }
+      return;
+    }
+
+    const newSocket = io(window.location.origin, {
+      path: '/api/socket.io',
+      auth: { token }
+    });
+
+    setSocket(newSocket);
+
+    newSocket.on('force_logout', (data) => {
+      console.log('Force logout received:', data.message);
+      alert(data.message || 'Your account has been de-verified and you have been logged out.');
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      localStorage.removeItem('agentPermissions');
+      localStorage.removeItem('subadminPermissions');
+      window.location.href = '/login';
+    });
+
+    return () => {
+      newSocket.disconnect();
+    };
+  }, [token]);
   useEffect(() => {
     const storedUser = localStorage.getItem('user');
 
@@ -113,7 +148,8 @@ export const AuthProvider = ({ children }) => {
       loading, permissions,
       isCollapsed, setIsCollapsed,
       globalSearchQuery, setGlobalSearchQuery,
-      showGlobalSearch, setShowGlobalSearch
+      showGlobalSearch, setShowGlobalSearch,
+      socket
     }}>
       {children}
     </AuthContext.Provider>

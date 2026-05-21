@@ -4,6 +4,13 @@ import { HiPencilSquare, HiTrash, HiXMark } from 'react-icons/hi2';
 
 const Ratecard = () => {
     const [ratecards, setRatecards] = useState([]);
+    const [asstYears, setAsstYears] = useState([]);
+    const [isManageYearsModalOpen, setIsManageYearsModalOpen] = useState(false);
+    const [newAsstYear, setNewAsstYear] = useState({
+        year: '',
+        start_date: '',
+        end_date: ''
+    });
     const [sortConfig, setSortConfig] = useState({ key: '', direction: '' });
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
@@ -59,12 +66,25 @@ const Ratecard = () => {
         { value: '2023-24', label: '2023-24' },
         { value: '2024-25', label: '2024-25' },
         { value: '2025-26', label: '2025-26' },
+        ...asstYears
+            .filter(ay => !['2023-24', '2024-25', '2025-26'].includes(ay.year))
+            .map(ay => ({ value: ay.year, label: ay.year })),
         { value: 'Other', label: 'Other (Type manually)' },
     ];
 
     useEffect(() => {
         fetchRatecards();
+        fetchAsstYears();
     }, []);
+
+    const fetchAsstYears = async () => {
+        try {
+            const response = await API.get('/ratecard/asst-years/all');
+            setAsstYears(response.data);
+        } catch (error) {
+            console.error('Error fetching assessment years:', error);
+        }
+    };
 
     const fetchRatecards = async () => {
         try {
@@ -236,12 +256,20 @@ const Ratecard = () => {
             <div className="bg-white shadow rounded-lg p-6">
                 <div className="sticky top-16 bg-white z-20 py-4 -mx-6 px-6 shadow-sm flex justify-between items-center mb-6">
                     <h2 className="text-xl font-semibold text-gray-800">Penalty Ratecard</h2>
-                    <button
-                        onClick={openCreateModal}
-                        className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors"
-                    >
-                        Create Penalty
-                    </button>
+                    <div className="flex gap-4">
+                        <button
+                            onClick={() => setIsManageYearsModalOpen(true)}
+                            className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors"
+                        >
+                            Manage Years
+                        </button>
+                        <button
+                            onClick={openCreateModal}
+                            className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-md text-sm font-medium transition-colors"
+                        >
+                            Create Penalty
+                        </button>
+                    </div>
                 </div>
 
                 <div className="overflow-x-auto max-h-[500px] overflow-y-auto custom-scrollbar border rounded-xl border-gray-100">
@@ -531,6 +559,128 @@ const Ratecard = () => {
                                     </button>
                                 </div>
                             </form>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Manage Assessment Years Modal */}
+            {isManageYearsModalOpen && (
+                <div className="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+                    <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+                        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm duration-300 bg-opacity-75 transition-opacity" onClick={() => setIsManageYearsModalOpen(false)}></div>
+                        <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+                        <div className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-xl sm:w-full">
+                            <div className="relative">
+                                <h3 className="text-2xl leading-6 font-medium text-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4 bg-indigo-600 mb-4">
+                                    Manage Assessment Years
+                                </h3>
+                                <button
+                                    type="button"
+                                    onClick={() => setIsManageYearsModalOpen(false)}
+                                    className="absolute top-4 right-4 text-white/80 hover:text-white transition-colors"
+                                >
+                                    <HiXMark className="h-6 w-6" />
+                                </button>
+                            </div>
+                            <div className="bg-white px-4 pt-4 pb-4 sm:p-6 sm:pb-4">
+                                <form onSubmit={async (e) => {
+                                    e.preventDefault();
+                                    try {
+                                        await API.post('/ratecard/asst-years/create', newAsstYear);
+                                        setNewAsstYear({ year: '', start_date: '', end_date: '' });
+                                        fetchAsstYears();
+                                    } catch (error) {
+                                        alert(error.response?.data?.error || 'Failed to create assessment year');
+                                    }
+                                }} className="mb-6 bg-gray-50 p-4 rounded-lg border border-gray-200">
+                                    <h4 className="text-sm font-bold text-gray-700 mb-3 uppercase tracking-wider">Add New Year</h4>
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                        <input
+                                            type="text"
+                                            placeholder="Year (e.g. 2026-27)"
+                                            value={newAsstYear.year}
+                                            onChange={(e) => setNewAsstYear({ ...newAsstYear, year: e.target.value })}
+                                            required
+                                            className="block w-full px-3 py-2 text-sm border-gray-300 rounded-md border"
+                                        />
+                                        <input
+                                            type="date"
+                                            value={newAsstYear.start_date}
+                                            onChange={(e) => setNewAsstYear({ ...newAsstYear, start_date: e.target.value })}
+                                            required
+                                            className="block w-full px-3 py-2 text-sm border-gray-300 rounded-md border"
+                                        />
+                                        <input
+                                            type="date"
+                                            value={newAsstYear.end_date}
+                                            onChange={(e) => setNewAsstYear({ ...newAsstYear, end_date: e.target.value })}
+                                            required
+                                            className="block w-full px-3 py-2 text-sm border-gray-300 rounded-md border"
+                                        />
+                                    </div>
+                                    <button
+                                        type="submit"
+                                        className="mt-3 w-full bg-indigo-600 text-white py-2 rounded-md text-sm font-bold hover:bg-indigo-700 transition-colors"
+                                    >
+                                        Add Assessment Year
+                                    </button>
+                                </form>
+
+                                <div className="max-h-60 overflow-y-auto border rounded-lg">
+                                    <table className="min-w-full divide-y divide-gray-200">
+                                        <thead className="bg-gray-50">
+                                            <tr>
+                                                <th className="px-4 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Year</th>
+                                                <th className="px-4 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Start</th>
+                                                <th className="px-4 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">End</th>
+                                                <th className="px-4 py-2 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="bg-white divide-y divide-gray-200">
+                                            {asstYears.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan="4" className="px-4 py-2 text-center text-xs text-gray-500">No years added yet.</td>
+                                                </tr>
+                                            ) : (
+                                                asstYears.map((ay) => (
+                                                    <tr key={ay.id}>
+                                                        <td className="px-4 py-2 whitespace-nowrap text-sm font-medium text-gray-900">{ay.year}</td>
+                                                        <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500">{new Date(ay.start_date).toLocaleDateString('en-GB')}</td>
+                                                        <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500">{new Date(ay.end_date).toLocaleDateString('en-GB')}</td>
+                                                        <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500">
+                                                            <button
+                                                                onClick={async () => {
+                                                                    if (window.confirm('Are you sure? This will not affect existing penalties.')) {
+                                                                        try {
+                                                                            await API.delete(`/ratecard/asst-years/${ay.id}`);
+                                                                            fetchAsstYears();
+                                                                        } catch (error) {
+                                                                            alert('Failed to delete');
+                                                                        }
+                                                                    }
+                                                                }}
+                                                                className="text-red-600 hover:text-red-900"
+                                                            >
+                                                                <HiTrash className="h-4 w-4" />
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                ))
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsManageYearsModalOpen(false)}
+                                    className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none sm:w-auto sm:text-sm"
+                                >
+                                    Close
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>

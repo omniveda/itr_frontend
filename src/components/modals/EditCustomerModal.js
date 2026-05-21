@@ -13,6 +13,7 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
     const [errors, setErrors] = useState({});
     const [showValidationPopup, setShowValidationPopup] = useState(false);
     const [validationMessage, setValidationMessage] = useState('');
+    const [hasExistingItrs, setHasExistingItrs] = useState(false);
 
     // Cropping states
     const [crop, setCrop] = useState({ x: 0, y: 0 });
@@ -48,8 +49,19 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
 
         if (isOpen) {
             fetchFormFields();
+            if (editFormData?.id) {
+                const checkItrHistory = async () => {
+                    try {
+                        const response = await API.get(`/customer/check-itr-exists/${editFormData.id}`);
+                        setHasExistingItrs(response.data.hasItrs);
+                    } catch (error) {
+                        console.error('Error checking ITR history:', error);
+                    }
+                };
+                checkItrHistory();
+            }
         }
-    }, [isOpen]);
+    }, [isOpen, editFormData?.id]);
 
     const isEighteenOrOlder = (dobString) => {
         if (!dobString) return false;
@@ -310,8 +322,18 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
         const newErrors = {};
         let firstInvalidField = null;
 
-        // We check all fields that are currently visible (requiredFields)
-        requiredFields.forEach(fieldName => {
+        const allKeys = Array.from(new Set([...Object.keys(editFormData), 'attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5', 'attachments_6']));
+        const internalExclusions = ['id', 'itr_id', 'agent_id', 'created_at', 'updated_at', 'customer_id', 'otp_check', 'ca_id', 'ca_upload', 'subadmin_send', 'superadmin_send', 'ca_send', 'agentedit', 'status', 'updated_date', 'customer_agent_id', 'profile_photo', 'password'];
+
+        allKeys.forEach(fieldName => {
+            if (internalExclusions.includes(fieldName)) return;
+
+            const isAllowed = isSubadmin
+                ? (permissions[fieldName] === 1 || fieldName === 'asst_year')
+                : requiredFields.includes(fieldName);
+
+            if (!isAllowed) return;
+
             const value = editFormData[fieldName] || '';
             let error = validateField(fieldName, typeof value === 'string' ? value : String(value));
 
@@ -493,7 +515,7 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
 
                             const isReadOnly = isSubadmin
                                 ? ['name', 'pan_number', 'dob', 'asst_year', 'mobile_no', 'apply_date'].includes(key)
-                                : ['asst_year', 'apply_date'].includes(key);
+                                : (['asst_year', 'apply_date'].includes(key) || (hasExistingItrs && ['name', 'pan_number', 'dob'].includes(key)));
 
                             const fieldName = key;
                             // required HTML attr only for mandatory (is_recommended) fields
@@ -616,16 +638,7 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
                                             className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${errors[fieldName] ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'} ${isReadOnly ? 'bg-gray-100 cursor-not-allowed' : ''} ${type === 'password' ? 'pr-10' : ''}`}
                                             required={required}
                                         />
-                                        {type === 'password' && (
-                                            <button
-                                                type="button"
-                                                onClick={() => togglePasswordVisibility(fieldName)}
-                                                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-blue-600 transition-colors"
-                                                tabIndex="-1"
-                                            >
-                                                <i className={`fas ${showPasswords[fieldName] ? 'fa-eye-slash' : 'fa-eye'}`}></i>
-                                            </button>
-                                        )}
+
                                         {errors[fieldName] && <p className="text-red-500 text-[10px] mt-1 ml-1">{errors[fieldName]}</p>}
                                         <div className="mt-1">
                                             {fieldName === 'pan_number' && (

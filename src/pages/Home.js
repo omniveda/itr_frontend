@@ -28,7 +28,7 @@ export default function Home() {
     const activeView = location.pathname === '/' ? 'dashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : location.pathname === '/wallet' ? 'wallet' : 'dashboard';
     const [view, setView] = useState('customers');
     const [selectedCustomers, setSelectedCustomers] = useState([]);
-    const [selectedAsstYear, setSelectedAsstYear] = useState('2025-26');
+    const [selectedAsstYear, setSelectedAsstYear] = useState('2026-27');
     const [customerAsstYears, setCustomerAsstYears] = useState({});
     const [itrAttachments, setItrAttachments] = useState([]);
     const [showModal, setShowModal] = useState(false);
@@ -260,7 +260,8 @@ export default function Home() {
     };
 
     const openCustomerViewModal = (customer) => {
-        setCustomerViewData(customer);
+        const year = customerAsstYears[customer.id] || selectedAsstYear;
+        setCustomerViewData({ ...customer, asst_year: year });
         setCustomerViewModalOpen(true);
     };
 

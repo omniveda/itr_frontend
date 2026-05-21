@@ -60,7 +60,7 @@ const DocumentDisplay = ({ label, fieldName, url, itrId, onUpdate }) => {
                             <a href={fullUrl} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:text-indigo-800 text-xs font-medium underline">
                                 View
                             </a>
-                            <button onClick={handleDelete} className="text-red-500 hover:text-red-700 text-xs font-medium">Delete</button>
+                            {/* <button onClick={handleDelete} className="text-red-500 hover:text-red-700 text-xs font-medium">Delete</button> */}
                         </>
                     )}
                 </div>
@@ -448,7 +448,7 @@ export default function SubadminEverificationOtpcheck() {
                                                 {itr.asst_year}
                                             </td>
                                             <td className="px-6 py-4 text-sm font-medium text-gray-500">
-                                                {itr.status === 'Filled' ? (
+                                                {/* {itr.status === 'Filled' ? (
                                                     <select
                                                         className="bg-white border border-gray-300 rounded-md px-2 py-1 focus:ring-indigo-500 focus:border-indigo-500 hover:scale-105 cursor-pointer transition-all duration-300"
                                                         value={itr.ca_id || ''}
@@ -459,14 +459,14 @@ export default function SubadminEverificationOtpcheck() {
                                                             <option key={ca.id} value={ca.id}>{ca.name}</option>
                                                         ))}
                                                     </select>
-                                                ) : (
-                                                    <span className='bg-pink-400 text-white text-md py-1 ring-2 ring-pink-600 font-bold rounded-md px-4 inline-block text-center'>{caList.find(ca => ca.id === itr.ca_id)?.name || 'N/A'}</span>
-                                                )}
+                                                ) : ( */}
+                                                <span className='bg-pink-400 text-white text-md py-1 ring-2 ring-pink-600 font-bold rounded-md px-4 inline-block text-center'>{caList.find(ca => ca.id === itr.ca_id)?.name || 'N/A'}</span>
+                                                {/* )} */}
                                             </td>
                                             <td className="px-6 py-4">
                                                 <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${itr.status === 'E-verification' ? 'bg-cyan-100 text-cyan-700 border border-cyan-200' :
-                                                    itr.status === 'Filled' ? 'bg-blue-100 text-blue-700 border border-blue-200' :
-                                                        'bg-green-100 text-green-700 border border-green-200'
+                                                    // itr.status === 'Filled' ? 'bg-blue-100 text-blue-700 border border-blue-200' :
+                                                    'bg-green-100 text-green-700 border border-green-200'
                                                     }`}>
                                                     {itr.status}
                                                 </span>
@@ -672,7 +672,7 @@ export default function SubadminEverificationOtpcheck() {
                                         CUSTOMER DOCUMENTS
                                     </h5>
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {['attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5'].map((field, idx) => {
+                                        {['attachments_1', 'attachments_2', 'attachments_3', 'attachments_4', 'attachments_5'].filter(field => selectedITR[field]).map((field, idx) => {
                                             const labels = {
                                                 1: 'PAN card',
                                                 2: 'Aadhar card',
@@ -699,7 +699,7 @@ export default function SubadminEverificationOtpcheck() {
                                         SUBADMIN DOCUMENTS
                                     </h5>
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {['Subadmin_doc1', 'Subadmin_doc2'].map((field, idx) => (
+                                        {['Subadmin_doc1', 'Subadmin_doc2'].filter(field => selectedITR[field]).map((field, idx) => (
                                             <DocumentDisplay
                                                 key={field}
                                                 label={`Subadmin Doc ${idx + 1}`}
@@ -719,7 +719,7 @@ export default function SubadminEverificationOtpcheck() {
                                         CA DOCUMENTS
                                     </h5>
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {['Ca_doc1', 'Ca_doc2', 'Ca_doc3'].map((field, idx) => {
+                                        {['Ca_doc1', 'Ca_doc2', 'Ca_doc3'].filter(field => selectedITR[field]).map((field, idx) => {
                                             const labels = {
                                                 1: 'Acknowledgement',
                                                 2: 'Balance Sheet',
@@ -746,7 +746,7 @@ export default function SubadminEverificationOtpcheck() {
                                         SUPERADMIN DOCUMENTS
                                     </h5>
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {['Superadmin_doc1'].map((field, idx) => (
+                                        {['Superadmin_doc1'].filter(field => selectedITR[field]).map((field, idx) => (
                                             <DocumentDisplay
                                                 key={field}
                                                 label="Verified Acknowledgement"
@@ -770,7 +770,7 @@ export default function SubadminEverificationOtpcheck() {
                                 >
                                     Close
                                 </button>
-                                {selectedITR.status !== 'Completed' && (
+                                {selectedITR.status === 'E-verification' && (
                                     <button
                                         onClick={() => setIsActionModalOpen(true)}
                                         className="px-8 py-2.5 bg-purple-600 text-white font-bold rounded-xl hover:bg-purple-700 transition-all shadow-md active:scale-95"
