@@ -6,7 +6,7 @@ import Swal from 'sweetalert2';
 import { LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend, PieChart, Pie, Cell } from 'recharts';
 import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { getAgents, getSubadmins, getCAs, updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, toggleSubadminRejectPermission, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions, updatefileCharge, assignCAtoITR, assignSubadmintoITR, deleteITRDocument, uploadITRDocument, toggleAgentDownloadStatus, toggleCaRejectPermission, toggleCaHistoryPermission, rejectITR, getITRFlowHistory, getSubadminItrPermissions, toggleSubadminItrPermission, getITRHistory, undoRejectITR, updateITR, updateCustomer, getAgentPassword, updateAgentPassword, toggleAgentCustomerTypePermission } from '../api/superadmin';
+import { getAgents, getSubadmins, getCAs, updateITRstatusAndOtp, getCustomers, getPayments, getDashboardStats, toggleAgentVerification, adjustAgentWallet, createSubadmin, updateSubadmin, deleteSubadmin, getSubadminPermissions, updateSubadminPermissions, getSubadminPassword, duplicateSubadmin, toggleSubadminStatus, toggleSubadminRejectPermission, createCA, updateCA, deleteCA, toggleCAStatus, updateAgent, getCustomerFormFields, updateCustomerFormField, getITRs, allotCustomersToSubadmin, removeCustomerAllotment, allotCustomersToCA, removeCustomerAllotmentFromCA, getCAPermissions, updateCAPermissions, getAgentPermissions, updateAgentPermissions, getSubadminAgentPermissions, updateSubadminAgentPermissions, getSubadminCustomerPermissions, updateSubadminCustomerPermissions, getCACustomerPermissions, updateCACustomerPermissions, updatefileCharge, assignCAtoITR, assignSubadmintoITR, deleteITRDocument, uploadITRDocument, toggleAgentDownloadStatus, toggleCaRejectPermission, toggleCaHistoryPermission, rejectITR, getITRFlowHistory, getSubadminItrPermissions, toggleSubadminItrPermission, getITRHistory, undoRejectITR, updateITR, updateCustomer, getAgentPassword, updateAgentPassword, toggleAgentCustomerTypePermission, updateDueAmount, getAgentDueHistory } from '../api/superadmin';
 import { getSentMessages, getRecipients, sendMessage } from '../api/messages';
 import { getAllAgentWallets, getAgentWalletTransactions } from '../api/wallet';
 import AgentWalletList from '../components/wallet/AgentWalletList';
@@ -21,6 +21,8 @@ import { getCroppedImg } from '../utils/canvasUtils';
 import { uploadImage } from '../api/upload';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import JSZip from 'jszip';
+import { saveAs } from 'file-saver';
 
 const DocumentDisplay = ({ label, fieldName, url, itrId, onUpdate, disableDelete }) => {
   const getFullUrl = (u) => {
@@ -317,6 +319,11 @@ const Superadmin = () => {
   const [showAgentViewModal, setShowAgentViewModal] = useState(false);
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [showAgentCreateModal, setShowAgentCreateModal] = useState(false);
+  const [showDueHistoryModal, setShowDueHistoryModal] = useState(false);
+  const [dueHistoryAgent, setDueHistoryAgent] = useState(null);
+  const [dueHistoryList, setDueHistoryList] = useState([]);
+  const [loadingDueHistory, setLoadingDueHistory] = useState(false);
+  const [dueAmountInputModal, setDueAmountInputModal] = useState('');
   const [agentCreateForm, setAgentCreateForm] = useState({ name: '', father_name: '', mobile_no: '', mail_id: '', address: '', password: '', alternate_mobile_no: '' });
   const [agentCreateErrors, setAgentCreateErrors] = useState({});
   const [showCreatePassword, setShowCreatePassword] = useState(false);
@@ -359,6 +366,7 @@ const Superadmin = () => {
   const [itrEndDate, setItrEndDate] = useState('');
   const [itrFillingTypeFilter, setItrFillingTypeFilter] = useState('all');
   const [itrCustomerTypeFilter, setItrCustomerTypeFilter] = useState('all');
+  const [itrAsstYearFilter, setItrAsstYearFilter] = useState('all');
   const [showCustomerAllotModal, setShowCustomerAllotModal] = useState(false);
   const [selectedSubadminForAllot, setSelectedSubadminForAllot] = useState(null);
   const [selectedCustomers, setSelectedCustomers] = useState([]);
@@ -412,6 +420,7 @@ const Superadmin = () => {
   const [rejectType, setRejectType] = useState('reason_only'); // 'reason_only' or 'reason_extra'
   const [extraCharge, setExtraCharge] = useState('');
   const [rejectChecked, setRejectChecked] = useState(false);
+  const [isRejecting, setIsRejecting] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [itrHistoryData, setItrHistoryData] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -419,6 +428,9 @@ const Superadmin = () => {
   const [walletAgentHistoryId, setWalletAgentHistoryId] = useState(null);
   const [showAgentHistoryModal, setShowAgentHistoryModal] = useState(false);
   const [agentHistoryItrs, setAgentHistoryItrs] = useState([]);
+  const [currentPageAgentHistory, setCurrentPageAgentHistory] = useState(1);
+  const [agentHistorySearchQuery, setAgentHistorySearchQuery] = useState('');
+  const [agentHistoryStatusFilter, setAgentHistoryStatusFilter] = useState('');
   const [showAgentTransactionModal, setShowAgentTransactionModal] = useState(false);
   const [agentTransactions, setAgentTransactions] = useState([]);
   const [loadingTransactions, setLoadingTransactions] = useState(false);
@@ -702,39 +714,16 @@ const Superadmin = () => {
     return itrTotals;
   }, [itrTotals]);
 
+  const uniqueAsstYears = useMemo(() => {
+    const predefined = ['2023-24', '2024-25', '2025-26', '2026-27', '2027-28'];
+    const yearsFromItrs = itrs.map(i => i.asst_year).filter(Boolean);
+    const combined = new Set([...predefined, ...yearsFromItrs]);
+    return [...combined].sort((a, b) => b.localeCompare(a));
+  }, [itrs]);
+
   const filteredItrs = useMemo(() => {
-    const normalize = (s) => (s || '').toLowerCase();
-    const l = itrSearchQuery.toLowerCase();
-
-    return itrs.filter(itr => {
-      const statusLow = normalize(itr.status);
-
-      const matchesFilter = (
-        itrFilter === 'all' ||
-        (itrFilter === 'completed' && statusLow === 'completed') ||
-        (itrFilter === 'inprogress' && statusLow.includes('progress')) ||
-        (itrFilter === 'e-verification' && statusLow === 'e-verification') ||
-        (itrFilter === 'pending' && statusLow === 'pending') ||
-        (itrFilter === 'Filled' && statusLow === 'filled') ||
-        (itrFilter === 'rejected' && statusLow === 'rejected')
-      );
-
-      const matchesLocal = !itrSearchQuery || (
-        itr.customer_name?.toLowerCase().includes(l) ||
-        itr.pan_number?.toLowerCase().includes(l) ||
-        itr.mobile_no?.toString().includes(l) ||
-        itr.id?.toString().includes(l)
-      );
-
-      const matchesDate = (!itrStartDate || new Date(itr.created_at) >= new Date(itrStartDate)) &&
-        (!itrEndDate || new Date(itr.created_at) <= new Date(itrEndDate).setHours(23, 59, 59, 999));
-
-      const matchesFillingType = itrFillingTypeFilter === 'all' || itr.filling_type?.toLowerCase() === itrFillingTypeFilter.toLowerCase();
-      const matchesCustomerType = itrCustomerTypeFilter === 'all' || itr.customer_type?.toLowerCase() === itrCustomerTypeFilter.toLowerCase();
-
-      return matchesFilter && matchesLocal && matchesDate && matchesFillingType && matchesCustomerType;
-    });
-  }, [itrs, itrFilter, itrSearchQuery, itrStartDate, itrEndDate, itrFillingTypeFilter, itrCustomerTypeFilter]);
+    return itrs;
+  }, [itrs]);
 
   const sortedItrs = useMemo(() => {
     return [...filteredItrs].sort((a, b) => {
@@ -760,6 +749,19 @@ const Superadmin = () => {
     });
   }, [filteredItrs, itrSortConfig]);
 
+
+  const filteredAgentHistoryItrs = useMemo(() => {
+    return agentHistoryItrs.filter(itr => {
+      const matchesSearch = !agentHistorySearchQuery || 
+        itr.customer_name?.toLowerCase().includes(agentHistorySearchQuery.toLowerCase()) ||
+        itr.pan_number?.toLowerCase().includes(agentHistorySearchQuery.toLowerCase());
+      
+      const statusLower = (itr.status || 'pending').toLowerCase();
+      const matchesStatus = !agentHistoryStatusFilter || statusLower === agentHistoryStatusFilter.toLowerCase();
+      
+      return matchesSearch && matchesStatus;
+    });
+  }, [agentHistoryItrs, agentHistorySearchQuery, agentHistoryStatusFilter]);
 
   const reportsAnalytics = useMemo(() => {
     return {
@@ -810,11 +812,12 @@ const Superadmin = () => {
     }
 
     try {
+      setIsRejecting(true);
       await rejectITR(selectedForReject.id, rejectReason, rejectType === 'reason_extra' ? parseFloat(extraCharge) : null);
-      // Refresh ITRs list
-      const itrsData = await getITRs();
-      setItrs(itrsData);
+      // Refresh ITRs list and details
+      await refreshSelectedITR();
       setIsRejectOpen(false);
+      setShowITRModal(false);
       setSelectedForReject(null);
       setRejectReason('');
       setRejectType('reason_only');
@@ -824,6 +827,8 @@ const Superadmin = () => {
     } catch (error) {
       console.error('Error rejecting ITR:', error);
       alert('Failed to reject ITR');
+    } finally {
+      setIsRejecting(false);
     }
   };
 
@@ -846,6 +851,95 @@ const Superadmin = () => {
       alert('File charge updated successfully');
     } catch (error) {
       console.error('Error updating file charge:', error);
+    }
+  };
+
+  const handleDownloadAllDocuments = async (itr) => {
+    if (!itr) return;
+    
+    Swal.fire({
+      title: 'Preparing Download...',
+      text: 'Fetching and compressing documents, please wait...',
+      allowOutsideClick: false,
+      didOpen: () => {
+        Swal.showLoading();
+      }
+    });
+
+    try {
+      const zip = new JSZip();
+      
+      const documentsToDownload = [
+        { field: 'Superadmin_doc1', name: 'Superadmin_Verified_Acknowledgment' },
+        { field: 'Ca_doc1', name: 'CA_Acknowledgement' },
+        { field: 'Ca_doc2', name: 'CA_Balance_Sheet' },
+        { field: 'Ca_doc3', name: 'CA_Computation' },
+        { field: 'Subadmin_doc1', name: 'Tax_26_AS' },
+        { field: 'Subadmin_doc2', name: 'Form_16' },
+      ];
+
+      const getFullUrl = (u) => {
+        if (!u) return '';
+        if (u.startsWith('http') || u.startsWith('blob:')) return u;
+        const baseUrl = '/api/uploads';
+        return `${baseUrl}${u.startsWith('/') ? '' : '/'}${u}`;
+      };
+
+      let addedFilesCount = 0;
+
+      for (const doc of documentsToDownload) {
+        const fileUrl = itr[doc.field];
+        if (fileUrl) {
+          const fullUrl = getFullUrl(fileUrl);
+          try {
+            const response = await fetch(fullUrl);
+            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+            const blob = await response.blob();
+            
+            // Get file extension from url or content-type
+            let ext = 'pdf';
+            const urlPath = fileUrl.split('?')[0];
+            const match = urlPath.match(/\.([a-zA-Z0-9]+)$/);
+            if (match) {
+              ext = match[1];
+            } else {
+              const contentType = response.headers.get('content-type');
+              if (contentType) {
+                if (contentType.includes('image/jpeg')) ext = 'jpg';
+                else if (contentType.includes('image/png')) ext = 'png';
+                else if (contentType.includes('application/pdf')) ext = 'pdf';
+              }
+            }
+
+            zip.file(`${doc.name}.${ext}`, blob);
+            addedFilesCount++;
+          } catch (fetchErr) {
+            console.error(`Failed to fetch document ${doc.field} from ${fullUrl}:`, fetchErr);
+          }
+        }
+      }
+
+      if (addedFilesCount === 0) {
+        Swal.fire({
+          icon: 'warning',
+          title: 'No Documents Found',
+          text: 'There are no uploaded documents to download for this record.',
+          confirmButtonColor: '#3085d6'
+        });
+        return;
+      }
+
+      const content = await zip.generateAsync({ type: 'blob' });
+      saveAs(content, `ITR_Documents_${itr.customer_name || 'Record'}_${itr.id}.zip`);
+      Swal.close();
+    } catch (err) {
+      console.error('Error creating zip file:', err);
+      Swal.fire({
+        icon: 'error',
+        title: 'Download Failed',
+        text: 'An error occurred while creating the ZIP folder. Please try again.',
+        confirmButtonColor: '#3085d6'
+      });
     }
   };
 
@@ -1087,6 +1181,11 @@ const Superadmin = () => {
         limit: 10,
         q: itrSearchQuery,
         status: itrFilter,
+        start_date: itrStartDate,
+        end_date: itrEndDate,
+        filling_type: itrFillingTypeFilter,
+        customer_type: itrCustomerTypeFilter,
+        asst_year: itrAsstYearFilter,
         ...forcedParams
       };
       const response = await getITRs(params);
@@ -1098,7 +1197,7 @@ const Superadmin = () => {
       console.error('Error fetching ITRs:', error);
       throw error;
     }
-  }, [currentPageITR, itrSearchQuery, itrFilter]);
+  }, [currentPageITR, itrSearchQuery, itrFilter, itrStartDate, itrEndDate, itrFillingTypeFilter, itrCustomerTypeFilter, itrAsstYearFilter]);
 
   const refreshSelectedITR = useCallback(async () => {
     if (!selectedITR) return;
@@ -1255,7 +1354,7 @@ const Superadmin = () => {
     if (activeSection === 'itr') {
       fetchItrs();
     }
-  }, [activeSection, itrFilter, itrSearchQuery, currentPageITR, fetchItrs]);
+  }, [activeSection, itrFilter, itrSearchQuery, currentPageITR, itrStartDate, itrEndDate, itrFillingTypeFilter, itrCustomerTypeFilter, itrAsstYearFilter, fetchItrs]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -1656,6 +1755,52 @@ const Superadmin = () => {
   const handleViewAgent = (agent) => {
     setSelectedAgent(agent);
     setShowAgentViewModal(true);
+  };
+
+  const handleOpenDueHistory = async (agent) => {
+    setDueHistoryAgent(agent);
+    setShowDueHistoryModal(true);
+    setLoadingDueHistory(true);
+    setDueAmountInputModal('');
+    try {
+      const historyData = await getAgentDueHistory(agent.id);
+      setDueHistoryList(historyData);
+    } catch (error) {
+      console.error('Failed to fetch due history:', error);
+      Swal.fire('Error', 'Failed to fetch due payment history', 'error');
+    } finally {
+      setLoadingDueHistory(false);
+    }
+  };
+
+  const handleUpdateDueInModal = async () => {
+    const amountVal = parseFloat(dueAmountInputModal);
+    if (isNaN(amountVal)) {
+      Swal.fire('Error', 'Please enter a valid number', 'error');
+      return;
+    }
+    try {
+      const response = await updateDueAmount(dueHistoryAgent.id, amountVal);
+      Swal.fire('Success', 'Due amount updated successfully', 'success');
+      
+      // Refresh agents list in table
+      const agentsData = await getAgents();
+      setAgents(agentsData);
+
+      // Refresh the selected agent's data in the modal
+      const updatedAgent = agentsData.find(a => a.id === dueHistoryAgent.id);
+      if (updatedAgent) {
+        setDueHistoryAgent(updatedAgent);
+      }
+
+      // Refresh due history log
+      const historyData = await getAgentDueHistory(dueHistoryAgent.id);
+      setDueHistoryList(historyData);
+      setDueAmountInputModal('');
+    } catch (error) {
+      console.error(error);
+      Swal.fire('Error', 'Failed to update due amount', 'error');
+    }
   };
 
   const handleViewCA = (ca) => {
@@ -2732,6 +2877,9 @@ const Superadmin = () => {
         if (agentSortConfig.key === 'register_date') {
           aValue = aValue ? new Date(aValue) : new Date(0);
           bValue = bValue ? new Date(bValue) : new Date(0);
+        } else if (agentSortConfig.key === 'wbalance' || agentSortConfig.key === 'due_amount') {
+          aValue = parseFloat(aValue || 0);
+          bValue = parseFloat(bValue || 0);
         } else {
           if (typeof aValue === 'string') aValue = aValue.toLowerCase();
           if (typeof bValue === 'string') bValue = bValue.toLowerCase();
@@ -2912,6 +3060,12 @@ const Superadmin = () => {
                         >
                           Wallet Balance {getSortIcon('wbalance')}
                         </th>
+                        <th
+                          className="px-6 py-3 text-left text-xs font-bold text-black uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors select-none"
+                          onClick={() => requestSort('due_amount')}
+                        >
+                          Due Amount {getSortIcon('due_amount')}
+                        </th>
                         {/* <th
                           className="px-6 py-3 text-left text-xs font-bold text-black uppercase tracking-wider cursor-pointer hover:bg-gray-100 transition-colors select-none"
                           onClick={() => requestSort('file_charge')}
@@ -2956,18 +3110,63 @@ const Superadmin = () => {
                                 </div>
                               </div>
                             </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                              <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                                <span className="text-sm font-bold text-red-600 min-w-[50px]">₹{agent.due_amount || 0}</span>
+                                <div className="flex items-center gap-1">
+                                  <input
+                                    type="number"
+                                    placeholder="New due"
+                                    id={`due-input-${agent.id}`}
+                                    className="w-20 px-2 py-1 text-xs border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-400"
+                                  />
+                                  <button
+                                    onClick={async (e) => {
+                                      e.stopPropagation();
+                                      const inputEl = document.getElementById(`due-input-${agent.id}`);
+                                      const newVal = parseFloat(inputEl.value);
+                                      if (isNaN(newVal)) {
+                                        Swal.fire('Error', 'Please enter a valid number', 'error');
+                                        return;
+                                      }
+                                      try {
+                                        await updateDueAmount(agent.id, newVal);
+                                        Swal.fire('Success', 'Due amount updated successfully', 'success');
+                                        const agentsData = await getAgents();
+                                        setAgents(agentsData);
+                                        inputEl.value = '';
+                                      } catch (error) {
+                                        console.error(error);
+                                        Swal.fire('Error', 'Failed to update due amount', 'error');
+                                      }
+                                    }}
+                                    className="bg-red-50 text-red-600 hover:bg-red-600 hover:text-white px-2 py-1 rounded-lg border border-red-600 font-bold text-[10px] transition-all active:scale-95 shadow-sm"
+                                  >
+                                    Update
+                                  </button>
+                                </div>
+                              </div>
+                            </td>
                             {/* <td className="px-6 py-4 whitespace-nowrap">
                               <span className="px-3 py-1 bg-amber-50 text-amber-600 rounded-lg text-xs font-bold border border-amber-200 shadow-sm">
                                 ₹{agent.file_charge || 350}
                               </span>
                             </td> */}
                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                              <button
-                                onClick={() => handleViewAgent(agent)}
-                                className="bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white px-4 py-2 rounded-xl font-bold border-indigo-600 border transition-all active:scale-95 text-xs shadow-sm shadow-indigo-100/50 mr-4"
-                              >
-                                Action
-                              </button>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  onClick={() => handleViewAgent(agent)}
+                                  className="bg-indigo-50 text-indigo-600 hover:bg-indigo-600 hover:text-white px-4 py-2 rounded-xl font-bold border-indigo-600 border transition-all active:scale-95 text-xs shadow-sm shadow-indigo-100/50"
+                                >
+                                  Action
+                                </button>
+                                <button
+                                  onClick={() => handleOpenDueHistory(agent)}
+                                  className="bg-red-50 text-red-600 hover:bg-red-600 hover:text-white px-4 py-2 rounded-xl font-bold border-red-600 border transition-all active:scale-95 text-xs shadow-sm shadow-red-100/50"
+                                >
+                                  Due Record
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -5576,14 +5775,17 @@ const Superadmin = () => {
                 </div>
 
                 <div className="w-full bg-gray-50/50 p-4 rounded-2xl border border-gray-100 shadow-sm">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 items-end">
                     {/* Date From */}
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">From Date</label>
                       <input
                         type="date"
                         value={itrStartDate}
-                        onChange={(e) => setItrStartDate(e.target.value)}
+                        onChange={(e) => {
+                          setItrStartDate(e.target.value);
+                          setCurrentPageITR(1);
+                        }}
                         className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-[#7A306D] outline-none transition-all shadow-sm"
                       />
                     </div>
@@ -5594,7 +5796,10 @@ const Superadmin = () => {
                       <input
                         type="date"
                         value={itrEndDate}
-                        onChange={(e) => setItrEndDate(e.target.value)}
+                        onChange={(e) => {
+                          setItrEndDate(e.target.value);
+                          setCurrentPageITR(1);
+                        }}
                         className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-[#7A306D] outline-none transition-all shadow-sm"
                       />
                     </div>
@@ -5604,7 +5809,10 @@ const Superadmin = () => {
                       <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Filling Type</label>
                       <select
                         value={itrFillingTypeFilter}
-                        onChange={(e) => setItrFillingTypeFilter(e.target.value)}
+                        onChange={(e) => {
+                          setItrFillingTypeFilter(e.target.value);
+                          setCurrentPageITR(1);
+                        }}
                         className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-[#7A306D] outline-none transition-all shadow-sm cursor-pointer"
                       >
                         <option value="all">All Types</option>
@@ -5618,12 +5826,33 @@ const Superadmin = () => {
                       <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Customer Type</label>
                       <select
                         value={itrCustomerTypeFilter}
-                        onChange={(e) => setItrCustomerTypeFilter(e.target.value)}
+                        onChange={(e) => {
+                          setItrCustomerTypeFilter(e.target.value);
+                          setCurrentPageITR(1);
+                        }}
                         className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-[#7A306D] outline-none transition-all shadow-sm cursor-pointer"
                       >
                         <option value="all">All Customers</option>
                         <option value="Prime">Prime</option>
                         <option value="Non-Prime">Non-Prime</option>
+                      </select>
+                    </div>
+
+                    {/* Assessment Year Filter */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Asst. Year</label>
+                      <select
+                        value={itrAsstYearFilter}
+                        onChange={(e) => {
+                          setItrAsstYearFilter(e.target.value);
+                          setCurrentPageITR(1);
+                        }}
+                        className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-bold focus:ring-2 focus:ring-[#7A306D] outline-none transition-all shadow-sm cursor-pointer"
+                      >
+                        <option value="all">All Years</option>
+                        {uniqueAsstYears.map(year => (
+                          <option key={year} value={year}>{year}</option>
+                        ))}
                       </select>
                     </div>
 
@@ -5635,6 +5864,7 @@ const Superadmin = () => {
                           setItrEndDate('');
                           setItrFillingTypeFilter('all');
                           setItrCustomerTypeFilter('all');
+                          setItrAsstYearFilter('all');
                         }}
                         className="flex-1 px-4 py-2 bg-white border border-gray-200 text-gray-500 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-gray-50 hover:text-red-500 hover:border-red-100 transition-all shadow-sm active:scale-95"
                       >
@@ -5820,7 +6050,7 @@ const Superadmin = () => {
                               </td>
 
                               <td className="px-4 py-4 whitespace-nowrap">
-                                {itr.status === 'Filled' ? (
+                                {['Filled', 'In Progress'].includes(itr.status) ? (
                                   <select
                                     className="bg-white border border-gray-200 rounded-xl px-3 py-1.5 text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none hover:border-indigo-300 transition-all cursor-pointer shadow-sm text-indigo-600"
                                     value={itr.ca_id || ''}
@@ -7283,10 +7513,26 @@ const Superadmin = () => {
                   Recharge
                 </button>
                 <button
-                  onClick={() => {
-                    const agentItrs = itrs.filter(itr => itr.agent_id == selectedAgent.id);
-                    setAgentHistoryItrs(agentItrs);
-                    setShowAgentHistoryModal(true);
+                  onClick={async () => {
+                    try {
+                      setLoading(true);
+                      const response = await getITRs({ agent_id: selectedAgent.id, limit: 0 });
+                      setAgentHistoryItrs(response.itrs || []);
+                      setCurrentPageAgentHistory(1);
+                      setAgentHistorySearchQuery('');
+                      setAgentHistoryStatusFilter('');
+                      setShowAgentHistoryModal(true);
+                    } catch (error) {
+                      console.error("Error fetching agent ITR history:", error);
+                      Swal.fire({
+                        icon: 'error',
+                        title: 'Error',
+                        text: 'Failed to fetch agent history',
+                        confirmButtonColor: '#3085d6'
+                      });
+                    } finally {
+                      setLoading(false);
+                    }
                   }}
                   className="px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 transition-colors flex items-center gap-2"
                 >
@@ -7325,6 +7571,100 @@ const Superadmin = () => {
                 >
                   Close
                 </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Due History Modal */}
+      {showDueHistoryModal && dueHistoryAgent && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 bg-opacity-50 overflow-y-auto px-2 h-full w-full z-50 flex items-center justify-center">
+          <div className="relative mx-auto border w-full max-w-2xl shadow-lg rounded-xl bg-white animate-in zoom-in-95 duration-200">
+            <div className='rounded-t-xl bg-[#7A306D] text-white flex justify-between items-center px-5 py-4'>
+              <div>
+                <h3 className="text-xl font-medium">Due Payment History</h3>
+                <p className="text-xs opacity-80 mt-1">Agent: {dueHistoryAgent.name} (ID: {dueHistoryAgent.id})</p>
+              </div>
+              <button
+                onClick={() => {
+                  setShowDueHistoryModal(false);
+                  setDueHistoryAgent(null);
+                  setDueHistoryList([]);
+                }}
+                className="p-2 hover:bg-white/20 rounded-full transition-colors"
+              >
+                <IoMdClose className='h-6 w-6 text-white' />
+              </button>
+            </div>
+            
+            <div className="p-6">
+              {/* Current Due Balance Display */}
+              <div className="flex justify-between items-center bg-red-50 p-4 rounded-xl mb-6 border border-red-100">
+                <div>
+                  <span className="text-xs font-bold text-red-500 uppercase tracking-widest block mb-1">Total Due Amount</span>
+                  <span className="text-2xl font-black text-red-600">₹{dueHistoryAgent.due_amount || 0}</span>
+                </div>
+                
+                {/* Update Due Form Inside Modal */}
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    placeholder="Enter payment amount"
+                    value={dueAmountInputModal}
+                    onChange={(e) => setDueAmountInputModal(e.target.value)}
+                    className="w-40 px-3 py-2 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-400 font-semibold"
+                  />
+                  <button
+                    onClick={handleUpdateDueInModal}
+                    className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-xl font-bold transition-all active:scale-95 text-xs shadow-sm hover:shadow-red-500/20"
+                  >
+                    Receive Payment
+                  </button>
+                </div>
+              </div>
+
+              {/* Due History Table/Log */}
+              <div className="border border-gray-100 rounded-xl overflow-hidden shadow-inner bg-gray-50/50">
+                <div className="max-h-[300px] overflow-y-auto custom-scrollbar">
+                  {loadingDueHistory ? (
+                    <div className="flex flex-col items-center justify-center py-10 gap-2">
+                      <div className="w-8 h-8 border-4 border-red-100 border-t-red-500 rounded-full animate-spin"></div>
+                      <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Loading history...</span>
+                    </div>
+                  ) : dueHistoryList.length === 0 ? (
+                    <div className="text-center py-12 text-gray-400">
+                      <i className="fas fa-history text-3xl mb-3 text-gray-300"></i>
+                      <p className="text-sm font-medium">No due records found for this agent</p>
+                    </div>
+                  ) : (
+                    <table className="w-full text-left border-collapse text-sm">
+                      <thead className="sticky top-0 bg-gray-100 border-b border-gray-200">
+                        <tr className="text-xs font-bold text-gray-500 uppercase">
+                          <th className="px-4 py-3">Date</th>
+                          <th className="px-4 py-3">Received Amount</th>
+                          <th className="px-4 py-3">Due Before</th>
+                          <th className="px-4 py-3">Due After</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 text-xs font-medium text-gray-600">
+                        {dueHistoryList.map((log) => (
+                          <tr key={log.id} className="hover:bg-white transition-colors">
+                            <td className="px-4 py-3">
+                              {new Date(log.created_at).toLocaleDateString('en-GB')}
+                              <span className="text-[10px] text-gray-400 block mt-0.5">
+                                {new Date(log.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 font-bold text-green-600">₹{log.amount}</td>
+                            <td className="px-4 py-3">₹{log.due_before}</td>
+                            <td className="px-4 py-3 font-bold text-gray-700">₹{log.due_after}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -8607,6 +8947,7 @@ const Superadmin = () => {
                 onClick={() => {
                   setShowAgentHistoryModal(false);
                   setAgentHistoryItrs([]);
+                  setCurrentPageAgentHistory(1);
                 }}
                 className="bg-white/10 hover:bg-white/20 p-2 rounded-xl transition-colors"
               >
@@ -8614,13 +8955,56 @@ const Superadmin = () => {
               </button>
             </div>
 
+            {agentHistoryItrs.length > 0 && (
+              <div className="px-6 py-4 bg-gray-50 border-b border-gray-100 flex flex-col sm:flex-row gap-4 items-center justify-between">
+                <div className="relative w-full sm:w-72">
+                  <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-gray-400">
+                    <i className="fas fa-search"></i>
+                  </span>
+                  <input
+                    type="text"
+                    placeholder="Search by Name or PAN..."
+                    value={agentHistorySearchQuery}
+                    onChange={(e) => {
+                      setAgentHistorySearchQuery(e.target.value);
+                      setCurrentPageAgentHistory(1);
+                    }}
+                    className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all"
+                  />
+                </div>
+                <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-wider">Status:</label>
+                  <select
+                    value={agentHistoryStatusFilter}
+                    onChange={(e) => {
+                      setAgentHistoryStatusFilter(e.target.value);
+                      setCurrentPageAgentHistory(1);
+                    }}
+                    className="px-3 py-2 border border-gray-300 rounded-xl text-sm bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all min-w-[140px]"
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="completed">Completed</option>
+                    <option value="pending">Pending</option>
+                    <option value="inprogress">In Progress</option>
+                    <option value="everification">E-Verification</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="filled">Filled</option>
+                    <option value="unavailable">Un-Available</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
             <div className="p-6">
               {agentHistoryItrs.length === 0 ? (
                 <div className="text-center py-10 text-gray-500">
                   No ITRs found for this agent.
                 </div>
+              ) : filteredAgentHistoryItrs.length === 0 ? (
+                <div className="text-center py-10 text-gray-500">
+                  No matching records found.
+                </div>
               ) : (
-                // <div className="overflow-x-auto">
                 <div className="overflow-x-auto max-h-[500px] overflow-y-auto relative border border-gray-100 rounded-lg">
                   <table className="w-full text-sm text-left text-gray-500">
                     <thead className="text-xs text-gray-700 uppercase bg-gray-50 font-bold border-b sticky top-0 z-10 shadow-sm">
@@ -8634,9 +9018,11 @@ const Superadmin = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200">
-                      {agentHistoryItrs.map((itr) => (
-                        <tr key={itr.id} className="hover:bg-gray-50 transition-colors">
-                          <td className="px-6 py-4 font-bold text-gray-900">{itr.id}</td>
+                      {filteredAgentHistoryItrs
+                        .slice((currentPageAgentHistory - 1) * 10, currentPageAgentHistory * 10)
+                        .map((itr, index) => (
+                        <tr key={index} className="hover:bg-gray-50 transition-colors">
+                          <td className="px-6 py-4 font-bold text-gray-900">{(currentPageAgentHistory - 1) * 10 + index + 1}</td>
                           <td className="px-6 py-4 font-medium">{itr.customer_name || 'N/A'}</td>
                           <td className="px-6 py-4 text-xs font-mono">{itr.pan_number || 'N/A'}</td>
                           <td className="px-6 py-4">
@@ -8661,13 +9047,85 @@ const Superadmin = () => {
                       ))}
                     </tbody>
                   </table>
+
+                  {/* Pagination Controls */}
+                  {filteredAgentHistoryItrs.length > 10 && (
+                    <div className="px-4 py-4 flex items-center justify-between border-t border-gray-100 sm:px-6">
+                      <div className="flex-1 flex justify-between sm:hidden">
+                        <button
+                          onClick={() => setCurrentPageAgentHistory(prev => Math.max(prev - 1, 1))}
+                          disabled={currentPageAgentHistory === 1}
+                          className="relative inline-flex items-center px-4 py-2 border border-gray-200 text-xs font-bold rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all active:scale-95 shadow-sm"
+                        >
+                          <i className="fas fa-chevron-left mr-2"></i>
+                          Previous
+                        </button>
+                        <button
+                          onClick={() => setCurrentPageAgentHistory(prev => Math.min(prev + 1, Math.ceil(filteredAgentHistoryItrs.length / 10)))}
+                          disabled={currentPageAgentHistory === Math.ceil(filteredAgentHistoryItrs.length / 10)}
+                          className="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-200 text-xs font-bold rounded-xl text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all active:scale-95 shadow-sm"
+                        >
+                          Next
+                          <i className="fas fa-chevron-right ml-2"></i>
+                        </button>
+                      </div>
+                      <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+                        <div>
+                          <p className="text-xs text-gray-500 font-medium">
+                            Showing <span className="font-bold text-gray-900">{(currentPageAgentHistory - 1) * 10 + 1}</span> to <span className="font-bold text-gray-900">{Math.min(currentPageAgentHistory * 10, filteredAgentHistoryItrs.length)}</span> of{' '}
+                            <span className="font-bold text-gray-900">{filteredAgentHistoryItrs.length}</span> results
+                          </p>
+                        </div>
+                        <div>
+                          <nav className="relative z-0 inline-flex gap-1" aria-label="Pagination">
+                            <button
+                              onClick={() => setCurrentPageAgentHistory(prev => Math.max(prev - 1, 1))}
+                              disabled={currentPageAgentHistory === 1}
+                              className="relative inline-flex items-center px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-xs font-medium text-gray-500 hover:bg-gray-50 hover:border-indigo-300 hover:text-indigo-600 disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                            >
+                              <span className="sr-only">Previous</span>
+                              <i className="fas fa-chevron-left"></i>
+                            </button>
+
+                            {getPaginationRange(currentPageAgentHistory, Math.ceil(filteredAgentHistoryItrs.length / 10)).map((page, index) => (
+                              <button
+                                key={index}
+                                onClick={() => typeof page === 'number' && setCurrentPageAgentHistory(page)}
+                                className={`relative inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-300 min-w-[32px] justify-center ${currentPageAgentHistory === page
+                                  ? 'z-10 bg-indigo-600 text-white shadow-lg shadow-indigo-200 scale-110'
+                                  : page === '...'
+                                    ? 'text-gray-400 cursor-default'
+                                    : 'bg-white border border-gray-200 text-gray-600 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-600 shadow-sm active:scale-90'
+                                  }`}
+                              >
+                                {page}
+                              </button>
+                            ))}
+
+                            <button
+                              onClick={() => setCurrentPageAgentHistory(prev => Math.min(prev + 1, Math.ceil(filteredAgentHistoryItrs.length / 10)))}
+                              disabled={currentPageAgentHistory === Math.ceil(filteredAgentHistoryItrs.length / 10)}
+                              className="relative inline-flex items-center px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-xs font-medium text-gray-500 hover:bg-gray-50 hover:border-indigo-300 hover:text-indigo-600 disabled:opacity-40 disabled:hover:border-gray-200 disabled:hover:text-gray-500 transition-all active:scale-90 shadow-sm"
+                            >
+                              <span className="sr-only">Next</span>
+                              <i className="fas fa-chevron-right"></i>
+                            </button>
+                          </nav>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
             <div className="flex justify-end p-6 border-t bg-gray-50 rounded-b-xl gap-3">
               <button
-                onClick={() => setShowAgentHistoryModal(false)}
+                onClick={() => {
+                  setShowAgentHistoryModal(false);
+                  setAgentHistoryItrs([]);
+                  setCurrentPageAgentHistory(1);
+                }}
                 className="px-6 py-2 bg-white text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 font-bold text-sm transition-all"
               >
                 Close
@@ -9143,13 +9601,12 @@ const Superadmin = () => {
                         <i className="fas fa-file-pdf"></i> Doc
                       </button>
                       {selectedITR.Superadmin_doc1 && (
-                        <a
-                          href={selectedITR.Superadmin_doc1}
-                          download={`Filled_Document_${selectedITR.id}.pdf`}
+                        <button
+                          onClick={() => handleDownloadAllDocuments(selectedITR)}
                           className="px-3 py-1.5 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest shadow-sm flex items-center gap-1.5"
                         >
-                          <i className="fas fa-download"></i> Download
-                        </a>
+                          <i className="fas fa-download"></i> Download All
+                        </button>
                       )}
                     </div>
                   )}
@@ -9159,9 +9616,22 @@ const Superadmin = () => {
                         setSelectedForReject(selectedITR);
                         setIsRejectOpen(true);
                       }}
-                      className="px-3 py-1.5 bg-red-50 text-red-600 rounded-xl hover:bg-red-600 hover:text-white transition-all active:scale-95 text-[10px] font-black uppercase tracking-widest border border-red-100 flex items-center gap-1.5"
+                      disabled={isRejecting}
+                      className={`px-3 py-1.5 rounded-xl transition-all text-[10px] font-black uppercase tracking-widest border flex items-center gap-1.5 ${
+                        isRejecting
+                          ? 'bg-red-100 text-red-400 border-red-200 cursor-not-allowed'
+                          : 'bg-red-50 text-red-600 border-red-100 hover:bg-red-600 hover:text-white active:scale-95'
+                      }`}
                     >
-                      <i className="fas fa-ban"></i> Reject
+                      {isRejecting ? (
+                        <>
+                          <i className="fas fa-spinner fa-spin"></i> Rejecting...
+                        </>
+                      ) : (
+                        <>
+                          <i className="fas fa-ban"></i> Reject
+                        </>
+                      )}
                     </button>
                   )}
                 </div>
@@ -9385,10 +9855,10 @@ const Superadmin = () => {
                     Subadmin Documents
                   </h5>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {['Subadmin_doc1', 'Subadmin_doc2'].filter(field => selectedITR[field]).map((field, idx) => (
+                    {['Subadmin_doc1', 'Subadmin_doc2'].filter(field => selectedITR[field]).map((field) => (
                       <DocumentDisplay
                         key={field}
-                        label={`Subadmin Doc ${idx + 1}`}
+                        label={field === 'Subadmin_doc1' ? 'Tax-26-AS' : 'Form-16'}
                         fieldName={field}
                         url={selectedITR[field]}
                         itrId={selectedITR.id}
@@ -9562,9 +10032,9 @@ const Superadmin = () => {
                         try {
                           await updateITRstatusAndOtp(selectedITRForOtp.id, otpCheckForm.document);
                           // Refresh ITRs list
-                          const itrsData = await getITRs();
-                          setItrs(itrsData);
+                          await refreshSelectedITR();
                           setShowOtpCheckModal(false);
+                          setShowITRModal(false);
                           setSelectedITRForOtp(null);
                           setOtpCheckForm({ otpChecked: false, document: null });
                           alert('OTP check completed successfully');
@@ -9671,7 +10141,10 @@ const Superadmin = () => {
                 </div>
                 <button
                   onClick={() => setIsRejectOpen(false)}
-                  className="absolute top-6 right-6 text-white hover:text-red-100 transition-colors"
+                  disabled={isRejecting}
+                  className={`absolute top-6 right-6 text-white hover:text-red-100 transition-colors ${
+                    isRejecting ? 'opacity-50 cursor-not-allowed' : ''
+                  }`}
                 >
                   <i className="fas fa-times text-xl"></i>
                 </button>
@@ -9753,19 +10226,33 @@ const Superadmin = () => {
               <div className="px-8 py-6 bg-gray-50 flex gap-4">
                 <button
                   onClick={() => setIsRejectOpen(false)}
-                  className="flex-1 py-3 px-6 bg-white border-2 border-gray-200 text-gray-600 font-bold rounded-2xl hover:bg-gray-100 hover:border-gray-300 transition-all duration-300"
+                  disabled={isRejecting}
+                  className={`flex-1 py-3 px-6 bg-white border-2 border-gray-200 text-gray-600 font-bold rounded-2xl transition-all duration-300 ${
+                    isRejecting ? 'opacity-50 cursor-not-allowed' : 'hover:bg-gray-100 hover:border-gray-300'
+                  }`}
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleRejectITR}
-                  className={`flex-[1.5] py-3 px-6 font-bold rounded-2xl shadow-lg transition-all duration-300 flex items-center justify-center gap-2 ${rejectChecked && rejectReason && (rejectType === 'reason_only' || extraCharge)
-                    ? 'bg-red-500 text-white hover:bg-red-600 hover:shadow-red-200 transform hover:-translate-y-1'
-                    : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                    }`}
+                  disabled={isRejecting || !(rejectChecked && rejectReason && (rejectType === 'reason_only' || extraCharge))}
+                  className={`flex-[1.5] py-3 px-6 font-bold rounded-2xl shadow-lg transition-all duration-300 flex items-center justify-center gap-2 ${
+                    isRejecting
+                      ? 'bg-red-300 text-red-100 cursor-not-allowed'
+                      : rejectChecked && rejectReason && (rejectType === 'reason_only' || extraCharge)
+                      ? 'bg-red-500 text-white hover:bg-red-600 hover:shadow-red-200 transform hover:-translate-y-1'
+                      : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                  }`}
                 >
-                  <i className="fas fa-ban"></i>
-                  Reject Now
+                  {isRejecting ? (
+                    <>
+                      <i className="fas fa-spinner fa-spin"></i> Rejecting...
+                    </>
+                  ) : (
+                    <>
+                      <i className="fas fa-ban"></i> Reject Now
+                    </>
+                  )}
                 </button>
               </div>
             </div>

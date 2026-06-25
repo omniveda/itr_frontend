@@ -1346,7 +1346,7 @@ export default function ITRHistory() {
                   return (
                     <div key={key} className="space-y-2">
                       <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider ml-1">
-                        {key.replace(/_/g, ' ')} <span className="text-red-500">*</span>
+                        {key.replace(/_/g, ' ')} 
                       </label>
                       {inputElement}
                       {errors[key] && <p className="text-red-500 text-[10px] mt-1 ml-1 font-bold">{errors[key]}</p>}
@@ -1449,8 +1449,8 @@ export default function ITRHistory() {
                       { key: 'Ca_doc1', label: 'CA_Doc1' },
                       { key: 'Ca_doc2', label: 'CA_Doc2' },
                       { key: 'Ca_doc3', label: 'CA_Doc3' },
-                      { key: 'Subadmin_doc1', label: 'Subadmin_Doc1' },
-                      { key: 'Subadmin_doc2', label: 'Subadmin_Doc2' },
+                      { key: 'Subadmin_doc1', label: 'Tax-26-AS' },
+                      { key: 'Subadmin_doc2', label: 'Form-16' },
                       { key: 'Superadmin_doc1', label: 'Superadmin_Doc1' },
                     ].filter(d => selectedItrForDocs[d.key]);
 

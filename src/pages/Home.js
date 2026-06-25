@@ -27,6 +27,7 @@ export default function Home() {
     const location = useLocation();
     const activeView = location.pathname === '/' ? 'dashboard' : location.pathname === '/itr-application' ? 'itr' : location.pathname === '/customer' ? 'customer' : location.pathname === '/wallet' ? 'wallet' : 'dashboard';
     const [view, setView] = useState('customers');
+    const [isSaving, setIsSaving] = useState(false);
     const [selectedCustomers, setSelectedCustomers] = useState([]);
     const [selectedAsstYear, setSelectedAsstYear] = useState('2026-27');
     const [customerAsstYears, setCustomerAsstYears] = useState({});
@@ -42,7 +43,7 @@ export default function Home() {
         itrs,
         setCustomers,
         setItrs,
-        walletBalance,
+        walletBalance,  
         setWalletBalance,
         customerPaymentStatuses,
         setCustomerPaymentStatuses,
@@ -140,11 +141,14 @@ export default function Home() {
 
     const handleEditSubmit = async (e) => {
         e.preventDefault();
+        setIsSaving(true);
         try {
             await updateCustomerData(editFormData.id, editFormData);
             closeEditModal();
+            setIsSaving(false);
             alert('Customer updated successfully!');
         } catch (error) {
+            setIsSaving(false);
             console.error("Error updating customer:", error);
         }
     };
@@ -366,6 +370,7 @@ export default function Home() {
                     setPreviewFile={setPreviewFile}
                     setPreviewType={setPreviewType}
                     setShowModal={setShowModal}
+                    isSaving={isSaving}
                 />
 
                 <EditItrModal

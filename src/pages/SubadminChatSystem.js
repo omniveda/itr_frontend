@@ -2,6 +2,7 @@ import io from 'socket.io-client';
 import API from '../api/axios';
 import { useState, useEffect, useRef, useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
+import { playSendSound, playReceiveSound } from '../utils/audio';
 
 const getRoleStyles = (role) => {
   const r = (role || '').toUpperCase();
@@ -55,10 +56,27 @@ export default function SubadminChatSystem({ isNested = false }) {
   // For agent/CA lists
 
   const [rooms, setRooms] = useState([]);
+  const [unreadCounts, setUnreadCounts] = useState({});
   const [roomMembers, setRoomMembers] = useState([]);
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [messages, setMessages] = useState([]);
+
+  useEffect(() => {
+    if (selectedRoom) {
+      setUnreadCounts(prev => ({
+        ...prev,
+        [selectedRoom.id]: 0
+      }));
+      localStorage.setItem(`chat_room_viewed_${selectedRoom.id}`, new Date().toISOString());
+      sessionStorage.setItem('active_chat_room_id', selectedRoom.id);
+    } else {
+      sessionStorage.removeItem('active_chat_room_id');
+    }
+    return () => {
+      sessionStorage.removeItem('active_chat_room_id');
+    };
+  }, [selectedRoom?.id]);
   const [newRoomName, setNewRoomName] = useState('');
   const [newMessage, setNewMessage] = useState('');
   // Add member state
@@ -71,6 +89,7 @@ export default function SubadminChatSystem({ isNested = false }) {
   const [addMemberSuccess, setAddMemberSuccess] = useState('');
   const socketRef = useRef(null);
   const selectedRoomRef = useRef(selectedRoom);
+  const processedMessagesRef = useRef(new Set());
   const messageEndRef = useRef(null);
   const [agents, setAgents] = useState([]);
   const [cas, setCAs] = useState([]);
@@ -177,13 +196,72 @@ export default function SubadminChatSystem({ isNested = false }) {
     });
 
     socket.on('room_message', (msg) => {
-      if (selectedRoomRef.current && msg.room_id === selectedRoomRef.current.id) {
-        setMessages(prev => [...prev, msg]);
+      if (processedMessagesRef.current.has(msg.id)) return;
+      processedMessagesRef.current.add(msg.id);
+      if (processedMessagesRef.current.size > 100) {
+        const firstVal = processedMessagesRef.current.values().next().value;
+        processedMessagesRef.current.delete(firstVal);
       }
+
+      const localUser = JSON.parse(localStorage.getItem('user'));
+      const isSubadmin = localUser && (localUser.issubadmin === true || localUser.issubadmin === 'subadmin' || localUser.issubadmin === 'true' || localUser.issubadmin === 1);
+      const isSuperadmin = localUser && localUser.issuperadmin;
+      const myRole = isSuperadmin ? 'Superadmin' : isSubadmin ? 'Subadmin' : 'Agent';
+      const isMe = msg.sender_id === localUser?.id && (msg.sender_role || '').toLowerCase() === myRole.toLowerCase();
+
+      if (selectedRoomRef.current && msg.room_id === selectedRoomRef.current.id) {
+        setMessages(prev => {
+          if (prev.find(m => m.id === msg.id)) return prev;
+          return [...prev, msg];
+        });
+        localStorage.setItem(`chat_room_viewed_${msg.room_id}`, new Date().toISOString());
+        if (!isMe) {
+          playReceiveSound();
+        }
+      } else {
+        if (!isMe) {
+          playReceiveSound();
+          setUnreadCounts(prev => ({
+            ...prev,
+            [msg.room_id]: (prev[msg.room_id] || 0) + 1
+          }));
+        }
+      }
+
+      // Update room list in real-time
+      setRooms(prevRooms => {
+        return prevRooms.map(r => {
+          if (r.id === msg.room_id) {
+            return {
+              ...r,
+              last_message: msg.message,
+              last_message_time: msg.timestamp
+            };
+          }
+          return r;
+        });
+      });
     });
 
     // fetch rooms
-    API.get('/chat/rooms').then(res => setRooms(res.data)).catch(err => console.error(err));
+    API.get('/chat/rooms')
+      .then(res => {
+        const roomsData = res.data || [];
+        setRooms(roomsData);
+        
+        // Initialize unread counts based on last viewed timestamp
+        const initialUnreads = {};
+        roomsData.forEach(room => {
+          if (room.last_message) {
+            const lastViewed = localStorage.getItem(`chat_room_viewed_${room.id}`);
+            if (!lastViewed || new Date(room.last_message_time) > new Date(lastViewed)) {
+              initialUnreads[room.id] = 1;
+            }
+          }
+        });
+        setUnreadCounts(initialUnreads);
+      })
+      .catch(err => console.error(err));
 
     return () => {
       socket.disconnect();
@@ -235,6 +313,11 @@ export default function SubadminChatSystem({ isNested = false }) {
 
   const selectRoom = async (room) => {
     setSelectedRoom(room);
+    setUnreadCounts(prev => ({
+      ...prev,
+      [room.id]: 0
+    }));
+    localStorage.setItem(`chat_room_viewed_${room.id}`, new Date().toISOString());
     try {
       const res = await API.get(`/chat/rooms/${room.id}/messages`);
       setMessages(res.data || []);
@@ -247,9 +330,23 @@ export default function SubadminChatSystem({ isNested = false }) {
     }
   };
 
+  useEffect(() => {
+    if (rooms.length > 0) {
+      const autoSelectId = sessionStorage.getItem('auto_select_chat_room_id');
+      if (autoSelectId) {
+        const roomToSelect = rooms.find(r => String(r.id) === String(autoSelectId));
+        if (roomToSelect) {
+          selectRoom(roomToSelect);
+        }
+        sessionStorage.removeItem('auto_select_chat_room_id');
+      }
+    }
+  }, [rooms]);
+
   const sendMessage = async () => {
     if (!selectedRoom || !newMessage) return;
     try {
+      playSendSound();
       await API.post(`/chat/rooms/${selectedRoom.id}/messages`, { message: newMessage });
       // rely on server emit to add message locally
       setNewMessage('');
@@ -333,31 +430,43 @@ export default function SubadminChatSystem({ isNested = false }) {
                   selectRoom(room);
                 }}
               >
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 min-w-0 flex-1">
                   <div className={`w-10 h-10 rounded-2xl flex items-center justify-center transition-all ${selectedRoom?.id === room.id ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-400 group-hover:bg-purple-100 group-hover:text-purple-600'
                     }`}>
                     <i className="fas fa-hashtag text-sm"></i>
                   </div>
-                  <div>
-                    <div className={`text-xs font-bold transition-all ${selectedRoom?.id === room.id ? 'text-purple-900' : 'text-gray-700'}`}>
+                  <div className="min-w-0 flex-1">
+                    <div className={`text-xs font-bold transition-all truncate ${selectedRoom?.id === room.id ? 'text-purple-900' : 'text-gray-700'}`}>
                       {room.name}
                     </div>
-                    <div className={`text-[9px] font-bold uppercase tracking-wider ${room.is_active ? 'text-green-500' : 'text-gray-400'}`}>
-                      {room.is_active ? 'Online' : 'Disabled'}
+                    <div className="text-[10px] text-gray-500 truncate max-w-[150px]">
+                      {room.last_message ? (
+                        <span className="font-medium text-gray-600">{room.last_message}</span>
+                      ) : (
+                        <span className={`font-bold uppercase tracking-wider ${room.is_active ? 'text-green-500' : 'text-gray-400'}`}>
+                          {room.is_active ? 'Online' : 'Disabled'}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
 
-                <div className="relative">
-                  <button
-                    className="room-menu-btn w-8 h-8 flex items-center justify-center text-gray-300 hover:text-gray-600 hover:bg-gray-100 rounded-xl transition-all"
-                    onClick={e => {
-                      e.stopPropagation();
-                      setOpenMenuRoomId(openMenuRoomId === room.id ? null : room.id);
-                    }}
-                  >
-                    <i className="fas fa-ellipsis-v text-xs"></i>
-                  </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {unreadCounts[room.id] > 0 && (
+                    <span className="bg-red-500 text-white text-[9px] font-bold rounded-full px-1.5 py-0.5 min-w-[16px] text-center shadow-sm">
+                      {unreadCounts[room.id]}
+                    </span>
+                  )}
+                  <div className="relative">
+                    <button
+                      className="room-menu-btn w-8 h-8 flex items-center justify-center text-gray-300 hover:text-gray-600 hover:bg-gray-100 rounded-xl transition-all"
+                      onClick={e => {
+                        e.stopPropagation();
+                        setOpenMenuRoomId(openMenuRoomId === room.id ? null : room.id);
+                      }}
+                    >
+                      <i className="fas fa-ellipsis-v text-xs"></i>
+                    </button>
                   {openMenuRoomId === room.id && (
                     <div className="room-menu-dropdown absolute right-0 z-[101] bg-white border border-gray-100 rounded-2xl shadow-2xl p-2 w-48 mt-2 animate-in zoom-in-95 duration-200">
                       <button
@@ -422,7 +531,8 @@ export default function SubadminChatSystem({ isNested = false }) {
                   )}
                 </div>
               </div>
-            ))}
+            </div>
+          ))}
           </div>
 
           {/* Members Subsection */}

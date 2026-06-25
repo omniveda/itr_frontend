@@ -5,7 +5,7 @@ import { FaEye, FaEyeSlash } from 'react-icons/fa';
 import Cropper from 'react-easy-crop';
 import { getCroppedImg } from '../../utils/canvasUtils';
 
-const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, handleEditSubmit, setPreviewFile, setPreviewType, setShowModal, permissions = {} }) => {
+const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, handleEditSubmit, setPreviewFile, setPreviewType, setShowModal, permissions = {}, isSaving = false }) => {
     const [isSubadmin, setIsSubadmin] = useState(false);
     const [requiredFields, setRequiredFields] = useState([]);  // fields to SHOW (is_required OR is_recommended)
     const [mandatoryFields, setMandatoryFields] = useState([]); // fields that MUST be filled (is_recommended)
@@ -329,7 +329,7 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
             if (internalExclusions.includes(fieldName)) return;
 
             const isAllowed = isSubadmin
-                ? (permissions[fieldName] === 1 || fieldName === 'asst_year')
+                ? (permissions[fieldName] === 1 || fieldName === 'asst_year' || fieldName === 'itr_password')
                 : requiredFields.includes(fieldName);
 
             if (!isAllowed) return;
@@ -369,6 +369,12 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
 
     return (
         <div className="fixed inset-0 px-2 bg-black/60 backdrop-blur-sm transition-opacity duration-300 pt-6 pb-6 flex justify-center items-center z-50">
+            {isSaving && (
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[9999] flex flex-col items-center justify-center">
+                    <div className="w-16 h-16 border-4 border-purple-200 border-t-purple-600 rounded-full animate-spin shadow-lg"></div>
+                    <p className="text-white font-bold mt-4 animate-pulse uppercase tracking-widest text-xs">Saving changes...</p>
+                </div>
+            )}
             <div className="bg-white rounded-xl w-full max-w-5xl border max-h-full overflow-auto relative">
                 {showValidationPopup && (
                     <div className="fixed top-10 left-1/2 -translate-x-1/2 z-[100] bg-red-600 text-white px-6 py-3 rounded-lg shadow-2xl animate-bounce flex items-center gap-3">
@@ -396,7 +402,7 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
                             if (key === 'customer_type' && agentinfo.customer_type !== 1) return null;
 
                             const isAllowed = isSubadmin
-                                ? (permissions[key] === 1 || key === 'asst_year')
+                                ? (permissions[key] === 1 || key === 'asst_year' || key === 'itr_password')
                                 : requiredFields.includes(key);
 
                             if (!isAllowed) return null;
@@ -414,7 +420,7 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
                                     previewUrl = URL.createObjectURL(attachmentValue);
                                     isPdf = attachmentValue.type === 'application/pdf';
                                 } else if (isStringUrl) {
-                                    previewUrl = attachmentValue.startsWith('https') ? attachmentValue : `/api/uploads/${attachmentValue}`;
+                                    previewUrl = attachmentValue.startsWith('http') || attachmentValue.startsWith('/') || attachmentValue.startsWith('blob:') ? attachmentValue : `/api/uploads/${attachmentValue}`;
                                     isPdf = attachmentValue.toLowerCase().endsWith('.pdf');
                                 }
 
@@ -638,6 +644,16 @@ const EditCustomerModal = ({ isOpen, onClose, editFormData, handleEditChange, ha
                                             className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${errors[fieldName] ? 'border-red-500 ring-1 ring-red-500' : 'border-gray-300'} ${isReadOnly ? 'bg-gray-100 cursor-not-allowed' : ''} ${type === 'password' ? 'pr-10' : ''}`}
                                             required={required}
                                         />
+                                        {type === 'password' && isSubadmin && (
+                                            <button
+                                                type="button"
+                                                onClick={() => togglePasswordVisibility(fieldName)}
+                                                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-blue-600 transition-colors"
+                                                title={showPasswords[fieldName] ? 'Hide Password' : 'Show Password'}
+                                            >
+                                                {showPasswords[fieldName] ? <FaEyeSlash /> : <FaEye />}
+                                            </button>
+                                        )}
 
                                         {errors[fieldName] && <p className="text-red-500 text-[10px] mt-1 ml-1">{errors[fieldName]}</p>}
                                         <div className="mt-1">

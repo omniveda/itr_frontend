@@ -7,6 +7,7 @@ const MAX_TOTAL_BALANCE = 50000;
 export default function RechargeModal({ isOpen, onClose, agent, onRechargeSuccess }) {
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
+  const [addToDue, setAddToDue] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -30,7 +31,7 @@ export default function RechargeModal({ isOpen, onClose, agent, onRechargeSucces
       setError('');
 
       const agentId = agent.agent_id || agent.id;
-      const result = await rechargeAgentWallet(agentId, numAmount, description);
+      const result = await rechargeAgentWallet(agentId, numAmount, description, addToDue);
 
       onRechargeSuccess(result);
       resetForm();
@@ -45,6 +46,7 @@ export default function RechargeModal({ isOpen, onClose, agent, onRechargeSucces
   const resetForm = () => {
     setAmount('');
     setDescription('');
+    setAddToDue(false);
     setError('');
   };
 
@@ -120,6 +122,21 @@ export default function RechargeModal({ isOpen, onClose, agent, onRechargeSucces
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-600"
               disabled={loading}
             />
+          </div>
+
+          {/* Add to Due Checkbox */}
+          <div className="flex items-center gap-2 mt-2">
+            <input
+              type="checkbox"
+              id="addToDue"
+              checked={addToDue}
+              onChange={(e) => setAddToDue(e.target.checked)}
+              className="h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded cursor-pointer"
+              disabled={loading}
+            />
+            <label htmlFor="addToDue" className="text-sm font-medium text-gray-700 select-none cursor-pointer">
+              Add to Due Amount
+            </label>
           </div>
 
           {/* Error Message */}

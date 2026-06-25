@@ -44,9 +44,9 @@ export const payForITR = async (itrId, amount) => {
 // ===== SUPERADMIN WALLET APIs =====
 
 // Recharge an agent's wallet
-export const rechargeAgentWallet = async (agentId, amount, description = '') => {
+export const rechargeAgentWallet = async (agentId, amount, description = '', addToDue = false) => {
   try {
-    const response = await API.post('wallet/superadmin/recharge', { agentId, amount, description });
+    const response = await API.post('wallet/superadmin/recharge', { agentId, amount, description, addToDue });
     return response.data;
   } catch (error) {
     throw error.response?.data?.message || 'Failed to recharge wallet';

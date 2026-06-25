@@ -190,9 +190,14 @@ export default function Ca() {
   }, [filteredRejectedData]);
 
   const handlePreview = (attachmentUrl) => {
-    const fileName = attachmentUrl.split('/').pop();
+    if (!attachmentUrl) return;
+    const isString = typeof attachmentUrl === 'string';
+    const isFull = isString && (attachmentUrl.startsWith('http') || attachmentUrl.startsWith('/') || attachmentUrl.startsWith('blob:'));
+    const previewPath = isFull ? attachmentUrl : `/api/uploads/${attachmentUrl}`;
+    const cleanUrl = isString ? attachmentUrl.split('?')[0] : '';
+    const fileName = cleanUrl.split('/').pop();
     const fileType = fileName.split('.').pop().toLowerCase();
-    setPreviewFile(fileName);
+    setPreviewFile(previewPath);
     setPreviewType(fileType === 'pdf' ? 'pdf' : 'image');
     setIsPreviewOpen(true);
   };
@@ -942,18 +947,24 @@ export default function Ca() {
                       <i className="fas fa-key text-red-600"></i> Login Credentials
                     </h4>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">User ID</span>
-                        <div className="font-mono text-gray-800 truncate" title={selectedCustomer.customer_user_id}>{selectedCustomer.customer_user_id || 'N/A'}</div>
-                      </div>
-                      {/* <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Password</span>
-                        <div className="font-mono text-gray-800 truncate" title={selectedCustomer.customer_password}>{selectedCustomer.customer_password || 'N/A'}</div>
-                      </div> */}
-                      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
-                        <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">ITR Password</span>
-                        <div className="font-mono text-gray-800 truncate" title={selectedCustomer.customer_itr_password}>{selectedCustomer.customer_itr_password || 'N/A'}</div>
-                      </div>
+                      {selectedCustomer.customer_user_id !== undefined && (
+                        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                          <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">User ID</span>
+                          <div className="font-mono text-gray-800 truncate" title={selectedCustomer.customer_user_id}>{selectedCustomer.customer_user_id || 'N/A'}</div>
+                        </div>
+                      )}
+                      {selectedCustomer.customer_password !== undefined && (
+                        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                          <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Password</span>
+                          <div className="font-mono text-gray-800 truncate" title={selectedCustomer.customer_password}>{selectedCustomer.customer_password || 'N/A'}</div>
+                        </div>
+                      )}
+                      {selectedCustomer.customer_itr_password !== undefined && (
+                        <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                          <span className="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">ITR Password</span>
+                          <div className="font-mono text-gray-800 truncate" title={selectedCustomer.customer_itr_password}>{selectedCustomer.customer_itr_password || 'N/A'}</div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -971,14 +982,14 @@ export default function Ca() {
                           {selectedCustomer.customer_comment_box ? `"${selectedCustomer.customer_comment_box}"` : 'No instruction left by customer.'}
                         </div>
                       </div>
-                      {/* <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100">
+                      <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100">
                         <span className="block text-xs font-semibold text-blue-600 uppercase tracking-wider mb-2 flex items-center gap-1">
                           <i className="fas fa-user-shield text-[10px]"></i> Admin/Subadmin Note
                         </span>
                         <div className="text-gray-700 italic min-h-[40px]">
                           {selectedCustomer.Comment ? `"${selectedCustomer.Comment}"` : 'No internal comments available.'}
                         </div>
-                      </div> */}
+                      </div>
                     </div>
                   </div>
 
@@ -999,8 +1010,8 @@ export default function Ca() {
                             { label: 'Attachment 3', file: selectedCustomer.customer_attachment_3 },
                             { label: 'Attachment 4', file: selectedCustomer.customer_attachment_4 },
                             { label: 'Attachment 5', file: selectedCustomer.customer_attachment_5 },
-                            { label: 'Subadmin Doc 1', file: selectedCustomer.Subadmin_doc1 },
-                            { label: 'Subadmin Doc 2', file: selectedCustomer.Subadmin_doc2 },
+                            { label: 'Tax-26-AS', file: selectedCustomer.Subadmin_doc1 },
+                            { label: 'Form-16', file: selectedCustomer.Subadmin_doc2 },
                           ].map((doc, idx) => (
                             doc.file && (
                               <button

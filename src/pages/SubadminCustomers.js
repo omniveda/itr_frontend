@@ -17,6 +17,7 @@ export default function SubadminCustomers() {
   const [permissions, setPermissions] = useState({});
   const [flowPermissions, setFlowPermissions] = useState({});
   const [loading, setLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState(null);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
@@ -383,6 +384,7 @@ export default function SubadminCustomers() {
     if (!result.isConfirmed) {
       return;
     }
+    setIsSaving(true);
     try {
       // Call the update customer API for subadmin using itr_id (snapshot update)
       // The API function updateCustomerBySubadmin handles FormData if files are present.
@@ -392,6 +394,7 @@ export default function SubadminCustomers() {
       const result = await getCustomersITR();
       setData(result.data);
       setIsEditModalOpen(false);
+      setIsSaving(false);
       Swal.fire({
         icon: 'success',
         title: 'Updated!',
@@ -399,6 +402,7 @@ export default function SubadminCustomers() {
         confirmButtonColor: '#7A306D'
       });
     } catch (error) {
+      setIsSaving(false);
       console.error('Error updating customer:', error);
       Swal.fire({
         icon: 'error',
@@ -1112,6 +1116,7 @@ export default function SubadminCustomers() {
               setPreviewType={setPreviewType}
               setShowModal={setShowModal}
               permissions={permissions}
+              isSaving={isSaving}
             />
           )
         }

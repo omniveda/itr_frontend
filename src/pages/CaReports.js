@@ -16,6 +16,7 @@ export default function CaReports() {
     const [fromDate, setFromDate] = useState('');
     const [toDate, setToDate] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
+    const [ayFilter, setAyFilter] = useState('');
 
     const getPaginationRange = (current, total) => {
         const delta = 2;
@@ -114,10 +115,16 @@ export default function CaReports() {
         setFromDate('');
         setToDate('');
         setStatusFilter('');
+        setAyFilter('');
         setSearchTerm('');
         setLocalSearchTerm('');
         setCurrentPage(1);
     };
+
+    const uniqueAYs = useMemo(() => {
+        const ays = allWork.map(item => item.ay).filter(Boolean);
+        return Array.from(new Set(ays)).sort();
+    }, [allWork]);
 
     const filteredWork = useMemo(() => {
         let list = allWork || [];
@@ -125,6 +132,11 @@ export default function CaReports() {
         // Apply Status Filter
         if (statusFilter) {
             list = list.filter(item => item.status?.toLowerCase() === statusFilter.toLowerCase());
+        }
+
+        // Apply Assessment Year Filter
+        if (ayFilter) {
+            list = list.filter(item => item.ay?.toString() === ayFilter.toString());
         }
 
         // Apply Date Filter
@@ -150,7 +162,7 @@ export default function CaReports() {
         }
 
         return list;
-    }, [allWork, searchTerm, fromDate, toDate, statusFilter]);
+    }, [allWork, searchTerm, fromDate, toDate, statusFilter, ayFilter]);
 
     const stats = useMemo(() => {
         return {
@@ -256,19 +268,19 @@ export default function CaReports() {
 
                             <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
                                 <div className="flex items-center gap-2">
-                                    <span className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">From</span>
+                                    <span className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">From</span>
                                     <input
                                         type="date"
-                                        className="px-2 py-1.5 bg-white border border-purple-100 rounded-lg text-[11px] font-bold text-gray-700 focus:outline-none focus:ring-4 focus:ring-purple-500/10 focus:border-[#7A306D] transition-all"
+                                        className="px-3 py-2 bg-white border border-purple-100 rounded-lg text-[13px] font-bold text-gray-700 focus:outline-none focus:ring-4 focus:ring-purple-500/10 focus:border-[#7A306D] transition-all"
                                         value={fromDate}
                                         onChange={(e) => { setFromDate(e.target.value); setCurrentPage(1); }}
                                     />
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    <span className="text-[9px] font-black text-gray-400 uppercase tracking-widest">To</span>
+                                    <span className="text-[11px] font-black text-gray-400 uppercase tracking-widest">To</span>
                                     <input
                                         type="date"
-                                        className="px-2 py-1.5 bg-white border border-purple-100 rounded-lg text-[11px] font-bold text-gray-700 focus:outline-none focus:ring-4 focus:ring-purple-500/10 focus:border-[#7A306D] transition-all"
+                                        className="px-3 py-2 bg-white border border-purple-100 rounded-lg text-[13px] font-bold text-gray-700 focus:outline-none focus:ring-4 focus:ring-purple-500/10 focus:border-[#7A306D] transition-all"
                                         value={toDate}
                                         min={fromDate}
                                         onChange={(e) => { setToDate(e.target.value); setCurrentPage(1); }}
@@ -276,7 +288,7 @@ export default function CaReports() {
                                 </div>
 
                                 <select
-                                    className="px-3 py-1.5 bg-white border border-purple-100 rounded-lg text-[11px] font-bold text-gray-700 focus:outline-none focus:ring-4 focus:ring-purple-500/10 focus:border-[#7A306D] transition-all cursor-pointer"
+                                    className="px-3.5 py-2 bg-white border border-purple-100 rounded-lg text-[13px] font-bold text-gray-700 focus:outline-none focus:ring-4 focus:ring-purple-500/10 focus:border-[#7A306D] transition-all cursor-pointer"
                                     value={statusFilter}
                                     onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
                                 >
@@ -287,12 +299,23 @@ export default function CaReports() {
                                     <option value="Rejected">Rejected</option>
                                 </select>
 
-                                {(fromDate || toDate || statusFilter || searchTerm) && (
+                                <select
+                                    className="px-3.5 py-2 bg-white border border-purple-100 rounded-lg text-[13px] font-bold text-gray-700 focus:outline-none focus:ring-4 focus:ring-purple-500/10 focus:border-[#7A306D] transition-all cursor-pointer"
+                                    value={ayFilter}
+                                    onChange={(e) => { setAyFilter(e.target.value); setCurrentPage(1); }}
+                                >
+                                    <option value="">All AY</option>
+                                    {uniqueAYs.map(ay => (
+                                        <option key={ay} value={ay}>{ay}</option>
+                                    ))}
+                                </select>
+
+                                {(fromDate || toDate || statusFilter || ayFilter || searchTerm) && (
                                     <button
                                         onClick={resetFilters}
-                                        className="px-2 py-1.5 text-rose-500 hover:text-rose-600 font-bold text-[10px] uppercase tracking-widest flex items-center gap-1 transition-colors"
+                                        className="px-2 py-1.5 text-rose-500 hover:text-rose-600 font-bold text-[11px] uppercase tracking-widest flex items-center gap-1 transition-colors"
                                     >
-                                        <i className="fas fa-undo-alt text-[9px]"></i>
+                                        <i className="fas fa-undo-alt text-[10px]"></i>
                                         Reset
                                     </button>
                                 )}
@@ -305,7 +328,7 @@ export default function CaReports() {
                                 <input
                                     type="text"
                                     placeholder="Search..."
-                                    className="w-full pl-10 pr-10 py-2 bg-white border border-purple-100 rounded-xl text-[11px] font-bold text-gray-700 focus:outline-none focus:ring-4 focus:ring-purple-500/10 focus:border-[#7A306D] transition-all shadow-sm"
+                                    className="w-full pl-10 pr-10 py-2 bg-white border border-purple-100 rounded-xl text-[13px] font-bold text-gray-700 focus:outline-none focus:ring-4 focus:ring-purple-500/10 focus:border-[#7A306D] transition-all shadow-sm"
                                     value={localSearchTerm}
                                     onChange={(e) => setLocalSearchTerm(e.target.value)}
                                     onKeyDown={(e) => {
@@ -333,7 +356,7 @@ export default function CaReports() {
                                     setSearchTerm(localSearchTerm);
                                     setCurrentPage(1);
                                 }}
-                                className="bg-[#7A306D] hover:bg-purple-800 text-white px-4 py-2 rounded-xl text-[10px] font-bold shadow-md transition-all active:scale-95"
+                                className="bg-[#7A306D] hover:bg-purple-800 text-white px-5 py-2 rounded-xl text-[12px] font-bold shadow-md transition-all active:scale-95"
                             >
                                 SEARCH
                             </button>

@@ -181,12 +181,12 @@ const ItrManagementView = ({
         doc.setTextColor(100);
 
         // Table
-        const tableColumn = ["ID", "Name", "Mobile", "PAN Number"];
+        const tableColumn = ["No", "Name", "Mobile", "PAN Number"];
         const tableRows = [];
 
-        dueCustomers.forEach(customer => {
+        dueCustomers.forEach((customer, index) => {
             const customerData = [
-                customer.id,
+                index + 1,
                 customer.name,
                 customer.mobile_no || "N/A",
                 customer.pan_number || "N/A",
@@ -236,7 +236,7 @@ const ItrManagementView = ({
                                 }`}
                         >
                             <div className="text-white text-sm">Renewal ({renewalCount})</div>
-                            <div onClick={handleDownloadDueCustomers} className="bg-green-500 hover:bg-green-600 px-2 py-1 rounded text-xs text-white transition-colors"><FaFileDownload /></div>
+                            <div onClick={handleDownloadDueCustomers} className="bg-red-500 hover:bg-red-600 px-2 border-2 border-white py-1 rounded text-xs text-white transition-colors hover:scale-110 cursor-pointer"><FaFileDownload /></div>
                         </div>
                         <div
                             onClick={() => {

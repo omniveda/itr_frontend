@@ -12,6 +12,7 @@ import { IoMdNotifications, IoIosArrowBack, IoMdSend, IoMdMenu, IoIosArrowDropdo
 import { CiLogout } from "react-icons/ci";
 import { getChatRooms, getChatMessages, sendChatMessage } from '../api/chat';
 import API from '../api/axios';
+import { playSendSound, playReceiveSound } from '../utils/audio';
 import { IoIosArrowForward } from "react-icons/io";
 import io from 'socket.io-client';
 import Cropper from 'react-easy-crop';
@@ -114,12 +115,41 @@ const Navbar = () => {
   const [walletTransaction, setWalletTransaction] = useState([]);
   const [showChatDropdown, setShowChatDropdown] = useState(false);
   const [chatRooms, setChatRooms] = useState([]);
-  const [chatRoomCount, setChatRoomCount] = useState(0);
+  const [unreadCounts, setUnreadCounts] = useState({});
   const [isLoadingChat, setIsLoadingChat] = useState(false);
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [messages, setMessages] = useState([]);
   const [newMessageInput, setNewMessageInput] = useState("");
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
+
+  const totalUnreadCount = useMemo(() => {
+    return Object.values(unreadCounts).reduce((sum, count) => sum + count, 0);
+  }, [unreadCounts]);
+
+  const [notification, setNotification] = useState(null);
+  const notificationTimerRef = useRef(null);
+  const chatRoomsRef = useRef(chatRooms);
+  const processedMessagesRef = useRef(new Set());
+
+  useEffect(() => {
+    chatRoomsRef.current = chatRooms;
+  }, [chatRooms]);
+
+  useEffect(() => {
+    if (selectedRoom) {
+      setUnreadCounts(prev => ({
+        ...prev,
+        [selectedRoom.id]: 0
+      }));
+      localStorage.setItem(`chat_room_viewed_${selectedRoom.id}`, new Date().toISOString());
+      sessionStorage.setItem('active_chat_room_id', selectedRoom.id);
+    } else {
+      sessionStorage.removeItem('active_chat_room_id');
+    }
+    return () => {
+      sessionStorage.removeItem('active_chat_room_id');
+    };
+  }, [selectedRoom?.id]);
   const chatContainerRef = useRef(null);
   const socketRef = useRef(null);
   const selectedRoomRef = useRef(null);
@@ -167,6 +197,12 @@ const Navbar = () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [showCropper]);
+
+  useEffect(() => {
+    if (!showChatDropdown) {
+      setSelectedRoom(null);
+    }
+  }, [showChatDropdown]);
 
   useEffect(() => {
     selectedRoomRef.current = selectedRoom;
@@ -342,6 +378,50 @@ const Navbar = () => {
     }
   };
 
+  const handleToastMouseEnter = () => {
+    if (notificationTimerRef.current) {
+      clearTimeout(notificationTimerRef.current);
+    }
+    setNotification(prev => prev ? { ...prev, isHovered: true } : null);
+    
+    // Set 3 minute timer (180,000 ms)
+    notificationTimerRef.current = setTimeout(() => {
+      setNotification(null);
+    }, 180000);
+  };
+
+  const handleNotificationClick = () => {
+    if (!notification) return;
+    if (notificationTimerRef.current) {
+      clearTimeout(notificationTimerRef.current);
+    }
+    const roomId = notification.room_id;
+    setNotification(null);
+
+    const isSubadmin = user && (user.issubadmin === true || user.issubadmin === 'subadmin' || user.issubadmin === 'true' || user.issubadmin === 1);
+    const isSuperadmin = user && user.issuperadmin;
+
+    if (isSuperadmin) {
+      navigate('/superadmin/chat-rooms');
+      sessionStorage.setItem('auto_select_chat_room_id', roomId);
+    } else if (isSubadmin) {
+      navigate('/subadmin/settings');
+      sessionStorage.setItem('auto_select_chat_room_id', roomId);
+    } else {
+      // Open the dropdown and select the room
+      setShowChatDropdown(true);
+      const room = chatRoomsRef.current.find(r => r.id === roomId);
+      if (room) {
+        setSelectedRoom(room);
+        setIsLoadingMessages(true);
+        getChatMessages(room.id)
+          .then(msgs => setMessages(msgs))
+          .catch(err => console.error(err))
+          .finally(() => setIsLoadingMessages(false));
+      }
+    }
+  };
+
   const handlePhotoChange = (e) => {
     const file = e.target.files[0];
     if (file) {
@@ -424,13 +504,91 @@ const Navbar = () => {
         console.log('Navbar Socket connected:', socket.id);
       });
       socket.on('room_message', (msg) => {
-        if (selectedRoomRef.current && msg.room_id === selectedRoomRef.current.id) {
+        if (processedMessagesRef.current.has(msg.id)) return;
+        processedMessagesRef.current.add(msg.id);
+        if (processedMessagesRef.current.size > 100) {
+          const firstVal = processedMessagesRef.current.values().next().value;
+          processedMessagesRef.current.delete(firstVal);
+        }
+
+        const localUser = JSON.parse(localStorage.getItem('user'));
+        const isSubadmin = localUser && (localUser.issubadmin === true || localUser.issubadmin === 'subadmin' || localUser.issubadmin === 'true' || localUser.issubadmin === 1);
+        const isCA = localUser && localUser.isca;
+        const isSuperadmin = localUser && localUser.issuperadmin;
+        const myRole = isSuperadmin ? 'Admin' : isCA ? 'CA' : isSubadmin ? 'Subadmin' : 'Agent';
+        const isMe = msg.sender_id === localUser?.id && (
+          (msg.sender_role || '').toLowerCase() === myRole.toLowerCase() ||
+          ((msg.sender_role || '').toLowerCase() === 'superadmin' && myRole.toLowerCase() === 'admin')
+        );
+
+        console.log('[Socket Navbar] Message:', msg);
+        console.log('[Socket Navbar] Local User:', localUser, 'myRole:', myRole);
+        console.log('[Socket Navbar] isMe:', isMe);
+
+        const activeRoomIdInStorage = sessionStorage.getItem('active_chat_room_id');
+        const isCurrentlyViewingRoom = 
+          (selectedRoomRef.current && String(selectedRoomRef.current.id) === String(msg.room_id)) || 
+          (activeRoomIdInStorage && String(activeRoomIdInStorage) === String(msg.room_id));
+
+        console.log('[Socket Navbar] activeRoomIdInStorage:', activeRoomIdInStorage);
+        console.log('[Socket Navbar] isCurrentlyViewingRoom:', isCurrentlyViewingRoom);
+
+        if (isCurrentlyViewingRoom) {
           setMessages(prev => {
             if (prev.find(m => m.id === msg.id)) return prev;
             return [...prev, msg];
           });
+          localStorage.setItem(`chat_room_viewed_${msg.room_id}`, new Date().toISOString());
+          if (!isMe) {
+            playReceiveSound();
+          }
+        } else {
+          if (!isMe) {
+            playReceiveSound();
+            setUnreadCounts(prev => ({
+              ...prev,
+              [msg.room_id]: (prev[msg.room_id] || 0) + 1
+            }));
+
+            // Find room name from ref
+            const room = chatRoomsRef.current.find(r => r.id === msg.room_id);
+            const rName = room ? room.name : `Room #${msg.room_id}`;
+
+            // Show Toast Notification
+            if (notificationTimerRef.current) {
+              clearTimeout(notificationTimerRef.current);
+            }
+
+            setNotification({
+              id: msg.id,
+              message: msg.message,
+              sender_name: msg.sender_name,
+              sender_role: msg.sender_role,
+              room_id: msg.room_id,
+              room_name: rName,
+              isHovered: false
+            });
+
+            // Auto dismiss after 2 seconds
+            notificationTimerRef.current = setTimeout(() => {
+              setNotification(null);
+            }, 2000);
+          }
         }
-        fetchRooms();
+
+        // Update last message in the room list in real-time
+        setChatRooms(prevRooms => {
+          return prevRooms.map(r => {
+            if (r.id === msg.room_id) {
+              return {
+                ...r,
+                last_message: msg.message,
+                last_message_time: msg.timestamp
+              };
+            }
+            return r;
+          });
+        });
       });
       return () => {
         socket.disconnect();
@@ -455,9 +613,20 @@ const Navbar = () => {
     try {
       const rooms = await getChatRooms();
       setChatRooms(rooms);
-      setChatRoomCount(rooms.length);
+      
+      // Initialize unread counts
+      const initialUnreads = {};
+      rooms.forEach(room => {
+        if (room.last_message) {
+          const lastViewed = localStorage.getItem(`chat_room_viewed_${room.id}`);
+          if (!lastViewed || new Date(room.last_message_time) > new Date(lastViewed)) {
+            initialUnreads[room.id] = 1;
+          }
+        }
+      });
+      setUnreadCounts(initialUnreads);
     } catch (error) {
-      console.error("Failed to fetch chat room count", error);
+      console.error("Failed to fetch chat rooms", error);
     }
   }, [user]);
 
@@ -564,7 +733,7 @@ const Navbar = () => {
             </div>
           )}
 
-          {isAgentVerified && (
+          {(isAgentVerified || isCA || isSubadmin || isSuperadmin) && (
             <div className='relative' ref={chatDropdownRef}>
               <div
                 className='hover:bg-green-50 rounded-full cursor-pointer p-2 relative transition-colors group'
@@ -579,9 +748,9 @@ const Navbar = () => {
                 }}
               >
                 <IoMdChatboxes className='text-green-600 h-8 w-8 group-hover:text-green-500 transition-colors' />
-                {chatRoomCount > 0 && (
-                  <span className="absolute top-1 right-1 bg-red-500 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center border-2 border-white shadow-sm">
-                    {chatRoomCount}
+                {totalUnreadCount > 0 && (
+                  <span className="absolute top-1 right-1 bg-red-500 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center border-2 border-white shadow-sm animate-bounce">
+                    {totalUnreadCount}
                   </span>
                 )}
               </div>
@@ -593,7 +762,7 @@ const Navbar = () => {
                       <div className="bg-[#7A306D] text-white px-5 py-4 text-sm font-bold flex justify-between items-center shrink-0 shadow-md">
                         <div className="flex items-center gap-2">
                           <IoMdChatboxes className="w-5 h-5" />
-                          <span>Discovery Chat Rooms</span>
+                          <span>Chat Rooms</span>
                           <span className="ml-2 text-xs bg-white/20 text-white px-2 py-0.5 rounded-full backdrop-blur-sm">{chatRooms.length}</span>
                         </div>
                         <button
@@ -617,6 +786,11 @@ const Navbar = () => {
                                 className='m-1 px-4 py-3 bg-white hover:bg-purple-50 rounded-xl cursor-pointer transition-all flex items-center gap-3 border border-transparent hover:border-purple-100 shadow-sm'
                                 onClick={async () => {
                                   setSelectedRoom(room);
+                                  setUnreadCounts(prev => ({
+                                    ...prev,
+                                    [room.id]: 0
+                                  }));
+                                  localStorage.setItem(`chat_room_viewed_${room.id}`, new Date().toISOString());
                                   setIsLoadingMessages(true);
                                   try {
                                     const msgs = await getChatMessages(room.id);
@@ -634,10 +808,24 @@ const Navbar = () => {
                                 <div className="flex-1 min-w-0">
                                   <p className='font-bold text-gray-800 text-sm truncate'>{room.name}</p>
                                   <p className='text-[11px] text-gray-500 truncate flex items-center gap-1'>
-                                    <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span> Active session
+                                    {room.last_message ? (
+                                      <span className="truncate text-gray-600 font-medium">{room.last_message}</span>
+                                    ) : (
+                                      <>
+                                        <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span>
+                                        <span>Active session</span>
+                                      </>
+                                    )}
                                   </p>
                                 </div>
-                                <i className="fas fa-chevron-right text-gray-300 text-[10px]"></i>
+                                <div className="flex items-center gap-2">
+                                  {unreadCounts[room.id] > 0 && (
+                                    <span className="bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5 min-w-[18px] text-center shadow-sm">
+                                      {unreadCounts[room.id]}
+                                    </span>
+                                  )}
+                                  <i className="fas fa-chevron-right text-gray-300 text-[10px]"></i>
+                                </div>
                               </li>
                             ))}
                           </ul>
@@ -662,8 +850,8 @@ const Navbar = () => {
                           <IoIosArrowBack className="w-5 h-5 transition-transform group-hover:-translate-x-1" />
                         </button>
                         <div className="flex-1 min-w-0">
-                          <p className="truncate text-sm">{selectedRoom.name}</p>
-                          <p className="text-[10px] text-purple-200 font-medium">Communication Channel</p>
+                           <p className="truncate text-sm">{selectedRoom.name}</p>
+                           <p className="text-[10px] text-purple-200 font-medium">Communication Channel</p>
                         </div>
                         <button
                           onClick={() => setShowChatDropdown(false)}
@@ -683,7 +871,10 @@ const Navbar = () => {
                           </div>
                         ) : messages.length > 0 ? (
                           messages.map((msg) => {
-                            const isMe = msg.sender_id === user.id && (msg.sender_role || '').toLowerCase() === myRole.toLowerCase();
+                            const isMe = msg.sender_id === user.id && (
+                              (msg.sender_role || '').toLowerCase() === myRole.toLowerCase() ||
+                              ((msg.sender_role || '').toLowerCase() === 'superadmin' && myRole.toLowerCase() === 'admin')
+                            );
                             const roleStyles = getRoleStyles(msg.sender_role);
                             const bubbleColor = isMe ? '#7A306D' : '#ffffff';
 
@@ -742,9 +933,8 @@ const Navbar = () => {
                               const text = newMessageInput;
                               setNewMessageInput("");
                               try {
+                                playSendSound();
                                 await sendChatMessage(selectedRoom.id, text);
-                                // No need to manually fetch messages here as the socket listener 
-                                // will receive the 'room_message' event and update the state
                               } catch (error) {
                                 console.error("Failed to send message", error);
                                 setNewMessageInput(text);
@@ -978,177 +1168,12 @@ const Navbar = () => {
               )}
             </div>
           )}
-          {isCA && (
-            <div className='relative' ref={chatDropdownRef}>
-              <div
-                className='hover:bg-green-100 rounded-full cursor-pointer p-2 relative'
-                onClick={async () => {
-                  if (!showChatDropdown) {
-                    setIsLoadingChat(true);
-                    await fetchRooms();
-                    setIsLoadingChat(false);
-                  }
-                  setShowChatDropdown(!showChatDropdown);
-                }}
-              >
-                <IoMdChatboxes className='text-green-600 h-8 w-8 hover:text-green-500' />
-                {chatRoomCount > 0 && (
-                  <span className="absolute top-1 right-1 bg-red-500 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center border-2 border-white shadow-sm">
-                    {chatRoomCount}
-                  </span>
-                )}
-              </div>
-
-              {showChatDropdown && (
-                <div className='absolute right-0 mt-2 w-80 bg-white border rounded-lg shadow-xl z-50 overflow-hidden flex flex-col' style={{ maxHeight: '400px', height: '400px' }}>
-                  {!selectedRoom ? (
-                    // Room List View
-                    <>
-                      <div className="bg-[#7A306D] text-white px-4 py-3 text-sm font-semibold flex justify-between items-center shrink-0">
-                        <span>Chat Rooms</span>
-                        <span className="text-xs bg-white text-[#7A306D] px-2 py-0.5 rounded-full">{chatRooms.length}</span>
-                      </div>
-                      <div className='flex-1 overflow-y-auto'>
-                        {isLoadingChat ? (
-                          <div className='p-4 text-center text-gray-500 text-sm'>Loading...</div>
-                        ) : chatRooms.length > 0 ? (
-                          <ul className='divide-y divide-gray-100'>
-                            {chatRooms.map((room) => (
-                              <li
-                                key={room.id}
-                                className='px-4 py-3 hover:bg-gray-50 cursor-pointer transition-colors flex items-center gap-3'
-                                onClick={async () => {
-                                  setSelectedRoom(room);
-                                  setIsLoadingMessages(true);
-                                  try {
-                                    const msgs = await getChatMessages(room.id);
-                                    setMessages(msgs);
-                                  } catch (error) {
-                                    console.error("Failed to fetch messages", error);
-                                  } finally {
-                                    setIsLoadingMessages(false);
-                                  }
-                                }}
-                              >
-                                <div className="w-8 h-8 rounded-full bg-purple-100 flex items-center justify-center text-[#7A306D] font-bold text-xs shrink-0">
-                                  {room.name.substring(0, 2).toUpperCase()}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <p className='font-medium text-gray-800 text-sm truncate'>{room.name}</p>
-                                  <p className='text-xs text-gray-500 truncate'>Click to view messages</p>
-                                </div>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <div className='flex flex-col items-center justify-center h-full text-gray-500 p-4'>
-                            <IoMdChatboxes className="w-12 h-12 text-gray-300 mb-2" />
-                            <p className="text-sm">You are not in any chat room</p>
-                          </div>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    // Chat View
-                    <>
-                      <div className="bg-[#7A306D] text-white px-3 py-3 text-sm font-semibold flex items-center gap-2 shrink-0 shadow-sm">
-                        <button
-                          onClick={() => setSelectedRoom(null)}
-                          className="hover:bg-purple-800 p-1 rounded-full transition-colors"
-                        >
-                          <IoIosArrowBack className="w-5 h-5" />
-                        </button>
-                        <span className="truncate flex-1">{selectedRoom.name}</span>
-                      </div>
-
-                      <div
-                        ref={chatContainerRef}
-                        className='flex-1 overflow-y-auto p-3 bg-gray-50 flex flex-col space-y-3'
-                      >
-                        {isLoadingMessages ? (
-                          <div className='flex items-center justify-center h-full'>
-                            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-[#7A306D]"></div>
-                          </div>
-                        ) : messages.length > 0 ? (
-                          messages.map((msg) => {
-                            const isMe = msg.sender_id === user.id && (msg.sender_role || '').toLowerCase() === myRole.toLowerCase();
-                            const roleStyles = getRoleStyles(msg.sender_role);
-                            const bubbleColor = isMe ? '#7A306D' : roleStyles.bg;
-
-                            return (
-                              <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
-                                <div
-                                  className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${isMe ? 'rounded-br-none text-white' : 'rounded-bl-none shadow-sm text-gray-800'}`}
-                                  style={{ backgroundColor: bubbleColor }}
-                                >
-                                  {!isMe && (
-                                    <p className="text-[10px] font-bold mb-1" style={{ color: roleStyles.text }}>
-                                      {msg.sender_role ? msg.sender_role.toUpperCase() : `MEMBER ${msg.sender_id}`}
-                                    </p>
-                                  )}
-                                  <p>{msg.message}</p>
-                                  <p className={`text-[10px] mt-1 ${isMe ? 'text-purple-200' : 'text-gray-500'}`}>
-                                    {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                  </p>
-                                </div>
-                              </div>
-                            );
-                          })
-                        ) : (
-                          <div className="text-center text-gray-400 text-sm my-auto">No messages yet</div>
-                        )}
-                      </div>
-
-                      <div className="p-2 bg-white border-t shrink-0">
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={newMessageInput}
-                            onChange={(e) => setNewMessageInput(e.target.value)}
-                            onKeyPress={(e) => {
-                              if (e.key === 'Enter') {
-                                // Trigger send
-                                const btn = document.getElementById('send-msg-btn');
-                                if (btn) btn.click();
-                              }
-                            }}
-                            placeholder="Type a message..."
-                            className="flex-1 border rounded-full px-4 py-2 text-sm focus:outline-none focus:border-[#7A306D] focus:ring-1 focus:ring-[#7A306D]"
-                          />
-                          <button
-                            id="send-msg-btn"
-                            disabled={!newMessageInput.trim()}
-                            onClick={async () => {
-                              if (!newMessageInput.trim()) return;
-                              const text = newMessageInput;
-                              setNewMessageInput(""); // clear immediately
-                              try {
-                                await sendChatMessage(selectedRoom.id, text);
-                                // No need to manually fetch messages here as the socket listener 
-                                // will receive the 'room_message' event and update the state
-                              } catch (error) {
-                                console.error("Failed to send message", error);
-                                setNewMessageInput(text); // restore on fail
-                              }
-                            }}
-                            className={`p-2 rounded-full text-white transition-colors ${newMessageInput.trim() ? 'bg-[#7A306D] hover:bg-purple-800' : 'bg-gray-300 cursor-not-allowed'
-                              }`}
-                          >
-                            <IoMdSend className="w-5 h-5 pl-0.5" />
-                          </button>
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
           {!isAgentVerified && (
             <button
               onClick={() => {
                 localStorage.clear();
                 logout();
+                handleNavigation('/login');
               }}
               className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-md font-medium transition duration-300 ease-in-out"
             >
@@ -1184,11 +1209,11 @@ const Navbar = () => {
             </div>
           )}
 
-          {(isAgentVerified || isCA) && (
+          {(isAgentVerified || isCA || isSubadmin || isSuperadmin) && (
             <div onClick={() => { setShowChatDropdown(!showChatDropdown); setIsMobileNavOpen(false); }} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl active:bg-gray-100 transition-colors cursor-pointer border border-gray-100">
               <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center relative">
                 <IoMdChatboxes className="w-5 h-5" />
-                {chatRoomCount > 0 && <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border border-white"></span>}
+                {totalUnreadCount > 0 && <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border border-white"></span>}
               </div>
               <div className="flex-1">
                 <p className="text-sm font-bold text-gray-800">Messages</p>
@@ -1575,6 +1600,52 @@ const Navbar = () => {
             </div>
             <p className="text-sm font-bold text-gray-800">{toastMessage}</p>
           </div>
+        </div>
+      )}
+
+      {/* New Message Toast Notification */}
+      {notification && (
+        <div
+          onMouseEnter={handleToastMouseEnter}
+          onClick={handleNotificationClick}
+          className="fixed top-20 right-6 z-[9999] max-w-sm w-full bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-purple-100 p-4 flex gap-3 cursor-pointer transform hover:scale-[1.02] active:scale-98 transition-all duration-300 animate-toast-in group/toast"
+        >
+          {/* Avatar or Letter */}
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-indigo-600 text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-lg shadow-purple-100">
+            {notification.sender_name?.substring(0, 2).toUpperCase() || 'ME'}
+          </div>
+
+          {/* Content info */}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-gray-800 truncate">
+                {notification.sender_name}
+              </p>
+              <span className="text-[9px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded bg-purple-100 text-[#7A306D]">
+                {notification.sender_role}
+              </span>
+            </div>
+            <p className="text-[9px] font-bold text-purple-500/80 uppercase tracking-widest mt-0.5">
+              #{notification.room_name}
+            </p>
+            <p className="text-xs text-gray-600 mt-1 font-medium line-clamp-2 leading-relaxed">
+              {notification.message}
+            </p>
+          </div>
+
+          {/* Close button */}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              if (notificationTimerRef.current) {
+                clearTimeout(notificationTimerRef.current);
+              }
+              setNotification(null);
+            }}
+            className="text-gray-300 hover:text-gray-600 p-1.5 rounded-full hover:bg-gray-50 self-start transition-colors shrink-0"
+          >
+            <IoMdClose className="w-4 h-4" />
+          </button>
         </div>
       )}
 

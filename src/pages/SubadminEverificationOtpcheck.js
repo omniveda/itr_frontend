@@ -699,10 +699,10 @@ export default function SubadminEverificationOtpcheck() {
                                         SUBADMIN DOCUMENTS
                                     </h5>
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {['Subadmin_doc1', 'Subadmin_doc2'].filter(field => selectedITR[field]).map((field, idx) => (
+                                        {['Subadmin_doc1', 'Subadmin_doc2'].filter(field => selectedITR[field]).map((field) => (
                                             <DocumentDisplay
                                                 key={field}
-                                                label={`Subadmin Doc ${idx + 1}`}
+                                                label={field === 'Subadmin_doc1' ? 'Tax-26-AS' : 'Form-16'}
                                                 fieldName={field}
                                                 url={selectedITR[field]}
                                                 itrId={selectedITR.id}

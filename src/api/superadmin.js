@@ -389,3 +389,13 @@ export const getGlobalSearch = async (query) => {
   const response = await axios.get(`/superadmin/global-search?q=${encodeURIComponent(query)}`);
   return response.data;
 };
+
+export const updateDueAmount = async (agentId, amount) => {
+  const response = await axios.put(`/superadmin/agents/${agentId}/due-amount`, { amount });
+  return response.data;
+};
+
+export const getAgentDueHistory = async (agentId) => {
+  const response = await axios.get(`/superadmin/agents/${agentId}/due-history`);
+  return response.data;
+};

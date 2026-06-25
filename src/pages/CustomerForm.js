@@ -69,6 +69,8 @@ export default function CustomerForm() {
   const [tempImage, setTempImage] = useState(null);
   const [currentAttachmentField, setCurrentAttachmentField] = useState(null);
   const [aspect, setAspect] = useState(1); // Default to square
+  const [isFreeAspect, setIsFreeAspect] = useState(false);
+  const [freeAspectValue, setFreeAspectValue] = useState(1.5); // Default free aspect
 
   const { isCollapsed } = useContext(AuthContext);
   const navigate = useNavigate();
@@ -266,6 +268,13 @@ export default function CustomerForm() {
         if (attachmentUrls[name]) {
           URL.revokeObjectURL(attachmentUrls[name]);
         }
+        // Reset crop settings to defaults for new image
+        setAspect(1);
+        setIsFreeAspect(false);
+        setFreeAspectValue(1.5);
+        setZoom(1);
+        setCrop({ x: 0, y: 0 });
+
         const reader = new FileReader();
         reader.onload = () => {
           setTempImage(reader.result);
@@ -834,8 +843,8 @@ export default function CustomerForm() {
       if (fieldName === 'customer_type' && agentinfo.customer_type !== 1) return null;
 
       let inputElement;
-      // required = is_recommended (Mandatory column)
-      let required = isRecommended;
+      // required = is_recommended or strictly required field (Mandatory column)
+      let required = isRecommended || ['name', 'mobile_no', 'pan_number'].includes(fieldName);
 
       switch (type) {
         case 'text':
@@ -989,7 +998,7 @@ export default function CustomerForm() {
       return (
         <div key={fieldName}>
           <label className="block text-sm font-medium text-gray-700 mb-2">
-            {label} {required ? '*' : isRecommended ? '(Recommended)' : ''}
+            {label} {required ? <span className="text-red-500 font-bold ml-1">*</span> : ''}
           </label>
           {inputElement}
         </div>
@@ -1009,7 +1018,9 @@ export default function CustomerForm() {
             {customerFormFields.map(field => renderField(field))}
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Assessment Year</label>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Assessment Year <span className="text-red-500 font-bold ml-1">*</span>
+              </label>
               <select
                 name="asst_year_3yr"
                 value={formData.asst_year_3yr || ''}
@@ -1259,7 +1270,7 @@ export default function CustomerForm() {
                   type="button"
                   onClick={handleNext}
                   disabled={(currentStep === 1 && !isStep1Valid) || (currentStep === 2 && !validateStep(2))}
-                  className="bg-blue-500 text-white px-6 py-2 rounded-md hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95"
+                  className="bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-md focus:outline-none focus:ring-2 focus:ring-red-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all active:scale-95 font-semibold"
                 >
                   Next
                 </button>
@@ -1299,6 +1310,7 @@ export default function CustomerForm() {
               </h3>
               <button
                 onClick={() => {
+                  setFormData(prev => ({ ...prev, [currentAttachmentField]: null }));
                   setIsCropping(false);
                   setTempImage(null);
                   setCurrentAttachmentField(null);
@@ -1328,34 +1340,81 @@ export default function CustomerForm() {
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => setAspect(1)}
-                    className={`px-3 py-1 text-xs rounded-lg font-bold border transition-all ${aspect === 1 ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
+                    onClick={() => {
+                      setAspect(1);
+                      setIsFreeAspect(false);
+                    }}
+                    className={`px-3 py-1 text-xs rounded-lg font-bold border transition-all ${!isFreeAspect && aspect === 1 ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
                   >
                     1:1
                   </button>
                   <button
                     type="button"
-                    onClick={() => setAspect(4 / 3)}
-                    className={`px-3 py-1 text-xs rounded-lg font-bold border transition-all ${aspect === 4 / 3 ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
+                    onClick={() => {
+                      setAspect(4 / 3);
+                      setIsFreeAspect(false);
+                    }}
+                    className={`px-3 py-1 text-xs rounded-lg font-bold border transition-all ${!isFreeAspect && aspect === 4 / 3 ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
                   >
                     4:3
                   </button>
                   <button
                     type="button"
-                    onClick={() => setAspect(16 / 9)}
-                    className={`px-3 py-1 text-xs rounded-lg font-bold border transition-all ${aspect === 16 / 9 ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
+                    onClick={() => {
+                      setAspect(16 / 9);
+                      setIsFreeAspect(false);
+                    }}
+                    className={`px-3 py-1 text-xs rounded-lg font-bold border transition-all ${!isFreeAspect && aspect === 16 / 9 ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
                   >
                     16:9
                   </button>
                   <button
                     type="button"
-                    onClick={() => setAspect(null)}
-                    className={`px-3 py-1 text-xs rounded-lg font-bold border transition-all ${aspect === null ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
+                    onClick={() => {
+                      setAspect(null);
+                      setIsFreeAspect(true);
+                    }}
+                    className={`px-3 py-1 text-xs rounded-lg font-bold border transition-all ${isFreeAspect ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
                   >
                     Free
                   </button>
                 </div>
               </div>
+
+              {isFreeAspect && (
+                <div className="flex flex-col gap-2 bg-gray-50 p-3 rounded-xl border border-gray-100">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-gray-500 uppercase">Custom Aspect Ratio</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAspect(null);
+                      }}
+                      className={`px-2 py-0.5 text-[10px] rounded font-bold border transition-all ${aspect === null ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-300'}`}
+                    >
+                      Use Full Image Ratio
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="range"
+                      value={aspect === null ? 1.5 : freeAspectValue}
+                      min={0.2}
+                      max={4.0}
+                      step={0.1}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        setFreeAspectValue(val);
+                        setAspect(val);
+                      }}
+                      className="flex-1 accent-blue-600 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                    />
+                    <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded shrink-0">
+                      {aspect === null ? 'Full Image' : `${freeAspectValue < 0.8 ? 'Tall' : freeAspectValue > 1.2 ? 'Wide' : 'Square'} (${freeAspectValue.toFixed(1)})`}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center gap-4">
                 <span className="text-xs font-bold text-gray-500 uppercase">Zoom</span>
@@ -1374,6 +1433,7 @@ export default function CustomerForm() {
                 <button
                   type="button"
                   onClick={() => {
+                    setFormData(prev => ({ ...prev, [currentAttachmentField]: null }));
                     setIsCropping(false);
                     setTempImage(null);
                     setCurrentAttachmentField(null);
@@ -1381,6 +1441,17 @@ export default function CustomerForm() {
                   className="flex-1 py-3 rounded-xl font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 transition-all active:scale-95"
                 >
                   Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCropping(false);
+                    setTempImage(null);
+                    setCurrentAttachmentField(null);
+                  }}
+                  className="flex-1 py-3 rounded-xl font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 transition-all active:scale-95"
+                >
+                  Use Original
                 </button>
                 <button
                   type="button"

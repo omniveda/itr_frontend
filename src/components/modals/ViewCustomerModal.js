@@ -135,9 +135,10 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
     };
 
     const handleRemoveDoc = async (docKey) => {
+        const docLabel = docKey === 'Subadmin_doc1' ? 'Tax-26-AS' : docKey === 'Subadmin_doc2' ? 'Form-16' : docKey.replace(/_/g, ' ');
         const result = await Swal.fire({
             title: 'Are you sure?',
-            text: `You want to remove ${docKey.replace(/_/g, ' ')}?`,
+            text: `You want to remove ${docLabel}?`,
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#d33',
@@ -196,7 +197,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
 
     const getFileUrl = (path) => {
         if (!path) return '';
-        if (path.startsWith('https')) return path;
+        if (typeof path === 'string' && (path.startsWith('http') || path.startsWith('/') || path.startsWith('blob:'))) return path;
         return `/api/uploads/${path}`;
     };
 
@@ -415,7 +416,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                                     const isPdf = docValue.toLowerCase().endsWith('.pdf');
                                     return (
                                         <div key={docKey} className="md:col-span-1">
-                                            <label className="block text-sm font-medium text-gray-700 mb-2">{docKey.replace(/_/g, ' ')}</label>
+                                            <label className="block text-sm font-medium text-gray-700 mb-2">{docKey === 'Subadmin_doc1' ? 'Tax-26-AS' : docKey === 'Subadmin_doc2' ? 'Form-16' : docKey.replace(/_/g, ' ')}</label>
                                             <div className="mt-1 flex items-start space-x-2">
                                                 {isPdf ? (
                                                     <div
@@ -461,7 +462,7 @@ const ViewCustomerModal = ({ isOpen, onClose, customerViewData, openEditModal, c
                                     const selectedFile = selectedFiles[docKey];
                                     return (
                                         <div key={docKey}>
-                                            <label className="block text-sm font-medium text-gray-700 mb-2">{docKey.replace(/_/g, ' ')}</label>
+                                            <label className="block text-sm font-medium text-gray-700 mb-2">{docKey === 'Subadmin_doc1' ? 'Tax-26-AS' : docKey === 'Subadmin_doc2' ? 'Form-16' : docKey.replace(/_/g, ' ')}</label>
                                             <input
                                                 type="file"
                                                 accept=".pdf,.jpg,.jpeg,.png"
