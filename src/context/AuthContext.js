@@ -2,6 +2,7 @@ import React, { createContext, useState, useEffect } from 'react';
 import { getCurrentUser } from '../api/auth';
 import { getAgentPermissions } from '../api/agent';
 import { getSubadminPermissions } from '../api/subadmin';
+import API from '../api/axios';
 
 import io from 'socket.io-client';
 
@@ -28,7 +29,10 @@ export const AuthProvider = ({ children }) => {
       return;
     }
 
-    const newSocket = io(window.location.origin, {
+    const baseURL = API.defaults.baseURL || '';
+    const socketUrl = baseURL.endsWith('/api') ? baseURL.slice(0, -4) : window.location.origin;
+
+    const newSocket = io(socketUrl, {
       path: '/api/socket.io',
       auth: { token }
     });

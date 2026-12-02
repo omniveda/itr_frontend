@@ -495,7 +495,9 @@ const Navbar = () => {
   useEffect(() => {
     if (user) {
       const token = localStorage.getItem('token');
-      const socket = io(window.location.origin, {
+      const baseURL = API.defaults.baseURL || '';
+      const socketUrl = baseURL.endsWith('/api') ? baseURL.slice(0, -4) : window.location.origin;
+      const socket = io(socketUrl, {
         path: '/api/socket.io',
         auth: { token: token ? token : null },
       });
@@ -553,6 +555,9 @@ const Navbar = () => {
             // Find room name from ref
             const room = chatRoomsRef.current.find(r => r.id === msg.room_id);
             const rName = room ? room.name : `Room #${msg.room_id}`;
+            if (!room) {
+              fetchRooms();
+            }
 
             // Show Toast Notification
             if (notificationTimerRef.current) {
@@ -569,10 +574,10 @@ const Navbar = () => {
               isHovered: false
             });
 
-            // Auto dismiss after 2 seconds
+            // Auto dismiss after 8 seconds
             notificationTimerRef.current = setTimeout(() => {
               setNotification(null);
-            }, 2000);
+            }, 8000);
           }
         }
 

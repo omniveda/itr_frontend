@@ -185,7 +185,9 @@ export default function SubadminChatSystem({ isNested = false }) {
   useEffect(() => {
     // connect socket
     const token = localStorage.getItem('token');
-    const socket = io(window.location.origin, {
+    const baseURL = API.defaults.baseURL || '';
+    const socketUrl = baseURL.endsWith('/api') ? baseURL.slice(0, -4) : window.location.origin;
+    const socket = io(socketUrl, {
       path: '/api/socket.io',
       auth: { token: token ? token : null },
     });
